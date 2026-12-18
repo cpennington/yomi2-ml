@@ -606,7 +606,7 @@ function ggDraw() {
   }
   el.innerHTML = h + "</table>";
   el.querySelectorAll("td[data-p]").forEach(td => td.onclick = () => ggDetail(td.dataset.p));
-  $("ggSub").textContent = (D.net === GG_SELF ? "Built live from the self-play record (" + (C.games || 0).toLocaleString() + " games, " + (D.isl ? "island " + D.isl : "all islands") + "): the learner against its own current net; it plays its own gems, so rarely used gems have thin data. " :
+  $("ggSub").textContent = (D.net === GG_SELF ? "Built live from the self-play record (" + (C.games || 0).toLocaleString() + " games, " + (D.isl ? "island " + D.isl : "all islands") + "): the learner against its own current net, with every character and gem pairing played about equally often (a few dozen games each per stage, so single gem pairs are noisy; thin cells are faded in the detail). " :
     "From a net playing itself on every character and gem pairing (python/gem_grid.py), " + (C.games || "?") + " games per ordered cell. ") +
     "Each cell: the row character's expected win rate (%) against the column character, and under it the row's gem then the column's gem (+ = mixes). Characters are in the order of the matchup chart above.";
 }
