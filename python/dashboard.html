@@ -1488,6 +1488,13 @@ const mix = (a, b, f) => `color-mix(in oklab, ${b} ${(100 * Math.max(0, Math.min
 const pctf = (x, d = 0) => (100 * x).toFixed(d) + "%";
 const big = n => n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e4 ? (n / 1e3).toFixed(1) + "k" : String(n);
 
+function gameLabel(id) {   // "full/adapt/r16-reader-main" -> "Island I, round 16 · reader main"
+  const m = id.match(/^full\/([^/]+)\/r(\d+)-(.+)$/);
+  if (!m) return id.replace(/^full\//, "");
+  const L = ISLAND_LETTER[m[1]] || (m[1] === "twopop" ? "A" : m[1]);
+  return "Island " + L + ", round " + parseInt(m[2], 10) + " · " + m[3].replace(/-/g, " ");
+}
+
 function renderGames() {
   const bs = data.batches || [];
   const sel = $("batchSel");
@@ -1495,7 +1502,7 @@ function renderGames() {
   const kv = b => b.kind + ":" + b.id;
   const opts = KINDS.map(([k, label]) => { const g = bs.filter(b => b.kind === k); if (!g.length) return "";
     return `<optgroup label="${label}">` + (g.length > 1 ? `<option value="${k}:*">All ${label.replace(/ \(.*\)$/, "").toLowerCase()} (${g.length})</option>` : "") +
-      g.map(b => `<option value="${esc(kv(b))}">${esc(b.id)}${b.live ? " (live)" : ""}</option>`).join("") + "</optgroup>"; }).join("");
+      g.map(b => `<option value="${esc(kv(b))}">${esc(gameLabel(b.id))}${b.live ? " (live)" : ""}</option>`).join("") + "</optgroup>"; }).join("");
   const valid = x => x && (x.endsWith(":*") ? bs.some(b => b.kind + ":*" === x) : bs.some(b => kv(b) === x));
   if (!valid(store.batch)) {  // default: training, then imitation, then validation; prefer a live run
     const k = KINDS.map(x => x[0]).find(k => bs.some(b => b.kind === k)), g = bs.filter(b => b.kind === k);
