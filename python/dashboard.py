@@ -714,7 +714,7 @@ def scan(root):
             if v.get("games", {}).get("games"):
                 # self-play logs its own games ("net vs ..."); an imitation trainer logs its dataset's mix
                 selfplay = any("net" in a for a in v["games"].get("agents", {}))
-                b = dict(v["games"], id=key, kind="training" if selfplay else "imitation", shards=0, bytes=0, mtime=mt, first=mt,
+                b = dict(v["games"], id=key, kind="training" if selfplay else "imitation", shards=0, bytes=0, mtime=mt, first=mt, sp=v.get("sp"), gem_sp=bool(v.get("gem_sp")),
                          data=str((v.get("config") or {}).get("data") or "").replace("\\", "/"))
                 batches["log:" + key] = b
         elif kind == "curve":
@@ -877,7 +877,7 @@ def gemgrid_json(net):
         db.close()
 
 
-HEAVY = ("matchups", "chargems", "chargemopp", "gempairs", "gems", "agents")
+HEAVY = ("matchups", "sp", "chargems", "chargemopp", "gempairs", "gems", "agents")
 
 
 def archived_islands():

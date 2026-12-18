@@ -830,8 +830,12 @@ def stage_curves(db=None, only=None):
         if (sid, row[2]) in lg:
             pt["league"] = lg[(sid, row[2])]
         out[ids[sid]]["points"].append(pt)
-    for sid, lb, a, b, wa, wb in db.execute("SELECT stage_id, label, a, b, wins_a, wins_b FROM stage_matchups WHERE label<>'all' AND stage_id IN " + inids):
+    for sid, lb, a, b, n, wa, wb, dr in db.execute("SELECT stage_id, label, a, b, n, wins_a, wins_b, draws FROM stage_matchups WHERE label<>'all' AND stage_id IN " + inids):
         out[ids[sid]]["mby"].setdefault(lb, {})[f"{a}|{b}"] = [wa, wb]
+        if lb == "net vs net":   # the learner against its own current net: the self-play-only matchups (games, wins of A, wins of B, draws)
+            out[ids[sid]].setdefault("sp", {})[f"{a}|{b}"] = [n, wa, wb, dr]
+    for sid in pr:   # stages whose gem tallies come from the self-play pairing (stage_pairs); the older ones hold tallies pooled over every game kind
+        out[ids[sid]]["gem_sp"] = True
     return out
 
 
