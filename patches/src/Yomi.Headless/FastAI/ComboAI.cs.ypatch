@@ -1,0 +1,356 @@
+# ypatch 1
+target src/Yomi.Headless/FastAI/ComboAI.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base LogEvent.cs 31c45df23e060b00c49d1d842160bdc96b6e6a6c43800cf8c58973ec4e62f09b
+base PlayerDoesComboRule.cs 55e8346b611c3aea767e673aa9e1b4f2f327386cad131464498e2b4ef9ad50e5
+base Scores.cs 0f7d67cc6f22a7dcfaf4e0c500fb58884fe1dcc69e35b68691e532f576f718ff
+base TutorialActionDrawNormalAttacks.cs d316838da9684c11cecb48dc9d05c1bac3a902262fa2ebc6d949ed0dd5082963
+base TutorialEndOfTurnAction.cs e7c56bf8eb339e49c752ebd2040470e48973eaed04de310989055784fdd5ce4a
+base YPhase_ContinueCombo.cs a71030c54592a584bb6bd688e0aa1df067004b952f4f3f8096857ff983d8de22
+base YRulesGame.cs bfba2e94a8da2d92e49bf1e11077d96c37dca3f42b0789f26bf1cf8aafaa776e
+ops
+= LogEvent.cs 1 4
++ using AIPlan = YPhase_ContinueCombo.AIPlan;
+= AICardPlay.cs 4 1
++ namespace Yomi.Headless.FastAI;
+= AICardPlay.cs 4 1
++ /// <summary>Port of the Hard AI combo planner (YPhase_ContinueCombo.AIValueOfBestPlan and helpers), from the
++ /// decompiled DLL; checked against the DLL through aicheck.</summary>
+~ AICardPlay.cs 1 [[0, 4], "ic stat", [4, 9], "ComboAI"]
+= AICardPlay.cs 2 1
+~ AICardPlay.cs 24 [[0, 10], "atic readonly AITimer PScore = new(), PCopy = new(), PRun = new(), PPre = new(), PLegal = new(), PKeep = new(), PDup = new(), PNodes = new(), PValid = new(), PKey = new(), PMake = new(), P", [19, 4], " = new();"]
+~ AICardPlay.cs 24 [[0, 10], "atic long NNodes, NChildren;"]
+= AICardPlay.cs 4 1
+= YPhase_ContinueCombo.cs 497 45
+~ YPhase_ContinueCombo.cs 562 ["\tinternal", [8, 85]]
+= AICardPlay.cs 8 1
+= YPhase_ContinueCombo.cs 564 102
++ 					{ }
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 668 2
++ 					{ }
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 673 14
++ 					{ }
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 689 7
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 698 6
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 706 6
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 714 8
++ 					{ }
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 724 8
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 734 6
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 742 6
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 750 7
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= CardData.cs 295 2
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 763 19
++ 					{ }
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 784 6
++ 						{ }
+= YPhase_ContinueCombo.cs 791 12
++ 				{ }
+= AIMoveAnalysis.cs 82 1
+= CardData.cs 385 5
+~ CardData.cs 357 [[0, 10], "atic bool AddAIPlansFromThisState(YRulesGame game, ", [35, 4], "myPlayerIdx, List<AICardPlay> planPrefix, float scorePrefix, PlanDict plans", [62, 7], "openerHasAlreadyGuaranteedHit, LegalityPreanalysis analy", [74, 6], "null)"]
+= AICardPlay.cs 8 1
+= YPhase_ContinueCombo.cs 851 3
++ 		NNodes++;
+~ YPhase_ContinueCombo.cs 1113 ["\t\tif (AIProf.On) AIProf.End(AIProf.Begin(3,", [54, 6], [64, 12], " + (", [165, 29], " ? \"G\" : \"-\") + scorePrefix.ToString(\"R\") + \":\" + AIProf.Codes(planPrefix)));"]
++ 		PPre.Start();
+= YPhase_ContinueCombo.cs 1118 4
++ 		PPre.Stop(); PLegal.Start();
+~ YPhase_ContinueCombo.cs 1113 ["\t\tvar comboOk = new", [77, 6], [160, 4], ">();"]
+~ YPhase_ContinueCombo.cs 1122 [[0, 33], [36, 5], "WithComboFlags", [45, 20], "analysis, comboOk);"]
++ 		PLegal.Stop();
+= YPhase_ContinueCombo.cs 1123 10
+~ YPhase_ContinueCombo.cs 1133 [[0, 5], "comboOk", [14, 11], ");"]
+= YPhase_ContinueCombo.cs 1133 4
+~ YPhase_ContinueCombo.cs 1143 ["\t\t// The DLL fills a per-", [10, 4], [67, 5], " v", [101, 4], " table here for every node, but it is only read when a plan has"]
+~ YPhase_ContinueCombo.cs 1140 ["\t\t// pumpers of any", [6, 6], "(rare): compute an entry on first use, in the DLL's order (hand, then table; a ", [29, 4], "'s"]
+~ YPhase_ContinueCombo.cs 1143 ["\t\t// first", [67, 5], " with a nonzero v", [101, 4], " wins, as the DLL's \"== 0\" refill gives)."]
+~ YPhase_ContinueCombo.cs 1137 [[0, 19], "ull; bool[] have = null;"]
++ 		float Keep(int r)
+= AICardPlay.cs 32 1
++ 			PKeep.Start();
++ 			array ??= new float[57]; have ??= new bool[57];
+~ AIMoveAnalysis.cs 79 [[0, 8], "have[r])"]
+= AIMoveAnalysis.cs 80 1
++ 				have[r] = true;
+~ AIMoveAnalysis.cs 68 ["\t\t", [0, 11], [13, 4], "Instance", [21, 9], "yPlayer.Hand)"]
+~ AIMoveAnalysis.cs 62 ["\t\t\t\t\tif ((int)item.data", [13, 5], " == r && array[r]", [335, 8], "array[r] = game.AIV", [1251, 17], "(myPlayerIdx, item.data, cardIsInHandNow: true, addOpener", [1417, 6], " true);"]
+~ AIMoveAnalysis.cs 68 ["\t\t", [0, 11], [13, 4], "Instance", [21, 5], "2", [26, 4], "yPlayer.Table)"]
+~ AIMoveAnalysis.cs 62 ["\t\t\t\t\tif ((int)item2.data", [13, 5], " == r && array[r]", [335, 8], "array[r] = game.AIV", [1251, 17], "(myPlayerIdx, item2.data, cardIsInHandNow: true, addOpener", [1417, 6], " true);"]
+= AIMoveAnalysis.cs 82 1
++ 			PKeep.Stop();
+~ AIMoveAnalysis.cs 81 [[1, 10], "array[r];"]
+= AICardPlay.cs 34 1
+= YPhase_ContinueCombo.cs 1154 3
+~ YPhase_ContinueCombo.cs 1162 ["\t\tint? maxCp = null;   // the node's max ", [29, 5], " point", [101, 4], "sked once (the DLL asks per card)"]
+~ YPhase_ContinueCombo.cs 1166 [[2, 9], "p", [23, 5], "Key_ = null;"]
+~ YPhase_ContinueCombo.cs 1127 [[0, 11], "li_", [12, 6], "li_", [19, 20], "li_++)"]
+= AICardPlay.cs 32 1
+~ YPhase_ContinueCombo.cs 1157 ["\t\t\t", [11, 19], "=", [32, 10], "[li_];"]
+= YPhase_ContinueCombo.cs 1160 2
+~ YPhase_ContinueCombo.cs 1162 [[0, 4], "PValid.Start(); bool skip_ = ", [8, 43], "c", [59, 4], "Ok[li_]", [133, 101], "; PValid.Stop();"]
+~ YPhase_ContinueCombo.cs 1131 [[0, 8], "skip_)"]
+= CardData.cs 432 1
+= LogEvent.cs 387 2
++ 				PKey.Start();
+~ YPhase_ContinueCombo.cs 1166 [[0, 4], "// The prefix part of the key depends only on the node: built once (same ", [4, 7], "as the DLL's per-card build)."]
+~ YPhase_ContinueCombo.cs 1183 [[0, 4], "prefixKey_ ??= PlanKey", [66, 11], ");"]
+~ YPhase_ContinueCombo.cs 1167 [[0, 4], "string ", [4, 7], "ChildKey(prefixKey_,", [17, 27], ", ", [49, 7], ";"]
++ 				PKey.Stop();
+= YPhase_ContinueCombo.cs 1168 4
++ 				PDup.Start();
+~ YPhase_ContinueCombo.cs 1175 [[0, 4], "// Same answers as the DLL's scans over", [29, 13], " (only whether a match exists matters), but only over"]
+~ YPhase_ContinueCombo.cs 1173 [[0, 4], "// ", [32, 4], "s of the one length that can match, and without building lists ", [55, 4], "plan."]
+~ YPhase_ContinueCombo.cs 1173 [[0, 25], "= 2", [27, 35], "SeenReordered(plans.Of(", [62, 6], "+ 1), planPrefix, item3, count))"]
+= CardData.cs 432 1
++ 					PDup.Stop(); continue;
+= CardData.cs 434 1
+~ CardData.cs 401 ["\t\t", [0, 6], "k", [20, 4], "1", [75, 4], "count >= 1", [103, 4], "SeenPumperSet(plans.Of(count + 1), planPrefix, item3))"]
+= CardData.cs 432 1
++ 					PDup.Stop(); continue;
+= CardData.cs 434 1
+~ YPhase_ContinueCombo.cs 1263 [[0, 4], "PDup.Stop(); PScore.Sta", [14, 5]]
+= YPhase_ContinueCombo.cs 1278 1
+~ YPhase_ContinueCombo.cs 1263 [[0, 4], "PScore.Stop(); NChildren++; PMake.Sta", [14, 5]]
+= YPhase_ContinueCombo.cs 1279 7
+~ YPhase_ContinueCombo.cs 1286 [[0, 13], "Plan", [13, 15]]
+= YPhase_ContinueCombo.cs 1287 4
+~ YPhase_ContinueCombo.cs 1291 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 95], " }"]
+= YPhase_ContinueCombo.cs 1292 4
+~ YPhase_ContinueCombo.cs 1263 [[0, 4], "PMake.Stop(); PPump.Sta", [14, 5]]
+~ YPhase_ContinueCombo.cs 1296 [[0, 190], "(maxCp ??= ", [190, 45], ");"]
+= YPhase_ContinueCombo.cs 1297 51
+~ YPhase_ContinueCombo.cs 1353 [[0, 20], "PlanKey(list9);"]
+= YPhase_ContinueCombo.cs 1354 7
+~ YPhase_ContinueCombo.cs 1361 [[0, 18], "Keep(", [24, 27], ");"]
+= YPhase_ContinueCombo.cs 1362 6
+~ YPhase_ContinueCombo.cs 1368 [[0, 18], "Keep(", [24, 27], ");"]
+= YPhase_ContinueCombo.cs 1369 3
+~ YPhase_ContinueCombo.cs 1372 [[0, 8], "// (the DLL also writes a debug ", [16, 4], "ription here; it is only ever logged)"]
+~ YPhase_ContinueCombo.cs 1371 [[0, 8], "plans.Add", [10, 4], "(key,", [14, 8], ");   // the key is", [24, 5], "here"]
+= YPhase_ContinueCombo.cs 1374 27
+~ YPhase_ContinueCombo.cs 1414 [[0, 4], "P", [37, 4], ".Stop();"]
+~ YPhase_ContinueCombo.cs 1409 [[0, 4], "PCopy.Star", [48, 4]]
+= YPhase_ContinueCombo.cs 1401 2
+~ YPhase_ContinueCombo.cs 1403 [[0, 18], [28, 4], "Pool.Rent", [32, 4], [77, 58]]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 1405 4
+~ YPhase_ContinueCombo.cs 1409 [[0, 4], "PCopy.Stop(); PRun.Star", [48, 4]]
+= YPhase_ContinueCombo.cs 1409 11
+~ YPhase_ContinueCombo.cs 1420 [[0, 30], "YPhase_ContinueCombo.", [30, 148]]
+= YPhase_ContinueCombo.cs 1421 18
++ 				PRun.Stop();
+~ YPhase_ContinueCombo.cs 1420 [[1, 8], [86, 30], "ntinueCombo", [170, 8]]
+= CardData.cs 432 1
+= YPhase_ContinueCombo.cs 1441 4
+~ YPhase_ContinueCombo.cs 1411 ["\t\t", [10, 4], "Pool.Retur", [35, 14]]
+= TutorialEndOfTurnAction.cs 36 3
+~ AICardPlay.cs 7 ["\tinternal static Scores AIScoreOfState(YRulesGame game, int myPlayerIdx, List<", [8, 10], "> planPrefix, float scorePrefix, LegalityPreanalysis analysis, ", [19, 24], "i", [44, 7], ", bool openerHasAlreadyGuaranteedHit)"]
+= AICardPlay.cs 8 1
+= YPhase_ContinueCombo.cs 1450 167
++ 		// The description is only ever shown (client) or logged: built only then.
+~ YPhase_ContinueCombo.cs 1581 [[1, 6], "AITimer.Desc", [43, 4], "Y", [63, 5], "Game.allowAILog)"]
+= AICardPlay.cs 32 1
++ 			if (num5 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 18], "damage", [20, 5], "(int)num5;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num7 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; card value", [20, 5], "(int)num7;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num9 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; meter value", [20, 5], "(int)num9;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num8 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; powerup value", [20, 5], "(int)num8;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num14 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; KD", [20, 5], "(int)num14;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num15 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; edge", [20, 5], "(int)num15;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num10 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; straight", [20, 5], "(int)num10;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num11 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; hit effect", [20, 5], "(int)num11;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num13 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; lethal", [20, 5], "(int)num13;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num16 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; MHG-damage", [20, 5], "(int)num16;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num20 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; hitback penalty", [20, 5], "(int)num20;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num21 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; Shenanigans", [20, 5], "(int)num21;"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_ContinueCombo.cs 1665 10
+~ YPhase_ContinueCombo.cs 1668 ["\t\tvar tok_ = !AIProf.On ? default : AIProf.Begin(2,", [49, 6], [59, 12], " + (", [78, 29], " ? \"G\" : \"-\"));"]
++ 		try {
+~ YPhase_ContinueCombo.cs 1675 ["\t\tPlan", [2, 4], [28, 18], "Plan", [46, 4], "();"]
+= YPhase_ContinueCombo.cs 1676 16
+~ YPhase_ContinueCombo.cs 1692 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 136], " }"]
+= AICardPlay.cs 34 1
+= YPhase_ContinueCombo.cs 1694 3
++ 		} finally { AIProf.End(tok_); }
+= AICardPlay.cs 11 2
+= AICardPlay.cs 4 1
++ 	// GetLegalFor_ for the comboer with a known analysis (the DLL recomputes the same one), also noting each card's
++ 	// IsValidComboCard result, which the planner asks again (both pure apart from client messages).
+~ AICardPlay.cs 7 ["\tstatic List<", [19, 12], "> LegalWithComboFlags(YRulesGame game, int p, LegalityPreanalysis analysis, List<", [38, 4], "> comboOk)"]
+= AICardPlay.cs 8 1
+= TutorialActionDrawNormalAttacks.cs 18 1
+~ YPhase_ContinueCombo.cs 479 [[0, 34], "];"]
+= YPhase_ContinueCombo.cs 505 10
+= YPhase_ContinueCombo.cs 516 2
+~ YPhase_ContinueCombo.cs 518 [[0, 8], "pump", [11, 43]]
+~ YPhase_ContinueCombo.cs 519 [[0, 8], "combo", [12, 26], "p", [54, 48]]
+~ YPhase_ContinueCombo.cs 481 ["\t", [0, 6], "pump", [42, 4], [222, 4], "o) { list.Add(item); ", [263, 4], "oOk.Add(combo); }"]
+= AICardPlay.cs 34 1
+= CardData.cs 979 3
+~ AICardPlay.cs 26 ["\t/// <summary>A plan's key: each move's AICardPlay.RankPump() (", [19, 4], " c", [27, 8], ", then '+' for a p", [44, 6], "or '.'), joined.</summary>"]
+~ AICardPlay.cs 19 ["\tstatic", [16, 8], "PlanKey(List<AICardPlay> moves) => s", [27, 5], ".Create(moves.Count * 2, moves, static (s, m) =>"]
+= AICardPlay.cs 8 1
+~ AICardPlay.cs 26 ["\t\tfor (int i = 0; i < m.Count; i++) { s[2 * i] = m[i].", [9, 28], "; s[2 * i + 1] = m[i].", [41, 11], "'+' : '.'; }"]
++ 	});
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 26 ["\t/// <summary>prefix + ", [19, 4], [37, 4], "'+' or '.').</summary>"]
+~ AICardPlay.cs 19 ["\tstatic", [16, 8], "ChildKey(s", [27, 5], " prefix, char rank, bool pump) => string.Create(prefix.Length + 2, (prefix, rank, pump), static (s, a) =>"]
+= AICardPlay.cs 8 1
++ 		a.prefix.AsSpan().CopyTo(s); s[^2] = a.rank; s[^1] = a.pump ? '+' : '.';
++ 	});
+= AICardPlay.cs 4 1
++ 	/// <summary>The plans found so far, also listed by length (plans are only ever added).</summary>
+~ AICardPlay.cs 19 [[0, 8], "sealed class PlanDict : Dictionary<", [17, 6], ", AIPlan>"]
+= AICardPlay.cs 8 1
++ 		readonly List<List<long[]>> byLen = new();
++ 		static readonly List<long[]> none = new();
+~ AICardPlay.cs 19 ["\t", [0, 8], "void AddPlan(", [17, 7], "key, AIPlan p)"]
+= AICardPlay.cs 32 1
++ 			Add(key, p);
++ 			int n = p.movesPlayed.Count;
++ 			while (byLen.Count <= n) byLen.Add(new List<long[]>());
++ 			var c = new long[n];
++ 			for (int i = 0; i < n; i++) c[i] = Code(p.movesPlayed[i]);
++ 			byLen[n].Add(c);
+= AICardPlay.cs 34 1
++ 		/// <summary>Plans of this length, each as its moves' codes (see Code).</summary>
+~ AICardPlay.cs 3 ["\t", [0, 8], "List<long[]> Of(int len) => len < byLen.Count ? byLen[len] : none;"]
+= AICardPlay.cs 11 2
+~ AICardPlay.cs 26 ["\t/// <summary>A", [8, 5], " play as one number: equal codes exactly when AICardPlay.SameAs holds (c", [27, 8], ", gem color,"]
+~ AICardPlay.cs 7 ["\t/// rank, suit and owner of the card, and pumper or not); ", [10, 4], " drops the pumper flag ", [18, 13], ".SameAs).</summary>"]
+~ AICardPlay.cs 7 [[0, 8], "static long Code(", [8, 10], " m) => ", [19, 4], "(m.", [32, 4], ") | (m.", [43, 8], " ? 1L << 48 : 0);"]
+~ AICardPlay.cs 7 [[0, 8], "static long ", [10, 4], [18, 15], ") =>"]
+~ AICardPlay.cs 26 ["\t\t(long)(int)c", [13, 10], " | (long)(c.suit & 0xFF) << 8 | (long)((int)c.data.from", [26, 9], " & 0xFF) << 16"]
++ 		| (long)((int)c.data.fromGemColor & 0xFF) << 24 | (long)((c.playerIdx + 1) & 0xFF) << 32;
++ 	const long PumpBit = 1L << 48;
+= AICardPlay.cs 4 1
++ 	[ThreadStatic] static long[] pre;
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 1 ["\tstatic long[] PrefixCodes(List<", [13, 10], "> planPrefix)"]
+= AICardPlay.cs 8 1
+~ AICardPlay.cs 31 [[0, 6], "pre", [14, 4], "null || pre.Length < planPrefix.Count) pre = new long[Math.Max(16, planPrefix.Count * 2)];"]
++ 		for (int i = 0; i < planPrefix.Count; i++) pre[i] = Code(planPrefix[i]);
+~ AICardPlay.cs 21 [[0, 9], "pre;"]
+= AICardPlay.cs 11 2
++ 	// DLL: is there a plan of length count + 1 that plays the same cards with item3 moved one or two places earlier?
+~ AICardPlay.cs 7 ["\tstatic bool SeenReordered(List<long[]> cands, List<", [8, 10], "> planPrefix, ", [19, 13], "item3, int count)"]
+= AICardPlay.cs 8 1
+~ AICardPlay.cs 35 ["\t\tif (cands.Count == 0) ", [2, 13]]
++ 		long[] p = PrefixCodes(planPrefix); long it = Card(item3);
++ 		foreach (long[] v in cands)
+= AICardPlay.cs 32 1
+= YRulesGame.cs 5067 2
+~ YRulesGame.cs 5069 [[0, 12], "l", [13, 6], "l < c", [30, 4], " - 1 && v[l] == p[l]; l++)"]
+= AIMoveAnalysis.cs 80 1
++ 				if (l == count - 2) flag3 = true;
++ 				if (l == count - 3) flag4 = true;
+= AIMoveAnalysis.cs 82 1
++ 			if (flag3 || flag4)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 62 ["\t\t\t\tif (flag3 && (v[c", [57, 5], "- 1] & ~PumpBit)", [335, 4], "it && v[count]", [537, 4], "p[count - 1])"]
+= PlayerDoesComboRule.cs 31 1
+~ PlayerDoesComboRule.cs 29 [[0, 8], "flag4 && (v[count - 2] & ~PumpBit) == it && v[count - 1", [19, 5], "p[count - 1] && v[count", [44, 5], "p[count - 2])"]
+= PlayerDoesComboRule.cs 31 1
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 3
+= AICardPlay.cs 4 1
++ 	[ThreadStatic] static int[] want, got, nonPumpers;
+= AICardPlay.cs 4 1
++ 	// DLL: is there a plan of the same length with the same non-pumper ranks in order and the same multiset of
+~ AICardPlay.cs 31 ["\t// p", [9, 6], "ranks (the prefix's pumpers plus item3 as a p", [27, 6], "?"]
+~ AICardPlay.cs 7 ["\tstatic bool SeenPumperSet(List<long[]> cands, List<", [8, 10], "> planPrefix, ", [19, 13], "item3)"]
+= AICardPlay.cs 8 1
+~ AICardPlay.cs 35 ["\t\tif (cands.Count == 0) ", [2, 13]]
++ 		want ??= new int[64]; got ??= new int[64];
+~ AICardPlay.cs 31 [[0, 6], "non", [8, 6], "s", [14, 4], "null || non", [26, 6], "s.Length < planPrefix.Count) nonPumpers = new int[Math.Max(16, planPrefix.Count * 2)];"]
++ 		Array.Clear(want);
++ 		want[(int)item3.rank()]++;
++ 		int nonP = 0;
+~ AICardPlay.cs 7 ["\t\tforeach (", [8, 10], " m in planPrefix) { if (m.", [43, 9], " want[(int)m.card.rank()]++; else nonPumpers[nonP++] = (int)m.card.rank(); }"]
++ 		foreach (long[] v in cands)
+= AICardPlay.cs 32 1
++ 			bool ok = true; int li = 0; Array.Clear(got);
+~ AIMoveAnalysis.cs 68 ["\t", [0, 11], "long c", [26, 4], "v)"]
+= AIMoveAnalysis.cs 80 1
++ 				int r = (int)(c & 0xFF);
+~ CardData.cs 401 ["\t\t", [0, 7], "c & PumpBit)", [121, 5], ")"]
+= CardData.cs 432 1
+~ CardData.cs 444 ["\t\t\t", [0, 6], "want[r] == 0) { ok =", [31, 6], "; break; }"]
++ 					got[r]++;
+= CardData.cs 434 1
+= CardData.cs 1300 2
+~ CardData.cs 1317 ["\t", [0, 8], "li >= nonP || non", [17, 4], "ers[li", [72, 5], "r) { ok = false; break; }"]
++ 					li++;
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+~ AIMoveAnalysis.cs 79 [[0, 8], "ok) continue;"]
++ 			for (int r = 0; r < 64; r++) if (got[r] != want[r]) { ok = false; break; }
++ 			if (ok) return true;
+= AICardPlay.cs 34 4
+= AICardPlay.cs 4 1
+~ Scores.cs 1 [[0, 8], " sealed", [8, 13]]
+= Scores.cs 2 17

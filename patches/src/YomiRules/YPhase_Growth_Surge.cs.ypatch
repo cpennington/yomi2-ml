@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Growth_Surge.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Growth_Surge.cs 41ddf11238369f3e5967333989bf0728d62d4e398a9063319e20390a0295dace
+ops
+= YPhase_Growth_Surge.cs 1 86
+~ YPhase_Growth_Surge.cs 87 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 42], " }"]
+= YPhase_Growth_Surge.cs 88 98

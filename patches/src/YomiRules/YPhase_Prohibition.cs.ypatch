@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Prohibition.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Prohibition.cs 55c6529ddbc1483c1c329456e2fc6168ce6e6020cfe2789b99aa9f8ea0bf4c43
+ops
+= YPhase_Prohibition.cs 1 52
+~ YPhase_Prohibition.cs 53 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Prohibition.cs 54 21

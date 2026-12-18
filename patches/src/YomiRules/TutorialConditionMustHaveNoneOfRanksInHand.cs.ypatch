@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialConditionMustHaveNoneOfRanksInHand.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialConditionMustHaveNoneOfRanksInHand.cs 995df024080fefc34cc874bcd09cdfaeb9262490ca647ee51f5dfa39c24f0d66
+ops
+= TutorialConditionMustHaveNoneOfRanksInHand.cs 1 25

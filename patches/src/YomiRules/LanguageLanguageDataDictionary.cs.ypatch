@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/LanguageLanguageDataDictionary.cs
+final-newline 1
+bom 0
+eol crlf
+base LanguageLanguageDataDictionary.cs 9368bae40ce9f89a0da1e633ecd406530669775e0e847c85a49569caee6ea925
+ops
+= LanguageLanguageDataDictionary.cs 1 6

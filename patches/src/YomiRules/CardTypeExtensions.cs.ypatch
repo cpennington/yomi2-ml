@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CardTypeExtensions.cs
+final-newline 1
+bom 0
+eol crlf
+base CardTypeExtensions.cs 9249771cddadec0718b9b8908b1af972bb2a27136dd2a9b9c73e7f94ac4f72f6
+ops
+= CardTypeExtensions.cs 1 38

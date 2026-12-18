@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TimerSetting.cs
+final-newline 1
+bom 0
+eol crlf
+base TimerSetting.cs 1f83a138718c2cfb91fbbe3b8f3817ba59aa4dba0b880b0804ab68b66171936e
+ops
+= TimerSetting.cs 1 7

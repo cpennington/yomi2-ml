@@ -1,0 +1,30 @@
+# ypatch 1
+target src/YomiRules/YPhase_Ability.cs
+final-newline 1
+bom 0
+eol crlf
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_Ability.cs 8ad652badb564de27d1961d9b39463a5657606073cf92c499234e66bfcd9afdf
+ops
+= YPhase_Ability.cs 1 47
+~ YPhase_Ability.cs 48 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 71], " }"]
+= YPhase_Ability.cs 49 12
+~ YPhase_Ability.cs 61 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 125], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Ability.cs 63 2
+~ YPhase_Ability.cs 65 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 138], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Ability.cs 67 2
+~ YPhase_Ability.cs 69 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 140], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Ability.cs 71 2
+~ YPhase_Ability.cs 73 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 142], " }"]
+= AIMoveAnalysis.cs 82 1
+= CardData.cs 295 2
+~ YPhase_Ability.cs 77 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 44], " }"]
+= YPhase_Ability.cs 78 9
+~ YPhase_Ability.cs 87 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 58], " }"]
+= YPhase_Ability.cs 88 264
+~ YPhase_Ability.cs 352 [[0, 5], "{ if (YRulesGame.allowLog) ", [5, 88], " }"]
+= YPhase_Ability.cs 353 11

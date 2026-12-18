@@ -1,0 +1,13 @@
+# ypatch 1
+target src/YomiRules/YPhase_Gimme_A_Jackpot.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Bag_of_Tricks.cs 22b33d3d155216125493564bb3349cd968bddb019b8de5537aab2b7ed745e763
+base YPhase_Gimme_A_Jackpot.cs c57576f44119966bb83f9a1b0a79786b1e6f799fab2b0b352dd724afebc8c4ef
+ops
+= YPhase_Gimme_A_Jackpot.cs 1 124
+~ YPhase_Gimme_A_Jackpot.cs 125 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 149], " }"]
+= YPhase_Bag_of_Tricks.cs 80 4
+~ YPhase_Bag_of_Tricks.cs 84 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 162], " }"]
+= YPhase_Gimme_A_Jackpot.cs 131 539

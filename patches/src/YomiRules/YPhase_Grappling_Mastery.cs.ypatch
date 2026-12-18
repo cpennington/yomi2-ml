@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Grappling_Mastery.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Grappling_Mastery.cs c89f5f243d3bc732587fff7989c17a814c15fcf68334842d2b360fffa4d6ec26
+ops
+= YPhase_Grappling_Mastery.cs 1 74
+~ YPhase_Grappling_Mastery.cs 75 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Grappling_Mastery.cs 76 41
+~ YPhase_Grappling_Mastery.cs 117 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 119], " }"]
+= YPhase_Grappling_Mastery.cs 118 159

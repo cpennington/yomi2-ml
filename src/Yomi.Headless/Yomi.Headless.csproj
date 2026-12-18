@@ -1,0 +1,44 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- Fully optimized JIT from the first call: workers live one iteration (~18k moves), and tiering's slow warm-up
+         cost about half their CPU. Same states move by move (checked with enginebench digest). -->
+    <TieredCompilation>false</TieredCompilation>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Rules engine: the game's DLL, or with -p:RulesSrc=true our source build of it (src/YomiRules), which must
+       give identical states move by move (enginebench digest). -->
+  <ItemGroup Condition="'$(RulesSrc)' != 'true'">
+    <Reference Include="YomiRulesAssembly" HintPath="$(YomiManagedDir)\YomiRulesAssembly.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(RulesSrc)' == 'true'">
+    <ProjectReference Include="..\YomiRules\YomiRules.csproj" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(RulesSrc)' == 'true'">
+    <DefineConstants>$(DefineConstants);RULES_SRC</DefineConstants>
+  </PropertyGroup>
+
+  <!-- The Hard AI port (FastAI/OpenerAI.cs, ComboAI.cs, ComboMoveAI.cs) is rebuilt by python/setup_game.py from the
+       user's own decompile. Without it, FastAI/NoPort.cs stands in: the built-in agent uses the DLL's AI. -->
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory)FastAI\OpenerAI.cs')">
+    <DefineConstants>$(DefineConstants);NO_FASTAI</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="!Exists('$(MSBuildThisFileDirectory)FastAI\OpenerAI.cs')">
+    <Compile Remove="FastAI\AICheck.cs;FastAI\AIProf.cs" />
+  </ItemGroup>
+  <!-- Game assemblies, referenced from the install (copied only into bin/, which is git-ignored). -->
+  <ItemGroup>
+    <Reference Include="PcgRandom" HintPath="$(YomiManagedDir)\PcgRandom.dll" />
+    <Reference Include="GenericUtilAssembly" HintPath="$(YomiManagedDir)\GenericUtilAssembly.dll" />
+    <Reference Include="LumenWorks.Framework.IO" HintPath="$(YomiManagedDir)\LumenWorks.Framework.IO.dll" />
+    <Reference Include="SerializableDictionaryAssembly" HintPath="$(YomiManagedDir)\SerializableDictionaryAssembly.dll" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(YomiManagedDir)\UnityEngine.CoreModule.dll" />
+  </ItemGroup>
+
+</Project>

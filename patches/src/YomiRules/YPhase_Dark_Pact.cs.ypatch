@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Dark_Pact.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Dark_Pact.cs f73ab4f6226c30b84572fd7414ec7f9121221f9a83ed561b5c6e4ad6d624919f
+ops
+= YPhase_Dark_Pact.cs 1 45
+~ YPhase_Dark_Pact.cs 46 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Dark_Pact.cs 47 3
+~ YPhase_Dark_Pact.cs 46 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Dark_Pact.cs 51 27

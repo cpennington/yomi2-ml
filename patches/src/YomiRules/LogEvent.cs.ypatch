@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/LogEvent.cs
+final-newline 1
+bom 0
+eol crlf
+base LogEvent.cs 31c45df23e060b00c49d1d842160bdc96b6e6a6c43800cf8c58973ec4e62f09b
+ops
+= LogEvent.cs 1 1139

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CandAndTooltipIdEx.cs
+final-newline 1
+bom 0
+eol crlf
+base CandAndTooltipIdEx.cs 7978123b29303ee5f84c7f11fc98d61b4f07cab00b27d79b32c0eb49027c6b8d
+ops
+= CandAndTooltipIdEx.cs 1 28

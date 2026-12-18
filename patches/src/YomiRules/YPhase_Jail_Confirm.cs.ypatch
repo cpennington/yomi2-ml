@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_Jail_Confirm.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Jail_Confirm.cs 5f6911aeab97b169c22084649ab254c53c6b3921dadeb08e2bbaf589bebe8a5d
+ops
+= YPhase_Jail_Confirm.cs 1 155

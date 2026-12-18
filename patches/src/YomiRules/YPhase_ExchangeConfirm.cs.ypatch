@@ -1,0 +1,20 @@
+# ypatch 1
+target src/YomiRules/YPhase_ExchangeConfirm.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_AbilityConfirm.cs 04498acb5b0539db57b91f73e05e3745b22a0b7dd06cb06dd2799d600f0b7450
+base YPhase_ExchangeConfirm.cs 42b0b9b4aa03a7847a75d2e267b2f2c00326e20044513dedec24c63eca8cd536
+ops
+= YPhase_ExchangeConfirm.cs 1 72
+~ YPhase_ExchangeConfirm.cs 73 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 86], " }"]
+~ YPhase_ExchangeConfirm.cs 74 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 55], " }"]
+= YPhase_ExchangeConfirm.cs 75 31
+~ YPhase_ExchangeConfirm.cs 106 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 67], " }"]
+= YPhase_ExchangeConfirm.cs 107 23
+~ YPhase_ExchangeConfirm.cs 130 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 44], " }"]
+= YPhase_ExchangeConfirm.cs 131 9
+~ YPhase_ExchangeConfirm.cs 140 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 93], " }"]
+= YPhase_ExchangeConfirm.cs 141 58
+~ YPhase_ExchangeConfirm.cs 199 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 43], " }"]
+= YPhase_AbilityConfirm.cs 145 5

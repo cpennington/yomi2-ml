@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/ArrayElementTitleAttribute.cs
+final-newline 1
+bom 0
+eol crlf
+base ArrayElementTitleAttribute.cs 486fdb6215de9ab4115db119f029fa4f1a6eef5bfb7c61b2085e1a7cffbb7c70
+ops
+= ArrayElementTitleAttribute.cs 1 11

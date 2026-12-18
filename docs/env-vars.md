@@ -1,0 +1,80 @@
+# Environment variables
+
+Every environment switch the code reads (C# `src/`, `python/`, `scripts/`; `python/attic/` not included), with
+its default. List them again with `grep -rhoE "YOMI_[A-Z0-9_]+" src python scripts | sort -u`.
+
+Encoder layout and what workers play. These five change the games or the features, so the hub passes them on to
+remote workers (`RemoteWorkers.WorkerEnv`); a net only works with the layout it was trained on.
+
+| variable | default | what it does |
+| --- | --- | --- |
+| `YOMI_SPEED_INPUTS` | off | `=1`: the encoder's speed inputs (the league and every arm run with it; 2515 public columns instead of 2503) |
+| `YOMI_ORACLE` | off | `=1`: the encoder appends the hidden-information block (hands, draws) for the oracle critic and the hand guesser; the policy never sees it. Required by `--oracle-from`; evaluations unset it (`YOMI_ORACLE=`). In the mini solver (`Yomi.Mini`): exact leaf values instead of the value net |
+| `YOMI_SET_INPUTS` | off | `=1`: set-play inputs (earlier games of a set); only for set-trained nets |
+| `YOMI_FORCE_CHAR` | none | a character name: the net always plays it (spec_test.sh, spec_frozen.sh) |
+| `YOMI_DLL_AI` | off | set: the built-in AI is the engine's own AIMove instead of our port (FastAI; same moves, checked by aicheck) |
+
+Which engine and where the repo is.
+
+| variable | default | what it does |
+| --- | --- | --- |
+| `YOMI_EXE` | `auto` | the Yomi.Headless.exe to run; `auto`: the published engine (`data/engine/current.txt`, read again at each hub start), else the Release build (python/engine.py) |
+| `YOMI_ROOT` | the repo above `python/` | where `data/` is; the scripts set it so the pinned code copy (`data/code/<hash>/python`) finds it |
+| `YOMI_IGNORE_PAUSE` | off | `=1`: evaluations do not wait while `data/full/PAUSE` exists (a light CPU-only job) |
+| `YOMI_CLIENT_OUTPUT` | off | set: keep the engine's display-only work for the game client (command strings, phase texts, AI timers and descriptions) |
+| `YOMI_ENC_CHECK` | off | `=1`: the encoder's incremental game summary also re-reads the whole log every time and fails on any difference |
+
+The hub (selfplay-hub) and its game workers.
+
+| variable | default | what it does |
+| --- | --- | --- |
+| `YOMI_HUB_LISTEN` | from `data/remote-workers.txt` (`LISTEN=`), else off | `host:port`: take remote workers and GPU hosts; `off`: never. Evaluations, checks and the scripts' one-off hubs set `off` |
+| `YOMI_HUB_TOKEN` | from `data/remote-workers.txt` (`TOKEN=`) | the remote workers' password (needed to listen beyond this PC) |
+| `YOMI_HUB_WORKERS` | from `data/remote-workers.txt` (`WORKERS=`) | `off`: serve downloads and reports only, refuse every worker (the laptop's engine checks) |
+| `YOMI_HUB_TF32` | off | `=1`: the hub's GEMMs in TF32 (faster; not the same games as fp32) |
+| `YOMI_HUB_GRAPHS` | on | `=0`: no CUDA graphs for the hub's forward passes |
+| `YOMI_HUB_PIPE` | off | `=1`: overlap batches in the hub loop (timed no faster) |
+| `YOMI_HUB_KEEP_NETS` | by GPU memory: 8 from 10 GB, 5 from 6 GB, else 3 | opponent nets kept loaded on the GPU |
+| `YOMI_CUDA_DIR` | `<repo>/cuda`, else torch's lib folder in `.venv` | where the CUDA DLLs are (also publish_engine.py and the worker launcher) |
+| `YOMI_CUDA_ARCH` | `auto` (from the device) | the NVRTC target, e.g. `compute_75` |
+| `YOMI_MAX_MOVES` | 1000 (the worker's) | moves before a game is cut off with no winner (passed to workers as `--max-moves`) |
+| `YOMI_TURN_BUDGET` | 200 (the worker's) | moves by a net seat in one turn before the built-in AI finishes the turn (`--turn-budget`) |
+| `YOMI_TRACE_AT` | none | workers print 40 moves of any game reaching this many moves (`--trace-at`) |
+| `YOMI_WORKER_PGO` | on | `=0`: workers without tiered compilation and dynamic PGO |
+| `YOMI_SAMPLE_DIR` | none | a folder: each worker job writes a sampling profile there |
+| `YOMI_BELIEF` | none | a hand-guesser weights file (python/belief.py, full_stream `--belief-aux` writes `*.belief.bin`): opener search redraws hidden hands with it instead of uniformly. A hub whose workers use it takes no remote workers |
+| `YOMI_BELIEF_MIX` | 1 | scales the guesser's logits (0.5: halfway between uniform and the guesser) |
+
+Remote workers and GPU hosts (other PCs; docs/remote-workers.md).
+
+| variable | default | what it does |
+| --- | --- | --- |
+| `YOMI_REMOTE_MODE` | `auto` | `gpu`: play whole jobs on this PC's GPU; `cpu`: every network call on the hub; `auto`: gpu when CUDA is usable |
+| `YOMI_REMOTE_CHUNK` | 32 | (on the hub) games of a job a remote worker takes at a time |
+| `YOMI_REMOTE_KEEP` | off | `=1`: a GPU host keeps running when the hub has a different build (it exits by default) |
+| `YOMI_REMOTE_DELAY_MS` | 0 | test delay per message (a slow network) |
+| `YOMI_BUILDID_VERBOSE` | off | `=1`: print each part's hash of the build id (to find what differs between two PCs) |
+| `YOMI_LAPTOP_DIR` | `data/laptop-worker` | what the hub serves at `/worker.zip`, `/check.zip` |
+| `YOMI_CHECKS_DIR` | `data/laptop-checks` | where the hub keeps engine-check reports |
+
+Training and profiling.
+
+| variable | default | what it does |
+| --- | --- | --- |
+| `YOMI_UPD_TRACE` | off | `=1`: full_stream logs the update's parts (prep, critic prepass, GAE, PPO, post) to metrics |
+| `LEAGUE_TRAINER` | `full_stream.py` | the trainer league_two_pop runs for every stage |
+| `HUB_CHUNK` | 64 | games per hub job (python/hub.py) |
+| `HUB_PROF` | off | set: the hub times each call's parts (hub.prof) |
+| `AIPROF_DUMP`, `AIPROF_DUMP_SITE` | 0, 3 | `aiprof` debugging: dump decisions at a site |
+
+Mini-game solver (`src/Yomi.Mini`, research switches).
+
+| variable | default | what it does |
+| --- | --- | --- |
+| `YOMI_NETEVERY` | 10 | re-query the value net every k solver iterations |
+| `YOMI_BPALT` | off | set: no continual re-solving gadget (the blueprint's values for the opponent's alternatives) |
+| `YOMI_TARGET` | both seats | `0` or `1`: safe re-solving for that seat only |
+| `YOMI_DIAG` | off | set: print the opponent's counterfactual best-response values per subgame root before and after |
+
+Removed 2026-12-09: `YOMI_FRESH` and `BRIDGE_STDERR` (the Python pipe driver full_bridge.py, replaced by the hub).
+`YOMI_FORCE_GEM` and `YOMI_FORCE_OPP_CHAR` are only proposals in docs/future-tests/, not switches.

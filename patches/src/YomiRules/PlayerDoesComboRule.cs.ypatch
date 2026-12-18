@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/PlayerDoesComboRule.cs
+final-newline 1
+bom 0
+eol crlf
+base PlayerDoesComboRule.cs 55e8346b611c3aea767e673aa9e1b4f2f327386cad131464498e2b4ef9ad50e5
+ops
+= PlayerDoesComboRule.cs 1 55

@@ -1,0 +1,714 @@
+# Research log
+
+This log is for reproducibility. It records, in date order, what training procedure produced each network: the
+algorithm and its hyperparameters, the opponent pools and mix, the warm start, the net architecture, the encoder and
+the engine build. It also records what changed, why, and what came of it. Every entry is tagged with the nets,
+islands and rounds it covers.
+
+It was first written on 2026-12-13 from the git history, `docs/`, the queue jobs and results in `data/full/queue/done/`,
+the run database `data/full/yomi.db` (table `stages`, column `config`), the project notes and three design docs:
+[training design](https://claude.ai/artifact/Pw13XtCpdbzq8GRKPfgGVd),
+[plateau review](https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy) and
+[in-context opponent plan](https://claude.ai/artifact/G1jiLZowXagfNg1AipK2UU).
+Where the notes and the stored stage configs disagreed, this log follows the configs and says so.
+
+## How to add an entry
+
+Add an entry in the same change (commit) as any change to how networks are trained. That includes the trainer, the
+recipe or its flags, pools and opponent mix, island layout or seeds, warm starts, net architecture, encoder inputs,
+engine or game-flow rules (move caps and similar), the LR schedule, the supervisor's choice of what to train, and
+how nets are selected or published. Pure speed work that leaves the games and updates identical needs no entry. If a
+speed change alters the games or the math (TF32, bf16 and so on), it does.
+
+1. Append the entry at the end of [Log](#log), newest last. Use this template:
+
+   ```
+   ### YYYY-MM-DD: short title
+   Tags: island D r24+, E r1-9, nets: fresh/r24-reader-main ...   (who it affects; "none yet" if it starts later)
+   Commits: abc1234 (and the queue job or decision, if any)
+   Change: what is different now, with exact flags/values (old -> new).
+   Why: the evidence or the decision (who decided, which test).
+   Result: what happened (panel / vs Hard / exploiter numbers, with game counts or "pending").
+   ```
+
+2. If the change starts a new island or alters a running one, update the [Island index](#island-index) row too.
+3. When a result comes in later, add it under the original entry's Result line, dated, and don't rewrite history.
+4. The full argv of every stage is stored in `yomi.db` (`stages.config`). Quote it when in doubt, rather than
+   recalling flags from memory.
+
+## Conventions
+
+- **Islands and stages.** An island is a league lineage in its own folder under `data/full/`. Each round has stages
+  `rNN-<pop>-main` and `rNN-<pop>-exploiter`. `<pop>` is `steady` (sees only the first 1,413 inputs), `reader` (all
+  public inputs), or `m1..m3` (island L). A main's published net is `best.pt`, which is the EMA if it scored higher
+  (from 2026-12-09). An exploiter's is `last.pt`, or `snapshot.pt` for exploiters that train across rounds.
+- **Tags** use the island letter and round, as in `D r24`. Named fixed nets (sp1, sp2, sp6, imitw, vshard, r04s,
+  r04r) are defined in `python/registry.py`.
+- **Panel** (`python/panel.py`) is the held-out benchmark: Hard AI, the five scripted bots, and nets imitw, vshard,
+  sp1 and sp2. No island trains against these. On 2026-12-07 (commit 0b2ebda) it grew to 4,096 games per seat vs
+  Hard and 512 vs each other opponent, so panel numbers from before that evening are noisier and not strictly
+  comparable. A one-seed arm resolves about 3 panel points. Same-recipe seeds spread about 1 point.
+- **Exploiter** numbers are the best win rate of a fresh exploiter trained against that round's main. Lower is less
+  exploitable.
+- **Engine builds.** Training runs `data/engine/<commit>/Yomi.Headless.exe`, named by `data/engine/current.txt` and
+  published with `python/publish_engine.py`. From 2026-12-04 the rules engine is built from decompiled source
+  (`-p:RulesSrc=true`) with a ported Hard AI (FastAI). Both were checked to give identical game states and AI moves
+  to the game's DLL (state digests on thousands of games; `aicheck` 0 differences). So engine builds change speed,
+  not rules, except for the game-flow caps logged below.
+- **Encoder widths.** 1,413 (original) -> 2,413 (+unseen cards, last 6 combats, card-property histograms) -> 2,503
+  (+per-game play summary) -> 2,515 (+speed inputs, `YOMI_SPEED_INPUTS=1`). `YOMI_ORACLE=1` appends hidden-info
+  columns after column 2,515. Only the oracle critic and the hand-guesser head use them. The policy never sees them,
+  and evaluations unset the variable.
+
+## Island index
+
+Panel / vs Hard figures are each island's latest round as of 2026-12-13. Status is from data/full/ISLANDS (F E G H L on); the settledness planner decides which of them trains next (reader main, or m3 for L). Exploiter is the
+latest round's best exploiter win rate.
+
+| Island | Folder | Start net | Rounds | Dates | Recipe era | Status | Latest panel / Hard / exploiter |
+|---|---|---|---|---|---|---|---|
+| (pre-league) | sp1-sp6, league1-3, twopop | random / imitw / imit60w | n/a | 12-03 to 12-04 | PPO + magnet, plain MLP | done | sp6: field 0.870, Hard 0.775 (old eval) |
+| A | twopop2 | twopop r04 steady + reader | r1-37 | 12-04 to 12-07 | Era 2 (plain MLP, oracle critic from r27) | stopped (plateau) | r37r 0.809 / 0.744 / 0.58 |
+| B | islandB | sp6 | r1-5 | 12-06 to 12-07 | Era 2 | stopped | r5r 0.812 / 0.692 / 0.63 |
+| C | islandC | exp/vshard (vs-Hard specialist) | r1-5 | 12-06 to 12-07 | Era 2 | stopped | r5r 0.835 / 0.792 / 0.62 |
+| D | fresh | imitln (LN Hard imitation) | r1-29 | 12-09 to 12-11 | Era 3 (LN, no critic, LR decay + EMA) | switched off 12-11 | r29r 0.860 / 0.804 / 0.58 |
+| E | seedE | imitE (2nd imitation seed) | r1-9 | 12-11 to 12-12 | Era 3 | switched on | r9r 0.868 / 0.851 / 0.66 |
+| F | zero | randln (random LN init) | r1-11 | 12-11 to 12-12 | Era 3, isolated | switched on | r11r 0.816 / 0.723 / 0.55 |
+| G | forkG | E r2 reader main | r1-7 (cap 8) | 12-11 to 12-12 | Era 3 fork | switched on | r7r 0.869 / 0.849 / 0.67 |
+| H | forkH | E r4 reader main | r1-5 (cap 8) | 12-11 to 12-12 | Era 3 fork | switched on | r5r 0.871 / 0.847 / 0.66 |
+| L | league | randln, randln2, randln3 | r1-6 | 12-12 to now | Era 3 + AlphaStar league, oracle critic on r1-6, off from r7; commit rules from r7 | running | r5m3 0.689 / 0.527 / 0.55 |
+
+## Log
+
+### 2026-12-02: headless engine access
+Tags: none (infrastructure)
+Commits: 3b6636b..b346544
+Change: The game's rules DLL is hosted headless under .NET 8 (`src/Yomi.Headless`). It provides legal-action
+enumeration, masked observations, a replay fidelity check against client `.replay` files, a multi-process batch
+runner and a JSON-lines/gym bridge for Python 3.14.
+Why: Yomi 2 has no API. Everything below runs on this host.
+
+### 2026-12-02: mini-game answer key (stages 1-5)
+Tags: mini-game v0, v1 (not full-game nets)
+Commits: 7818243, b687dc2, 1733eb5, 58dbb7a, ef4e35e, f2c8c0a, 458f91e
+Change: Scripted bot styles (aggro, block, throw, greedy, speed). A cut-down mini-game is solved exactly with CFR+,
+with an exact best response. Warm-start nets are trained on exported info sets, then regularized self-play is graded
+by exact exploitability. Per-turn subgame solving is graded exactly too.
+Why: This follows the staged plan in the training design doc. Each cheap step leaves a test that later steps are
+graded against.
+Result: v0 self-play gets under the 1% exploitability gate. v1 plateaus near 3%. Details are in `docs/mini-game.md`.
+
+### 2026-12-03: plan: Ataraxos-style damped self-play instead of Student of Games
+Tags: all full-game nets (design)
+Change: The design doc's desktop update was adopted. Train a blueprint by damped (magnet-regularized) self-play,
+optionally with a per-turn matrix solve at play time. Student of Games is reserved for cloud compute. Run locally on
+the training PC (RTX 5070 12 GB, 8c/16t, 32 GB).
+Why: A single desktop budget. The recipe is cheaper to train.
+
+### 2026-12-03: full-game self-play v1 and Hard-AI imitation (sp1, sp2, imitw)
+Tags: nets sp1, sp2, imitw (sp1, sp2 and imitw later serve as panel and field opponents)
+Commits: c88f36d, e488b4f, fdc0195, 14c22fe
+Change: The first full-game trainer. Encoder 1,413 features, 257 actions. PPO (clip 0.2, 2 epochs, batch 4,096,
+lr 3e-4) plus a KL penalty to a magnet (alpha 0.1, magnet refreshed to the current net every 20 iterations). 2,048
+games per iteration, 16 workers, MLP 512 wide. The outcome is the only reward (no GAE yet).
+- sp1: random init, self-play only, 300 iterations.
+- imitw: supervised copy of Hard AI from 12,000 Hard-vs-Hard games (1.3M decisions), 12 epochs, value-loss weight
+  0.05. Weight 0.5 overfits the value head.
+- sp2: sp1's recipe, started from imitw.
+Result (vs Hard): sp1 0.107 -> 0.332. imitw 0.365 (move accuracy 0.65). sp2 peaks at 0.576 (iterations 100 and 170)
+and drifts down to 0.507 by 300, with entropy 0.68 -> 0.17. A self-refreshing magnet lets play narrow and drift.
+
+### 2026-12-03: magnet variants, opponent pool and league weighting (sp3, sp4, sp5, exp1g)
+Tags: nets sp3, sp4, sp5, exp1g
+Commits: 79b24ba, 8c02490, ab2fa9f, 22f2883, 0ae8080, 72f078c
+Change: Added a field eval (Hard AI, scripted bots, frozen nets), with `best.pt` chosen by field mean (Cale: select
+on a fixed field, not Hard alone). Added an opponent pool of past checkpoints and a Hard AI share.
+- sp3 (from sp2 iteration 100): magnet fixed on imitw, 30% past nets, 10% Hard.
+- sp4: magnet follows the best checkpoint (`--magnet-best`).
+- sp5: league of 40% of games, opponents weighted by (1-wr)^2, eval scaled toward harder opponents.
+- exp1g: exploiter trained only vs frozen sp5 (pool-only, alpha 0.02, no magnet refresh), GAE lambda 0.95.
+Result: sp3 is pulled down toward its weaker anchor (vs Hard 0.53 -> 0.46). sp4 and sp5 are flat at about 0.55 vs
+Hard, field 0.71-0.75. exp1g beats sp5 0.68.
+
+### 2026-12-03: GAE and the wide imitation start (sp6)
+Tags: net sp6 (in BASE of every later pool except F and L; in the field)
+Commits: 8834596, 0d192d7, 2c95845, 9102e62
+Change: Per-move credit with GAE (lambda 0.95). Imitation scaled to 60,000 Hard-vs-Hard games (6.4M decisions,
+8 epochs, value weight 0.05): imit60 (512 wide) and imit60w (1024 wide). sp6 starts from imit60w with MLP 1024x3,
+GAE 0.95, league 40% with sp4/sp5/exp1g in the pool, best-following magnet, no Hard games.
+Why: Outcome-only credit over about 120 decisions per game was the bottleneck. Going 512 -> 1024 wide gave +1 point
+of move accuracy. 2048 wide or 6 layers were no better.
+Result: sp6 0.451 -> 0.775 vs Hard (iteration 260), field mean 0.870. GAE was the jump.
+
+### 2026-12-03 to 12-04: exploiter-main league loop (league1-3)
+Tags: league1 r1-4, league2 r1-4, league3 r1
+Commits: c873bc4, 2d98492
+Change: Rounds of a 100-iteration exploiter vs the current main, then 100 main iterations with the exploiter added
+to the league. league3 adds `--league-uniform 0.3` (a floor so beaten opponents keep some games).
+Result: Exploiter win rate falls 0.673 -> 0.576 over 8 rounds. The main's field score dips slightly (0.86 -> 0.84).
+
+### 2026-12-04: bigger encoder; steady vs reader populations (twopop)
+Tags: polh-old/-hist/-summ; twopop r1-4 (r04s and r04r are in BASE)
+Commits: 20780db, e5c94a4, 609c74b, fa6ba3a, 0f772e2, b4f40ad
+Change: Encoder widened to 2,413 then 2,503 inputs (old checkpoints load with zero weights on the new columns).
+`league_two_pop.py` runs two populations per round from league2 r4. "steady" has `--feature-limit 1413` and
+"reader" sees all inputs. Each has its own exploiter, with a head-to-head after each round. Hard AI is fixed at 34%
+of games on top of the league picks. 100 exploiter + 100 main iterations per round.
+Result: Reader vs steady head to head 0.508 -> 0.459. Round 4: steady 0.775 vs Hard, exploiter 0.562. Reader 0.752,
+exploiter 0.586. The new inputs did not help the value net (MSE 0.687 at 1,413 inputs vs 0.691-0.696).
+
+### 2026-12-04: faster engine with the same rules
+Tags: all stages from twopop2 on
+Commits: 7d81ef5, 3aca94e, 4ab4fc8 and later engine commits; 70ee558, 6b6d329 (hub, streaming trainer)
+Change: The Hard AI was ported from the DLL (FastAI) and the rules engine built from source, both verified identical.
+The GPU hub runs networks inside the C# process. `full_stream.py` overlaps play with the update. Engine builds are
+published to running training via `data/engine/current.txt`.
+Why: Speed. Games are the same games, so no retraining implications.
+
+### 2026-12-04 to 12-06: island A (twopop2), rounds 1-27
+Tags: island A r1-27
+Commits: 441cdae (`--anchor`), fd57636 (patience), 05a9c23
+Change: Started from the twopop r4 mains. Reader's magnet anchored to the newest steady main (`--anchor`). Hard 34%.
+Per stage configs:
+- r1-8: 100 main / 100 exploiter iterations, 2,048 games, 16 workers.
+- r9+: 1,000 main / 400 exploiter, stopping after 6 evals without a new best (`--patience 6`).
+- r10-21: 4,096 games per iteration, 24 workers. r22+ back to 2,048 games.
+- By r27 the public encoder is 2,515 columns (speed inputs, c2928cc).
+Result: See panel history in the database. Exploiters stay around 0.55-0.60.
+
+### 2026-12-05: side features built but not adopted in the league
+Tags: none (tools); not in any island recipe
+Commits: 91e04a1 (policy-anchored opener search), 5b28e02 (set play), f7bc4b7 (move-feature head and oracle critic),
+5f6ee0b/874f3f5 (hand guesser), 7965c95 (meta_nash PSRO mixture), c2928cc (speed inputs, which were adopted)
+Change: Opener search with value-head or value-net leaves helped imitw (0.420 -> 0.477 with 4 samples) but not
+league nets (0.675 -> 0.635-0.683). The value head limits it (held-out MSE 0.69-0.81). Set-play inputs, the move-feature
+head and search are not in any league recipe.
+
+### 2026-12-06: oracle critic and hand-guesser aux in the league
+Tags: island A r27-37, B r1-5, C r1-5, rv-* arms (except NOORACLE arms)
+Commits: 92c62b0, 5eb4e72, 60f4064
+Change: `--oracle-from 2515`: the critic also sees the hidden-info columns. `--belief-aux 0.5`: a hand-guesser head
+trained with the policy. Stage configs show both off (0) for A r18-26 and on from A r27.
+
+### 2026-12-06: supervisor, islands A/B/C with migration, held-out panel, Hard AI 10%
+Tags: island A r28-37, B r1-5, C r1-5
+Commits: b16bf8a, 1b8adef, 60996d9, f7b0403
+Change: `scripts/league.sh` supervisor runs islands in turn, plus a test queue. Island B starts from sp6 and C from
+exp/vshard (the vs-Hard specialist). Every pool = BASE (sp6, twopop r04 steady/reader) + the island's own earlier
+mains and exploiters + the other islands' finished mains (migration). The panel runs after every round. Hard AI was
+cut from 34% to 10% of main-stage games (Cale, compute: Hard games used about 2/3 of worker CPU) from A r28 and
+B/C r1.
+Caveat: A `seq -w` bug left the island's own earlier rounds out of B's and C's pools for rounds 2-5 (registry
+docstring; fixed 2026-12-09, after B and C had stopped).
+
+### 2026-12-06: game-flow caps (Persephone loops)
+Tags: all stages after engine builds 0bf71d7 / 37a963a (A from about r31, B, C, all later islands)
+Commits: c59b80c (12-03, dead-end Healing Touch moves pruned), 0bf71d7, 37a963a, ed3fd57
+Change: Nets lose Bare Your Soul's top/bottom toggles after 8 in a turn. The game move cap went 5,000 -> 1,000.
+Past 200 moves by a net seat in one turn, the built-in AI finishes that turn (`YOMI_TURN_BUDGET`). Capped games are
+logged as suspected loops (Cale: games over 1,000 decisions count as loops until proven real).
+Why: Persephone runaway games (back-out loops) wasted play and later showed up in the dead-unit analysis.
+
+### 2026-12-06: character adapters on A's reader; TF32 update math
+Tags: A reader r31-37 (adapters); A r32-37, B, C, arms (TF32)
+Commits: 7a6aafd, f788a4a, d7d3e20
+Change: `--char-adapters` adds low-rank per-character/gem corrections in the hidden layers (via
+`twopop2.reader-args`). The trainer's update math defaults to TF32 (Cale's choice; `--precision fp32` for the old math).
+
+### 2026-12-06: stage length rules; hub-only evals; pinned code
+Tags: A r35-37, B r4-5, C r4-5 (min-iters/patience); everything after (pinning, hub evals)
+Commits: b84fe32, 05431d5, f2b40a2, da33829, e1c9cbc
+Change: Stages run at least 300 iterations and stop after 20 evals without a new best (was 6, no minimum). All
+evaluations play on the GPU hub, checked to agree with the old path within noise. League stages run a pinned copy of
+the training code that passed a smoke test. Each `--seed` now gets its own deal sequence (seed 0 unchanged).
+
+### 2026-12-07: islands plateau; experiments first; bf16; EMA
+Tags: A stops at r37, B and C at r5; rv-* arms; D onward (bf16, EMA)
+Commits: 35ab213, e08e18a, 9907fff, 1c82692, 0b2ebda
+Change: Islands plateaued at about 0.80-0.84 panel. Cale prioritized experiments over league rounds, and the
+supervisor ran queued jobs before rounds. League stages switch to `--precision bf16` (two bf16 seeds matched TF32
+on the panel, 14% less wall time). A, B and C stopped before running a bf16 round, so D is the first bf16 island.
+`--ema 0.99` keeps a weight average (ema.pt). The panel grew to 4,096 games per seat vs Hard.
+Result: Specialist tests (Gwen, Bigby, Rook; plain, adapters, frozen-base adapters) ran 12-07. See
+`docs/future-tests/` and the plateau review.
+
+### 2026-12-07 to 12-09: plateau A/B arms (rv-*)
+Tags: arms rv-base, noaux, nooracle, hard34, bf16, slowmag, slowclip, clip, lrdecay, games4x, lr1e4, aug, snp, redo,
+bf16-hubtf32 (all from A's late mains, 1-2 seeds)
+Commits: f7b0403 (arm.sh), 9324d5b (shared `ppo_update.py`), 3ad6c07, 5622391, 709f7a8, d3ada98
+Change: Fixed-budget arms, KL-anchored (alpha 0.1) to the same fixed magnet, scored on the panel (last, best, ema).
+Result: All land at 0.80-0.83 panel, inside one-seed noise. Exceptions:
+- Slow magnet refresh is worse vs Hard (slowmag-s2 0.698 vs base 0.753).
+- LR decay was slightly positive (rv-lrdecay s1/s2 EMA 0.823-0.830), adopted below.
+- Shrink-and-perturb and augmented starts were flat and dropped.
+The mini-game test bed (`docs/mini-game.md`) found that exploiter proxies flatter league nets (they find only 35-42%
+of true exploitability) and that self-play nets err most in late turns.
+
+### 2026-12-09: dead units; new recipe; fresh island D
+Tags: island D r1-29; nets imitln, imitplain; benchmarks r31 and r37 stay frozen
+Commits: 5622391/98e080a (dormancy logging), a7147e3 (LayerNorm body), 1f4bacf (`imitate.py`), cbf9dbe (LR schedule +
+EMA publish), 0641641 (`--no-critic`), a19504f, 2493744, d03a0c1; queue job 0131k1-imitln
+Change: A r31's last hidden layer was about 58-65% dead (steady plasticity loss plus a bump from the Persephone
+loops). Cale chose a fresh league with a new recipe ("Era 3") instead of distilling r31:
+- **Net:** MLP 1024x3 with LayerNorm per layer (Linear, LayerNorm, ReLU). The LN flag is detected from the
+  checkpoint, so stage configs show `layernorm: false`.
+- **Warm start imitln:** 60 shards x 1,000 Hard-vs-Hard games (`imitate-dump --seed 10000001 + i*1000 --schedule
+  balanced`), `imitate.py --ln --hidden 1024 --layers 3 --epochs 8 --value-weight 0.05 --features 2515`. Panel 0.634,
+  Hard 0.458.
+- **Update:** PPO clip 0.2, 2 epochs, batch 4,096, magnet KL alpha 0.1, GAE 0.95, bf16. `--no-critic`: no oracle
+  critic, but `--belief-aux 0.5` keeps the hand guesser on the oracle columns. EMA 0.99. At stage end, last and EMA
+  play the field (1,024 games each) and the higher one becomes best.pt.
+- **LR:** global schedule 3e-4 -> 3e-5 linear over 6,000 main-stage iterations, then constant (`--lr-sched`, state in
+  `data/full/lr-schedule*.json`).
+- **Mix:** league 40% (weighted by difficulty, uniform floor 0.3), Hard 10%, 2,048 games, 24 workers. The magnet is
+  the previous round's best.
+- **Pool:** imitln + BASE + A/B/C mains + D's own rounds (D draws on the old islands but is "isolated": its mains go
+  into no other pool).
+- **Exploiters:** 400 iterations, alpha 0.02, fixed pool = the previous main, oracle critic on.
+- **ReDo** (`--redo-init active`) was built for a plain-body variant (imitplain) but was never run in an island.
+  ReDo refuses LN nets, and every D-L stage has `redo_every 0`.
+- D r1 ran steady + reader. From r2 it is reader-only, one population, magnet = previous reader best.
+- Stage lengths: r1-2 1,000 main / 400 exploiter with patience 20 / min 300; r3 fixed 1,000/400; r4+ fixed 500/400
+  (Cale 12-10).
+Result: Panel 0.60 (r1) -> 0.85 (r8), then flat at 0.85-0.86. Hard about 0.80 from r8. Exploiter 0.76 -> about
+0.56-0.58. The LR hit its 3e-5 floor at r11.
+
+### 2026-12-10: hub TF32
+Tags: D r5+ and every later island and arm
+Commits: de79f75
+Change: `YOMI_HUB_TF32=1`: the hub's GEMMs (play-time inference) run in TF32. Games are not identical to fp32.
+Why: 2 seeds were within 0.2 panel points and 12% faster.
+
+### 2026-12-10: D LR restart (r18-20), then constant 3e-5 (r21+)
+Tags: D r18-29
+Change: Stage configs show r18-20 at `--lr-sched 1.5e-4,3e-5,3000` (file lr-schedule-d2.json) and r21+ constant 3e-5
+(lr-schedule-d3.json). The notes say the restart ended at r20. The configs show r20 still on the restart schedule,
+about 1.2e-4.
+Why: To test whether the plateau was step-size related (Cale chose "LR restart, then adapters").
+Result: No gain (r18/r19 panel 0.852). Cale ended it.
+
+### 2026-12-10: capacity test (queue 0180-0187)
+Tags: arms cap-ctrl, cap-ad (adapters r16), cap-exp (last-layer character experts r256), cap-wide (1536), cap-chars;
+seeds 1-2; from D's mid-run nets
+Commits: 77f6034, c997357, b215400, b75a04d
+Change: Three 500-iteration segments with magnet resets, scored on the panel and by an exploiter.
+Result: Panel and vs Hard are flat across arms (0.85-0.86 / about 0.80). Adapters were least exploitable in seed 1
+(0.53 vs 0.59). Adapter rank use: character slots about 9/16, gem slots about 3/4.
+
+### 2026-12-11: adapters on D (r24-29)
+Tags: D r24-29 only
+Change: `fresh.reader-args` = `--no-critic --dormant-every 50 --char-adapters --adapter-rank 16,8` (character rank
+16, gem rank 8). Cale (12-10): run adapters over several D rounds.
+Note: E, F, G, H and L have no adapters (`char_adapters: false` in every stage config). The notes' "alongside E and
+F" means those islands ran beside D, not that they got adapters.
+Result: No visible change in D's flat panel. D was switched off after r29 (Cale 12-11: flat since r25, panel about
+0.86, Hard about 0.80, exploiter about 0.56).
+
+### 2026-12-11: islands E (second imitation seed) and F (random start)
+Tags: island E r1-9 (net imitE), island F r1-11 (net randln)
+Commits: 524b68c, bccc36b; queue job 0183z-imit-e
+Change: Both use D's Era 3 recipe with fixed 500 main / 400 exploiter stages from r1 and their own LR schedule from
+3e-4 (lr-schedule-e/f.json).
+- E: imitE = the imitln recipe with new game seeds (20000001 + i*1000) and net seed 1. Pool like D's (BASE, A-C,
+  own rounds).
+- F: randln = random LayerNorm init, no imitation. Fully isolated (`nobase`): pool = randln + its own rounds only, and
+  its mains go into no other pool. Hard 10% stays in the mix.
+Why: Do imitation starts converge to the same place (E)? Can self-play bootstrap past Hard from zero (F, Cale
+accepting the cost)?
+Result: E passed D (r9 panel 0.868, Hard 0.851). F climbs 0.455 -> 0.816 panel, Hard 0.26 -> 0.72, flattening around
+r9-11. Head to head (12-12): D r29 beats F r11 70% and E r9 67%. E beats F 56%. Own-island exploiters are blind to
+other lineages.
+
+### 2026-12-11: forks G and H
+Tags: island G r1-7 (from E r2), H r1-5 (from E r4); cap 8 rounds
+Commits: d9ae70b, a6cadd7
+Change: The E recipe from E's round-2 / round-4 reader main, with fresh seeds. Each starts where E stood on the LR
+schedule (lr-schedule-g/h.json) and inherits E's earlier rounds into its pool.
+Why: Measure trajectory divergence.
+Result: G and H track E almost exactly (G r7 0.869 / 0.849, H r5 0.871 / 0.847). Cale kept the 8-round cap.
+
+### 2026-12-11 to 12-12: supervisor scheduling by settledness
+Tags: scheduling of D-H (not the per-stage recipe)
+Commits: 88c7e02, 36cf29b, f1e6d7b, 3427a6c, f1e6cd6
+Change: `island_status.py` scores each island with 95% intervals on matchup-table drift, self-play head-to-head
+gain, exploiter slope and panel slope (margins 0.005 / 0.02 / 0.005 / 0.002). Settled islands are skipped. Each slot
+goes to the least-settled island, with one queue job every N island rounds (N = unsettled islands). This replaced
+the 12-10 "strict alternation" and 12-11 "one round each" orders.
+
+### 2026-12-12: cross-island migration rule
+Tags: none yet (applies to D, E, F, G, H rounds divisible by 3)
+Commits: 91abdc5, 86a854f
+Change: Every 3rd round of an island (`MIGRATE_EVERY = 3`), its pool also gets, from each island of another lineage
+(G and H share E's), the latest finished main and the one 4 rounds earlier (`GUEST_BACK = 4`). The first version
+(91abdc5, "F plays BASE, A-C, D/E from round 12") was replaced a minute later.
+Why: Cale wants pollination across all islands while keeping separate styles.
+Note: As of 2026-12-13, no stored stage pool contains guests. E r9 and G r6 started after this commit without them,
+probably because the pinned code had not yet updated. The next qualifying round will show whether it works.
+
+### 2026-12-12: island L, an AlphaStar-style league
+Tags: island L r1-6 (mains m1-m3, main exploiters, league exploiters 1-2)
+Commits: c88b8c2, 32abd9c, 11915c5
+Change:
+- Three mains from three random LN starts (randln, randln2, randln3), with F's recipe except:
+  - The oracle critic is ON in the mains (`no_critic: false`; D-H run `--no-critic`).
+  - The LR schedule is 3e-4 -> 3e-5 over 18,000 iterations, because three mains share it.
+  - Pool: no BASE, but every other island's finished reader mains (share_all) plus all of L's own nets. L's nets go
+    into no other pool.
+- Each main has a main exploiter (400 iterations). There are 2 league exploiters vs all mains.
+- From L r3, league exploiters continue across rounds in 400-iteration chunks. They snapshot into the pool and reset
+  only when their worst win rate vs the latest m1-m3 reaches 70% (`--le-threshold`).
+Why: To test a league against isolated islands (Cale). A PSRO-style payoff-table solve over finished mains is job
+0260.
+Result so far: m3 panel 0.482 -> 0.689 (r1-r5), Hard 0.28 -> 0.53. Main-exploiter win rates are falling (m1 0.81 ->
+0.63).
+
+### 2026-12-12: opponent-mix arms (queue 0240-0241)
+Tags: arms opmix-ctrl, opmix-own (own-heavy pool), opmix-diff (pure difficulty weighting), opmix-af (per-turn mixing);
+from E r7
+Result: ctrl 0.870 / 0.855, own 0.863 / 0.845, diff 0.872 / 0.846 panel/Hard. All within noise. Exploiter (last):
+0.61 / 0.60 / 0.62.
+
+### 2026-12-11 to 12-12: in-context opponent modeling (mini-game)
+Tags: mini-game only (data/mini/incontext); no full-game nets
+Commits: 0cd933f, 334d097, c57e45f, b424eae; queue 0210-0254
+Change: A causal transformer over the visible action history of a best-of-N set is trained against a family of
+deliberately flawed opponents (warm start, PPO, privileged-teacher distillation). A frozen equilibrium plays the
+first k games (`--base-games`). Variants test mid-set and mid-game switches and a tendency head.
+Result: Late in a set it captures about +0.3 of the available exploit vs training opponents, but about 0 vs held-out
+opponents. First-game exploitability is 0.066-0.079. The naive-Bayes reference learner captures nothing. Jobs 0252-0254
+(switch training, tendency head) are queued.
+
+### 2026-12-13: metrics in SQLite
+Tags: all stages (bookkeeping only)
+Commits: b5d1f8d, 1c85937, 18f60e6, 4877c03, 73748ed, bab605b
+Change: Trainers write metrics, panel and exploiter results straight to `data/full/yomi.db`, which is authoritative.
+The supervisor is now the Python `yomi supervise` (data/full/SUPERVISOR = python). `stages.config` holds each
+stage's full argv. Training math is unchanged.
+
+### 2026-12-13: AlphaStar-style main exploiters on F and L
+Tags: none yet; takes effect from L r7 and F r12
+Commits: 1941750, 6ac8e2c
+Change: Main exploiters train across rounds in 400-iteration chunks, starting from the Hard-imitation net imitln (not
+the main they attack). They snapshot into the pool and reset at 70% vs their main, or when their win rate stops
+improving (window 3, eps 0.03, cap 12 chunks). Only snapshots enter the pool.
+Note: This puts an imitation-derived net into F's and L's pools, so those islands are no longer strictly free of
+Hard-AI imitation.
+
+### 2026-12-13: oracle critic off in L's mains, dormancy logging on
+Tags: island L m1-m3 from the first stage after the change (r6 m3 was already running; r7 onward)
+Commits: none (settings file only: data/full/league.m1-args, league.m2-args, league.m3-args)
+Change: L's mains now run `--no-critic --dormant-every 50`, like D-H: baselines and GAE values come from the policy's own
+value head, and the dormant/dead-unit scores are logged every 50 iterations. The oracle-from and belief-aux flags stay,
+so the hidden columns are still recorded for the hand-guesser head. L r1-6 mains (m1-m3 r1-5, m1-m2 r6) were trained
+with the oracle critic.
+Why: Cale considers the oracle critic a failed experiment, and L's mains should differ from F only by the league.
+
+### 2026-12-13: ReDo for LayerNorm nets, on F
+Tags: island F, from the first stage after the change (r12 on; F r1-11 had no ReDo)
+Commits: see git log for "ReDo for LayerNorm nets"
+Change: `--redo-every` now works on LayerNorm nets (it used to refuse them). F's reader and steady stages run
+`--redo-every 100 --redo-init active` (data/full/zero.reader-args, zero.steady-args). Every 100 iterations the units whose
+dormancy score is <= 0.025 at the last hidden layers are repaired: the LayerNorm gain is set to 1 and the shift to minus the
+median of the unit's normalized value (it fires on half the positions), the incoming weights are kept, the outgoing weights are
+zeroed, and the LayerNorm's Adam entries are reset. Only units whose normalized value hardly varies with the input are also
+rewired. `--redo-max-frac` (default 1.0) caps the share reset at once.
+Why: F's dead and dormant units in the last hidden layer kept rising (dead 0.7% r1 -> 2.5% r6 -> 7% r11; dormant 4% -> 25% ->
+47%) while D, E, G, H sit near 1% dead. F's LN gains were not collapsing (none under 0.1, mean about 1.2); the LN shifts drifted
+negative (last layer mean -0.2 -> -0.38), so the repair resets the shift. Rewiring a unit's incoming weights moved the layer's
+statistics too much (logits changed by 28% for 51 of 1,024 units), so weights are kept.
+Check: on F's r11 net with sparse test inputs, one reset took the last layer's dormant share from 40% to 3% and changed the
+logits by 0.4% (tests/test_redo_ln.py covers the same behavior on a toy net).
+Measure: dormant/dead per iteration in F's stage logs, then panel, vs Hard and the main exploiter's win rate, against F r1-11.
+
+### 2026-12-13: no back-outs, 50-move turns, capped games are losses (every island)
+Tags: F from r12, L from r7; then (Cale, same day) D, E, G, H from their next stage. Earlier rounds of every island were trained without these rules.
+Commits: see git log for "no-backout"
+Change:
+- `--no-backout` (engine, env YOMI_NO_BACKOUT=1): a net seat never sees c_cancel, c_cancel_to_main_phase or c_undo while
+  another move is legal, so entering an exchange, power-up, ability or gem-storm sub-phase is a commitment. A decision
+  whose only moves are back-outs keeps them. Also applies to F's and L's panel runs and to evals inside their stages.
+- Turn budget 50 moves (YOMI_TURN_BUDGET=50, was 200): past it the built-in AI finishes the turn and those moves are not
+  net rows.
+- `--cap-loss` (trainer, passed through league_two_pop): a game that ends with no winner (move cap 999) returns -1 to both
+  seats instead of 0.
+Why: F r11 and L m3 had learned to toggle confirm/cancel (and exchange/power-up entry and exit) until the cap. Games over
+the 200-move turn budget grew from 15k (F r5) to 354k (F r11); decisions per iteration doubled to tripled; cap games 313 -> 26,729
+(F), 12,600 in L m3 r5. D, E, G, H had essentially none. Draws were only ~3%, so the cap cost nothing in the return.
+Check: toy run of F's r11 net, 6 iterations of 512 games: old rules 176k decisions an iteration with 1,130 over-budget turns and 86
+capped games; new rules 61k decisions, 0 and 0, all games finished, vs Hard 0.78 (16 games, noisy).
+Note: F's and L's panel and eval numbers from these rounds are measured under the new rules, so they are not strictly
+comparable with earlier rounds. Watch the cap counts (`grep -c "capped   move" train.log`) every round.
+Extension (same day, Cale): the same three rules apply to D, E, G and H from their next stage. Their stalling counts were
+near zero, so this is for consistency and for comparability with F and L; their later rounds are no longer strictly
+comparable with their own earlier ones.
+
+### 2026-12-13: islands are picked at random, in proportion to their unsettledness
+Tags: all islands (supervisor scheduling; no net is affected directly, but which island trains next changes)
+Commits: see git log for "pick islands at random"
+Change: Each supervisor slot used to train the single least settled island (highest score from `yomi plan`). It now draws one
+unsettled island at random with probability proportional to its score (planner.pick). An island with no score yet still goes
+first. `data/full/PLANPOWER` (or YOMI_PLAN_POWER) sets an exponent on the score (default 1; 0.5 would flatten a very
+unsettled island's lead). The supervisor logs each pick with the shares.
+Why: Cale wanted variety instead of always the same island. With the scores of 12-13 (D 2.0 off, E 5.1, F 5.0, G 5.4, H 4.6,
+L 40.7; D is switched off) the shares are about L 56%, G 12%, F 11%, E 11%, H 10%; Cale accepted L taking most rounds.
+
+### 2026-12-13: 16 game workers instead of 24
+Tags: all islands from their next stage (play speed only; games and nets are unchanged)
+Commits: see git log for "16 game workers"
+Change: round stages run `--workers 16` (was 24). Benchmark on a quiet machine with L r8 m1's real settings (2,048 games an
+iteration, new rules, 6 iterations after warm-up): 24 workers 66.7k decisions/s (three runs within 0.2%), 16 workers 71.5k and
+74.1k, 20 workers 71.1k, 12 workers 70.5k, 8 workers 71.2k; games in flight per worker (k 64 to 256) changes nothing. The
+trainer waited 1.0 s per iteration at 24 workers and 0.65-0.85 s at 16.
+Why: play speed is capped by the hub (one process, about 0.8 of a core): per play call 1.97 s total, of which the game loop
+1.36 s, split into GPU 0.60 s and hub CPU work 0.59 s that run one after the other, plus setup 0.19 s, weights 0.18 s and rows
+write 0.21 s. More workers than 8-16 only add contention. Tried afterwards: the hub's own pipelined mode (YOMI_HUB_PIPE=1,
+overlaps batch building with the GPU) 75.1k and 76.5k decisions/s vs 73.2k off, at most 3-4%, within the run-to-run spread
+(about 5%); gather settings (HUB_GATHER_FRAC / HUB_GATHER_MS, new env knobs, defaults 0.5 / 0.5 unchanged) 0.25/0.25,
+0.75/1.0 and 0.25/1.0 were all slower (42k-63k vs 70k). Neither was adopted.
+
+### 2026-12-14: random-start exploiters, rolling hold-out of exploiter snapshots
+Tags: islands F and L, exploiter resets after the change (L r9+, F r12+); pools of L r10+ and F r13+ (held-out snapshots only exist from round 9)
+Commits: see git log for "random-start exploiters"
+Change: (1) `--exploit-init random` (league_two_pop; set by the supervisor for F and L): after every reset a main exploiter and a league exploiter
+starts from a freshly initialised LayerNorm net (hidden 1024, 3 layers) with its own `--init-seed` (new trainer flag, 1000 * resets + 100 * population + 11 for
+main exploiters, 1000 * resets + 10 * k + 22 for league exploiters) instead of `data/full/imitln/net.pt` (main exploiters) or the island's start net
+(league exploiters). Exploiters already training when the change landed keep going from their old start until their next snapshot. New `--me-floor 0.4`: a main
+exploiter that is reset because it was stable or hit the chunk cap joins the pool only if its win rate was at least 0.4 (a random-start exploiter that never learned
+to beat the main would otherwise be a weak net in the pool). Reaching 0.7 always snapshots. (2) Rolling hold-out: from round 9, every 3rd exploiter snapshot an island
+takes (main or league exploiter, in round order) is in no pool (`registry.holdout_snapshots`); the panel plays the newest six of them across islands and stores the mean
+win rate as `xholdout` (count `xholdout_n`) beside the old panel columns, which are unchanged (`panel_mean`, `held_out_mean` do not include it).
+Why: Cale's hypothesis is that the ability plateaus come from too few styles in the pool, and that exploiters resetting give a continual supply of new ones.
+Measured first (python/snapshot_diversity.py, 128 games a seat per pair, 11 L nets: r4 and r8 mains, the three r8 main-exploiter snapshots, the two league exploiters
+at r9): a single strength rating explains 92% of the cross-play table's structure and there is not one 3-net cycle at a 0.55 win rate; the exploiter snapshots beat
+the r8 mains 0.63-0.75 and the r4 mains 0.75-0.83, i.e. they are the strongest nets, not different ones. Characters are dealt by the seed, so no style statistic
+exists beyond the table. Random starts are to put different styles into the pool; the hold-out keeps some of the strongest, newest opponents for measuring.
+Measure: `data/full/diversity.json` rerun after L r12 and r16 (transitive share, cycles); `xholdout` per round on the dashboard panel selector; how many chunks a
+random-start exploiter needs to reach 0.7 (L's league exploiters: worst win rate vs the mains in the exploiter charts).
+Risk: a random-start exploiter may need many more chunks than one starting from the imitator (a 2-iteration toy run won 3% of its games); if resets mostly drop
+below the floor, fall back to a mix of the imitator and random starts.
+
+## 2026-12-14: tools write the database directly (no file-then-sync)
+
+Not a change to what is trained: where run data goes. Queue progress (python/progress.py), a queue job's output (the supervisor streams it into job_log), a job's result (scripts/job_done.sh into jobs.result), ladders and payoff mixes (python/ladder.py, payoff_mix.py) and the mini-game curves (mini_selfplay, mini_sweep, mini_exploit_check) are database rows (tables job_progress, job_log, jobs, blobs) written by the tool itself. The importer yomi.legacy is now only a one-off for files written before this date.
+
+## 2026-12-14: L's mains join the cross-island guests
+
+**Change.** The every-third-round guests (registry.guests) now also include L's three main populations (m1, m2, m3): the latest finished main of each and the one 4 rounds earlier, 6 nets in all, for D, E, F, G and H. Until now L's nets were kept out of every other pool (the 2026-12-12 rule); L itself still plays every island's mains every round. No A/B test of guests against no guests: Cale chose to cross-pollinate with all champions.
+**Why.** Cale's reading of the matchup charts: the islands settle on slightly different equilibria (L and F deviate most from the E, G, H, D cluster), so more varied champions give the other islands more styles to train against.
+**Expected.** Rounds 6 (H), 9 (G), 12 (E, F) and the next multiples of 3 in D carry L's guests. Check their panel and vshard/imitw columns against the previous guest round, and whether L's characters' tier order (Lum, Gloria) moves toward the others.
+
+## 2026-12-14: guests are permanent
+
+**Change.** A guest set (registry.guests) is no longer dropped after its round. Every third round an island still gets new guests (other lineages' latest main and the one 4 rounds earlier, plus L's m1, m2 and m3 mains), but the set is now stored in the database (table guests, written when the supervisor builds that round) and stays in the island's pool for every later round. Guest sets sent before today were not recorded, so the first permanent sets are the ones sent from now on (H round 6, E and F round 12, D round 30 or 33). Cale asked for this.
+**Expected.** Pools grow by 6 to 14 nets per visit. Watch whether the islands' matchup tables move toward each other (the E-F and E-L tier-order agreement was 0.85 to 0.90 and 0.79 to 0.85 on 12-14) and whether panel and vshard keep rising rather than flattening.
+
+### 2026-12-15: speed: padded first-layer GEMM and fused Adam in the update
+Tags: every stage from its next start (league mains and exploiters, arms); the games are unchanged
+Commits: see git log for "padded first layer"
+Change: nets.Net's first Linear (PadLinear) runs its matmul with the input width padded with zeros to a multiple of 8
+(2,789 -> 2,792 features; same parameters and state dict; YOMI_NO_PAD=1 turns it off), and full_stream's two Adam
+optimizers (policy, critic) use fused=True. Both are speed only, but the sums round differently in the last bit, so
+updates are no longer bit-identical to before.
+Why: the update shares the GPU with play, and the iteration is GPU-bound (python/updbench.py lockstep: 1.90 s per
+iteration, the update 1.09 s alone and 1.87 s beside play). An odd GEMM width falls back to slow kernels (first layer
+fwd+bwd 1.64 -> 0.95 ms at 2,792). Quiet machine, 4-6 reps each: padding: update alone 1.17 -> 1.13 s; fused Adam:
+alone 1.088 -> 1.073 s, side by side 1.904 -> 1.853 s per iteration.
+Result: pending (iteration seconds of the next stages vs L r19's 1.85-2.07 s play / 1.6-1.8 s update).
+
+## 2026-12-14: AlphaStar opponent mix on every island
+
+**Change.** The main nets of every island (D, E, F, G, H and L's m1 to m3) now draw 65% of their games from the weighted league and 35% from self-play, with no uniform share and no fixed share of Hard AI. Before: 40% league (30% of it uniform) plus a fixed 10% Hard AI, self-play the rest. The weights are unchanged: each pool member, Hard AI included as one more member, is drawn with weight (1 - the net's current win rate against it)^2 + 0.01, which is AlphaStar's squared PFSP. league_two_pop.py gained `--league-frac` (default 0.4, the old value); the supervisor passes `--league-frac 0.65 --league-uniform 0 --hard-frac 0` (registry arms unchanged). Exploiters are untouched.
+**Why.** Test 0241 (opmix-af, one seed, 500 iterations from E's r07 reader EMA): panel 0.873 against control 0.870 and held-out 0.876 against 0.871, within the noise of one seed, and 1 point lower against Hard (0.846 against 0.855). Cale chose the AlphaStar mix, with Hard moved into the weighted draw instead of a fixed share, because it follows the paper and the result was no worse.
+**Expected.** Self-play share drops from about 50% to 35%. Watch vs Hard (it can fall about 1 point since Hard now gets fewer games unless the net loses to it), the panel and vshard columns, and the exploiter win rates. First stages: F round 13 onward, the next stage of every island, with a new pinned code hash.
+
+## 2026-12-15: exploiter reset on every island; time to exploit replaces the exploiter slope
+
+**Change.** (1) Every island's main exploiter now follows the AlphaStar reset rule that F and L have used since 12-13: a fresh random net (LayerNorm, new seed per reset) trains in chunks of 400 iterations against the current main, is snapshotted into the pool at 70% win rate or when it stops improving (kept if at least 0.4, otherwise dropped), then restarts from a new random net; every third snapshot from the 9th is held out of the pools. D, E, G and H used to train a fresh exploiter from the main's own weights each round. Their earlier per-round exploiters stay in the pools. D is off and G is finished, so this reaches E, H, F and L. (2) The planner's exploiter signal (slope of the exploiter's win rate against the main) is replaced, on an island with at least 4 finished reset cycles, by time to exploit: the chunks each cycle took, slope per round over the cycles finished in the last 12 rounds, margin 0.1 chunks per round (a judgement, one chunk in ten rounds), noise floor 0.7 chunks. Rising means the main is getting harder to exploit. Before 4 cycles an island keeps the old win-rate slope (F has 1 cycle, L 14).
+**Why.** Cale: with resets the exploiter's win rate saws up and down (0.71, then 0.15 after the reset), so its slope follows the reset cycle and says little about how exploitable the main is.
+**Expected.** L's time to exploit currently rises by about 0.37 chunks per round (4 to 5 chunks lately against 1 to 2 earlier), so L reads as still getting harder to exploit. E and H switch to reset exploiters from their next round; their new signal appears after 4 cycles (about 12 to 16 rounds, so E and H may never get there before their caps).
+
+## 2026-12-15: exploiter chunks of 500 iterations
+
+**Change.** One exploiter chunk (what each reset-style exploiter trains per round before its win rate is checked) goes from 400 to 500 iterations, on every island: the main exploiters and L's league exploiters (--exploit-iters 500 in the supervisor; --league-exploit-iters follows it). The planner's time to exploit is now counted in iterations, not chunks, so cycles of 400-iteration and 500-iteration chunks compare: league_two_pop stores `<pop>_exploit_iters` (iterations of the cycle so far; an unfinished cycle from before counts 400 per chunk it already had), older cycles are chunks times 400, margin 40 iterations per round (it was 0.1 chunks) and noise floor 280. L's reading is unchanged by the unit change (score 4.75, still rising by about 120 to 150 iterations per round).
+**Why.** Cale: a bit more training per chunk to start with, so a cycle needs fewer rounds to reach 70% and the time-to-exploit signal arrives sooner (E needs 4 cycles, about 12 to 16 rounds at one chunk per round). "To start" means he may tune it further.
+**Expected.** Cycles about 20% shorter in chunks (reaching 70% in fewer rounds), and a few percent more time per round (100 more iterations of the exploiter in each of 3 L mains and 2 league exploiters, 1 in the others). Watch the cycle lengths in iterations: if they fall by much more than 20% the exploiter was starved at 400.
+
+## 2026-12-15: the dashboard's settledness card is the planner's own output
+
+**Change.** The planner (python/yomi/planner.py) now owns how each signal is named, measured and shown: `LABELS` and `slots()` give the four columns of an island's score (matchup, self-play, exploiter signal, panel) with label, unit, margin, value and ratio. dashboard.py passes `planner.slots(...)` through, and the page draws the columns, units and margin footnote from those slots, with no signal names or margins written in the page. New tests/test_settled_mirror.py fails if the card's score, settled flag or signals differ from planner.status(), or if renderSettled hard-codes a signal name or margin again. scripts/check.sh now runs all python tests (tests/run_all.py, no pytest needed) as a step.
+**Why.** Cale: the dashboard must always mirror the metrics the supervisor really uses (it did not show time to exploit after the last two changes' first pass of the card; labels were hard-coded).
+**Expected.** A new or changed signal shows up on the card with no dashboard edit.
+
+## 2026-12-15: near-duplicate pool nets can be thinned (switch per island, off)
+
+**Change.** python/yomi/thin.py marks near-duplicate mains in table `thinned`: newest first, an island's own main is a duplicate when its panel row (win rate against the 10 panel opponents) differs from a kept newer main's by under 0.03 on average. The newest 3 rounds, exploiter snapshots, guests, base nets and nets without a panel row are never marked. The supervisor refreshes the marks after each island's panel. registry.pool_for leaves marked nets out only for islands whose switch is on (`python -m yomi thin on|off <island|all>`, table pool_thin, default off for all, so training is unchanged until switched on). Every 10 rounds of an island the supervisor queues a cross-play job (ladder.py: sampled marked nets, their kept twins, reference mains); `thin check` un-thins (table thin_keep) a net whose twin plays differently against the references (row difference over 0.06 or head to head outside 0.5 +- 0.08). The dashboard's settledness card shows pool size and near-duplicate count per island. All 187 pool nets that lacked a panel row were panelled first (tag pool-thin).
+**Why.** Cale: thin near-duplicate nets from the pools and keep doing it. Mains are snapshotted every round, so consecutive rounds are near-copies and cost pool-eval time without adding training signal.
+**Expected.** At 0.03 about 159 of 1219 pool slots are marked (A 67, L 39, D 23, F 8, E 6, G 4, H 4, B and C 4 each); nothing changes until a switch is turned on. Files stay on disk.
+
+## 2026-12-15: opponents chosen by skill with the dealt character and gem (built, off)
+
+**Change.** (1) panel.py stores each net's win rate per character (22) and per gem (6) over its panel games (`by_char` in the panel row); the 144 pool mains of D, E, F, G, H and L were re-panelled (tag char-profile). (2) python/deal.py reproduces the engine's balanced deal of characters and gems from a game seed (checked against 2048 recorded assignments, no mismatch). (3) The hub job spec takes an optional engine option string (`--c1 5 --g1 2`, SelfPlayHub.ForceArgs, only c0/c1/g0/g1 with numbers accepted) that fixes a seat's character and gem for the whole job; hub.py and hub_eval.plan pass it (a match's 5th element). (4) python/charskill.py + full_stream `--char-opps beta` (default 0 = off) and `--char-opp-nets`: the league share of a main's games is split into blocks per learner seat and opponent character (a random gem per block, forced); each block draws 2 opponent nets with weight (1 - win rate)^2-style difficulty weight times exp(beta * z), z = the net's standardised skill with that character and gem (overall panel win rate plus its character and gem deviations; nets without a per-character panel row z = 0). Per island switch `python -m yomi charopps on <island|all> [beta]` (table char_opps, default off for all; the supervisor passes it to league_two_pop `--char-opps`).
+**Why.** Cale: choose opponents by ability with the character, not total strength, so a main always faces the strongest players of each character and gem.
+**Expected.** Nothing changes until switched on. With beta 0.5 a net one standard deviation above the pool for a character is drawn 1.65 times as often for it. Cost to measure: a round's league games become about 88 small jobs (2 seats x 22 characters x 2 nets) instead of about 16 larger ones, so GPU batching may be worse. An A/B arm against the current mix comes before any island uses it.
+
+## 2026-12-15: islands G and H archived from the dashboard
+
+Not a change to training. G and H (forks of E, capped at 8 rounds) were dead ends, so `python -m yomi archive G H` (table archived) hides their runs, island matchups and settledness row from the dashboard; their rows stay in the database, their nets on disk, and they remain in the pools as history. `python -m yomi archive restore G H` brings them back.
+
+## 2026-12-15: island I, a random start with character and gem adapters from round 1
+
+**Change.** A new island I (folder data/full/adapt, panel and dashboard letter I) started the way F was: a random LayerNorm net (data/full/randln4/net.pt: the randln architecture, new weights, torch seed 4), no Hard imitation, isolated, no BASE nets (nobase), lineage "I" (it takes guests from other lineages every third round and its mains are guests of theirs). Unlike F, the policy has the character and gem adapters from round 1: data/full/adapt.reader-args = `--no-critic --dormant-every 50 --redo-every 100 --redo-init active --char-adapters --adapter-rank 16,8` (F's reader args plus D's adapters: rank 16 per character, 8 per gem). Everything else is the current procedure of every island: 500-iteration stages with the 3e-4 to 3e-5 schedule over 6000 iterations (data/full/lr-schedule-i.json), 65% league share with the AlphaStar weights and no fixed Hard share (as on the other islands today), main exploiters that reset to random nets at 500 iterations a chunk, move-cap rules, the time-to-exploit stopping signal (after 4 reset cycles), and the pool-thinning and character-opponent switches off like the others. `python -m yomi charopps` and `thin` can switch them on per island. In the supervisor the island is trained first until it has 6 rounds (no score yet).
+**Why.** Cale: start an island from a random start with adapters on from the beginning, with all current procedures, to test adapters earlier than D's round 24, where they showed no gain (they only made the main a bit harder to exploit, 0.53 against 0.59).
+**Expected.** Compare I with F round by round (same start type, same procedures, adapters the only difference by design; the net weights and game seeds differ, so one seed pair is noisy: judge on panel, vs Hard and exploitability over several rounds). If the E Hard-AI share is restored (open with Cale), I follows the same setting.
+
+## 2026-12-15: L split into three islands J, K, M
+
+**Change.** L's three mains continue as separate single-population islands: J from league/r23-m1-main (folder data/full/lm1), K from r23-m2-main (lm2), M from r23-m3-main (lm3), round counter from 24, with L's own trainer options (`--no-critic --dormant-every 50`, data/full/lm?.reader-args), a constant learning rate of 3e-5 (where L's shared 18,000-iteration schedule had ended), and the current procedures of every island: AlphaStar mix (65% league, no fixed Hard share), a main exploiter per island with random resets at 500-iteration chunks, move-cap rules, the time-to-exploit stopping signal. Each island's pool is all of L's nets up to round 23 (its own history and its siblings', mains and exploiter snapshots, league-exploiter snapshots) plus its own new rounds, no BASE (nobase), and guests from the other lineages every third round; each is its own lineage, so J, K, M, D, E, F, I exchange guests. L no longer plays every other island's mains every round (share_all is not set for J, K, M; the guests replace it), and L's own mains are no longer a separate guest source (they are J, K, M now). L is taken out of data/full/ISLANDS: its 23 rounds stay in the database, on disk and in the pools as history. The league exploiters (they attacked all three mains at once) stop with L; cross-island exploiters replace them (a separate change).
+**Why.** Cale: split the three L mains into separate islands. At equal rounds L's mains trailed F by 3 to 4 points on the panel and 5 to 8 against Hard AI, and the joint league's one unique piece was the league exploiters.
+**Expected.** Three more islands competing for training time (each is trained before the scored ones until it has 6 rounds, so E and F slow down for a while). The three mains should keep improving at about L's pace; compare them with F and each other.
+
+## 2026-12-15: shared (cross-island) exploiters replace L's league exploiters; J, K, M need a reader-only population
+
+**Change.** (1) New `python/shared_exploiter.py`, scheduled by the supervisor (`shared_exploit()`): after every 4th finished island round one chunk of shared exploiter 1 or 2 (in turn) runs. Each exploiter trains a net from random in chunks of 500 iterations against a random subset of 2 to 4 of the islands that have a finished main (a new subset at every reset, reproducible from the exploiter and its generation); the opponents are the latest main and the 5 earlier mains of each target island, in the usual difficulty-weighted draw, and the win rate that counts is its worst eval win rate over the targets' latest mains. At 0.7 against every target, or stable (win rate not improving by 0.02 over 2 chunks; no chunk cap, Cale: 500 iterations every time, don't stop after 6), the net is snapshotted if it reached 0.4 and then reset to a new random net with a new target set. A snapshot (`data/full/xexp/e<k>-g<gen>-c<chunk>/snapshot.pt`, with targets.json) joins only the pools of the islands it targeted (registry.pool_for). The chunks are ordinary stages in the database. Same game rules as the island rounds (no back-out, 50-move turn budget, cap loss, oracle critic and belief head on the trainer). (2) The earlier J, K, M and I entries above lacked data/full/<dir>.pops = `reader` for the new folders adapt, lm1, lm2, lm3, which makes each run a single reader population (without it a steady population would have trained too); added before any of those islands ran.
+**Why.** Cale: L's three mains become separate islands (J, K, M, continuing the nets, not new starts); the league exploiters, the one thing the joint league gave, become shared exploiters that pick a subset of islands after each reset, so they train against different mixes at different speeds.
+**Expected.** Snapshots that beat several islands at once are harder to exploit than a single-island main exploiter; each island's pool then holds exploiters tuned to a combination of itself and others. Cost: one 500-iteration chunk (the length of an island's exploiter stage) per 4 island rounds, about 25% extra training time at the island-round rate.
+
+## 2026-12-15: L's history goes with its mains (J, K, M own rounds 1-23)
+
+**Change.** The queued job 0280-split-league (scripts/split_league.py) moves each L main's rounds 1-23 (`league/rNN-mK-main`, `-exploiter`) to `data/full/lmK/rNN-reader-main`, `-reader-exploiter` (K = 1, 2, 3 for J, K, M), moves `mK-exploiter.state` to `lmK/reader-exploiter.state`, and rewrites the database to match: stages, nets, panel rows (names `J-r5r`, tags `J-r05`), exploit results and round summaries (keys `mK_*` become `reader_*`), the opponent keys of the game records, import offsets, guests and thinning marks. L keeps its league exploiters and its own summary rows. After it, J, K, M have rounds 1-23 as their own history (round counter 1, next round 24) and each island's pool is its own rounds, its siblings' rounds 1-23 and L's league exploiters; planner scores, charts and dashboard rows then treat them like any other island. The job runs after the character-opponent A/B (0270) while nothing trains, backs up the database first (data/scratch/yomi.db.before-split-run) and only then adds I, J, K, M to data/full/ISLANDS (until then it is "F E G H").
+**Why.** Cale: split the history out as well. A joint league's three mains scored as one "L" hid each main's own trend.
+**Also.** The learning-rate counter of each island (data/full/lr-schedule-j|k|m.json) is seeded from the main's own 23 stages (11,500 iterations), so training iterations count on from there instead of from 0.
+**Expected.** No change in training; the numbers each island shows continue its main's own curve from round 1. A move log is data/full/split-league.log (`python scripts/split_league.py --undo` moves the folders back; the database comes from the backup).
+
+## 2026-12-15: unscored islands no longer jump the queue
+
+**Change.** Supervisor scheduling (planner.pick/weights/plan_order): an island with no score yet (fewer than 4 signals, fewer than about 6 finished rounds) used to be trained first, ahead of all scored islands, until it had a score. Now it takes the weight of the least settled scored island and is drawn at random in proportion to weight like the others. The rule that an island needs 6 finished rounds to count as settled stays.
+**Why.** Cale: asked why islands need 6 rounds before being scored. The forced-first rule would have given island I (new, no score) its first 6 rounds in a row ahead of E, F, G, H.
+**Expected.** A new island still trains often (it weighs like the least settled), but shares the passes with the others from its first round.
+
+## 2026-12-15: opponents by character skill switched on (beta 0.5) for F, E, I, J, K, M
+
+**Change.** `python -m yomi charopps on <island> 0.5` for the islands that train (F, E, I, J, K, M; G and H are finished). From the island's next round a main's league opponents are drawn per opponent character by skill with it (full_stream `--char-opps 0.5`, 2 nets per block, the opponent's character and gem forced in the hub; weight = difficulty weight x exp(0.5 z)); everything else unchanged. Main exploiters and the shared exploiters keep the plain draw.
+**Why.** Cale: enable the character specialists, so the mains always face the strongest players of each character and gem. The A/B (queue job 0270: current mix against `--char-opps 0.5`, 2 seeds, 300 iterations from F's round 17) found no measurable difference (panel 0.831 / 0.834 against 0.831 / 0.829, vs Hard AI 0.750 / 0.738 against 0.744 / 0.736), so this is on by decision, not by that test; it costs about 5% speed.
+**Expected.** No change visible in a few rounds; watch the per-matchup table and the held-out panel of F and E against their earlier trend, and switch off per island (`charopps off <island>`) if a trend turns down.
+
+## 2026-12-16: exploiter signal = change at the same chunk age (replaces time to 70%)
+
+**Change.** planner (the stopping and scheduling signal, also the dashboard card): the exploiter signal is no longer the time a fresh exploiter needs to reach 70% (12-15), which needed finished cycles (4 of them). Instead, per round, the win rate at the end of the exploiter's chunk is fitted as a level per chunk number (first chunk after a reset, second, ...) plus a slope per round over the last 12 rounds (planner.age_slope; needs 6 rounds and a chunk number seen twice); the slope, with its 95% half-width, is the signal, margin 0.005 per round as the old raw exploiter slope had. Read from round_stats `<pop>_exploit_chunks` and `<pop>_exploit_last`. The old time-to-exploit code stays in the file but is not used.
+**Why.** Cale: use the exploiter slope instead of time to hit 70%, for an earlier and smoother signal. Every round now contributes a point and the reset cycle's rise cancels because only same-age rounds are compared; the tte needed 4 completed cycles (a cycle took 3 to 5 rounds).
+**Expected.** Scores come earlier and move less from round to round. First values (12-16): F -0.048 per round at the same age (interval 0.024, so clearly getting harder to exploit), E +0.032 (interval 0.080, noisy), J, K, M about 0 (their reset cycles have been running only a few rounds). Margin and interval are unchanged in kind, so settled still means every signal flat within its margin.
+
+**Fix, same day (pools of J, K, M).** A sibling's latest main (and the one three rounds earlier) was in J's, K's and M's pool twice: once as history inherited from the sibling's folder and once as a guest. registry.pool_for now counts a net once (guests already in the pool are dropped from the guest part; a thinned-out net that is also a guest stays). Affects 4 nets per island; K's round 24, which had already started, ran with the duplicates.
+
+## 2026-12-16: dashboard Island tab (no training change)
+
+Dashboard only (no training procedure changed): a new "Island" tab shows one island in detail (header and settledness signals, character matchups moved from the overview, opponent mix per round, panel runs with per-opponent and per-character win rates, round by round); data from the run database through `/api/island`. Listed so the dashboard's data path is on record: it reads only yomi.db and aggregates in SQL.
+
+## 2026-12-16: shared exploiter script pinned; its chunks are recorded for the dashboard
+
+Found while adding the dashboard card: both shared-exploiter chunks the supervisor tried (12-15 22:29 and 12-16 02:17) failed at once with exit 2, because `shared_exploiter.py` was not in the pinned code copy (`data/code/<hash>/python`, built from `python/pinned.py`'s import closure) and the supervisor runs it from there. It is now a root in `pinned.py`, so the next supervisor code check copies it, smoke-tests the pinned copy and the next due chunk (after the next 4th island round) really runs. No other training setting changed. Each chunk now also writes a row to a new `shared_exploit` table (status running, training, snapshot or dropped, worst win rate and the rate against each target), and the dashboard's Island tab has a "Shared exploiters" card that reads it (`/api/xexp`).
+
+## 2026-12-16: variable exploiter snapshot/reset rule (main and shared exploiters)
+
+Cale: the 70% snapshot-and-reset rule threw away exploiters that were still improving (the last runs on F, E and J gained 4 to 8 points per 500-iteration chunk and reset right at 0.71 to 0.78; AlphaStar gives no reasoning for 70%). New rule (`python/exploit_rule.py`, used by `league_two_pop.py --exploit-rule variable`, which the supervisor now passes for the main exploiters, and by `shared_exploiter.py`): the first time the win rate reaches 70% a snapshot joins the pool and the exploiter keeps training; the run ends at a plateau (best of the last 2 chunks beats the best before them by at most 2 points) or at 90%; a second snapshot is taken if it is at least 5 points stronger than the first and over the 0.4 floor; then, by a seeded draw, 25% of ended runs reset to a fresh random net, and 75% keep their weights and carry on (shared exploiters: against a new random target set; main exploiters: against the island's next main), with a fresh history so the plateau is measured again. No chunk cap. Chunk length (500 iterations) and cost are unchanged. The old rule stays available as `--exploit-rule classic` (default). Expect more snapshots per exploiter, longer exploiter runs, and the planner's same-chunk-age exploiter signal to count age since the last reset of the weights.
+
+## 2026-12-16: fix for the variable exploiter rule (no change to the rule)
+
+The trainer's `--exploit-rule` help text contained bare `%` signs, which argparse rejects (`badly formed help string`), so the pinned-code smoke test failed and a round that got `--exploit-rule variable` before the pin had the flag exited with an error. The help is fixed (`%%`), a test now runs `league_two_pop.py --help`, and the supervisor passes `--exploit-rule variable` only when the pinned code copy contains `exploit_rule.py`. Both the dashboard and training had also been killed at 09:26 (see the dashboard note: `scripts/dashboard.ps1` now starts it detached from the caller's job); training was restarted at 14:04 with `trainctl start`.
+
+## 2026-12-16: training supervisor and dashboard run as Windows scheduled tasks (no training change)
+
+The Claude desktop app updated itself at 09:27 and ended every process started from a Claude session, supervisor and dashboard included (4.5 hours of training lost; island E's round 19 had to restart). Both now belong to Windows instead: scheduled tasks "Yomi2 league" and "Yomi2 dashboard" (`scripts/install_tasks.ps1`, `scripts/ensure_service.py`) start at logon and every 5 minutes, do nothing when the service is already up, run it in the foreground of the task, and restart it on failure. The league task also does nothing while `data/full/STOP` exists, so a stop by hand or a disk-full stop stays stopped until `trainctl start` clears it. No training setting changed; `trainctl` still starts, pauses and stops training the same way (a `trainctl start` from a Claude session would again be app-owned until the next task run adopts a later restart).
+
+## 2026-12-16: rebuilt held-out panel: sealed mains, 8 held-out exploiters, field column; saturation procedure
+
+Cale: the panel (Hard AI, five scripted bots, four old nets) was saturated (recent nets score 0.86 to 0.97 on the bots and 0.77 to 0.88 on sp1/sp2, only Hard AI, vshard and the held-out exploiters still moved). Rebuilt around strong opponents, with the rule that nothing on the panel is in any training pool.
+**Panel rows now also hold** (the old columns and `panel_mean` are unchanged, so the planner's panel signal and all old rows stay comparable): `sealed` (mean win rate against the sealed mains, per member in `sealed_by`), `xholdout` (now the newest 8 held-out exploiter snapshots instead of 6, fewer exist for now), `field` (against the other islands' newest mains, in pools, so strength and not generalization; `field_by`), and `headline` = mean of Hard AI, sealed and xholdout, a third each. The dashboard's Island tab shows Headline, Sealed, Exploiters and Field beside the old columns.
+**Sealed mains** (table `panel_sealed`, `python/panel_members.py`; `registry.pool_for` and the shared exploiters' opponent lists drop them from the next round on, for every island, including their own): E r14, F r18, H r8, J r20, K r21, M r20. Chosen from a cross-play of 12 candidate mains (3 to 4 rounds behind each island's newest, plus the finished forks G and H) against the islands' newest mains (256 games a seat per pair): E is the strongest island, then F, then J, K, M (I is new): spread over lineages so no column is saturated for every island (islands' newest nets beat them 0.58 to 0.73). They are all at least 4 rounds behind their island's newest, so the frontier nets stay in training.
+**Saturation procedure:** a sealed member is saturated when the islands' newest nets beat it 0.80 on average (`panel_members.py report`; the supervisor writes a line to the log after each panel run when one is). `panel_members.py refresh [--apply]` then retires it (back into the pools) and seals the candidate main (at least 3 rounds behind its island's newest, not sealed) that the islands' newest mains beat closest to 60%. Not automatic: `--apply` needs a decision. Retired members stay in the database; old rows keep their names. The old bots and nets stay as columns (not in the headline).
+**Backfill:** queue job 0290 rescored the last six rounds of each training island (about 55 s per net) so the new columns have a history. The planner keeps using `panel_mean` until the headline has enough rounds (a later decision).
+
+## 2026-12-16: panel generations and an automatic swap rule for the sealed mains
+
+Cale: no manual intervention for every panel swap, an automatic rule with a research-log annotation, and a way to compare progression apples to apples across islands by panel generation.
+**Rule** (`python/panel_members.py refresh --auto`, run by the supervisor after a panel run whenever some sealed member looks saturated): a member is swapped when the islands' newest nets beat it at least 0.80 on average, at least 2 islands have been scored against it, and at least 12 panel rows have been added since the last swap (about two rounds of every island), one member per swap. The member is retired (back into the pools), the candidate main (3 or more rounds behind its island's newest, not sealed) that the islands' newest mains beat closest to 60% is sealed, a new panel generation starts, a queue job rescores each island's last six rounds under it, and an entry like this one is appended to this log by the swap itself (it is not committed automatically; the next commit picks it up).
+**Generations:** table `panel_gen` (generation, time, member names, note, panel row count at the swap); generation 1 is the first sealed set (E r14, F r18, H r8, J r20, K r21, M r20). Every panel row carries `panel_gen`. The dashboard's Island tab has a "Panel generations" card: pick a generation and a score; one line per island over its rounds. The **fixed score** (mean of Hard AI and the sealed mains) is the one that is the same opponents for every net of a generation, so islands and rounds compare directly within it; the exploiter and field columns rotate, so they compare islands in the same round only. Across generations the scores do not compare, which is why each swap rescores recent rounds: every generation gets a short history of its own.
+
+## 2026-12-16: finished forks are no longer shared-exploiter targets
+
+Cale: the first shared-exploiter chunk (exploiter 2) had chosen H, a finished fork, as a target (its newest main is a sealed panel member, so the target fell back to H's round 7). `shared_exploiter.py` now draws targets only from islands that are still training (the islands with a `maxround`, G and H, are excluded). A running exploiter whose target set contains a finished fork picks a new target set at its next chunk and keeps its weights.
+
+## 2026-12-16: island D switched back on, run first by hand (`data/full/NEXT`)
+
+Cale: with the new exploiter rules D probably should not read as close to settled as it does, so run it as the next island. D (folder `fresh`, round 30 next) is added to `data/full/ISLANDS` (now `F E G H I J K M D`; the planner scores it like the others) and the supervisor gets a hand switch: an island letter written to `data/full/NEXT` is run as the next pick (read once, then the file is deleted; ignored with a log line if the island cannot train). After that round D competes in the planner's draw like every island. D is isolated (no guests) and trains under the current recipe (random-start main exploiters with the variable rule, character opponents are off for D); its panel rows come under the new panel generation.
+
+### 2026-12-15 (logged 12-16): in-context mini-game, switching and tendency-head results (queue 0252-0254, seed 5)
+These ran on 12-15 and had not been written up (the 12-11 to 12-12 entry above lists them as queued). Captured share of the available exploit, by game of the 12-game set, at the end of training (games 1 to 12, training opponents | held-out opponents), and first-game exploitability:
+- 0251 control (no switching): train +0.01 -0.05 +0.02 +0.01 +0.09 +0.18 +0.18 +0.23 +0.24 +0.25 +0.37 +0.33 | held about 0 to -0.06; first game 0.079.
+- 0252 trained on switching sets: train up to +0.18 | held negative (-0.05 to -0.13 late); first game 0.092.
+- 0253 switching plus tendency head (weight 0.3): train up to +0.31 | held -0.03 to -0.14 late; first game 0.081.
+- 0254 plus 200 random-tilt training opponents: train negative (-0.08 to -0.26) | held about 0; first game 0.0625 (the lowest).
+Reading: every variant captures a rising share of the exploit against its training opponents by the end of a set, and none captures any against the held-out flaws, so the network is recognizing known opponents, not modeling new tendencies. Switching training and the tendency head did not change that; random tilts made the training-opponent capture worse. No full-game net uses any of it yet.
+
+### 2026-12-16: in-context mini-game, ceiling check and wider opponent family queued (0295, 0296)
+Cale asked for the two follow-ups on the held-out failure. 0295 (`python/mini_ceiling.py`): a plug-in learner with no network (mean-field: after k games it has seen each opponent decision about k times the probability the game reaches it, blends that evidence with the equilibrium, plays the exact best response to the blend) scored on all held-out and every 3rd training opponent; it is optimistic (no sampling noise), so it bounds what the information allows. A quick check on two held-out tilts gave +0.6 to +0.8 of the available exploit after 3 to 11 observed games, far above the transformer's about 0, which would point at the net and not the data; the full run decides. 0296: the 0254 recipe with 600 random-tilt training opponents (0254 had 200).
+
+### 2026-12-16: `--char-blocks` option for the character opponents (off by default, no island changed)
+Profiling after Cale's question on why rounds slowed: with `--char-opps` every iteration builds league games as 2 seats x every character x `--char-opp-nets` groups, so about 92 worker groups per iteration against 16 before (hub profile `local` 16 -> 92). Median per-batch GPU time on E went 0.52 -> 14.8 ms, play 2.0 -> 15 s per iteration (E r17 vs r19; F 2.9 s -> 1.8x; J 1.9 -> 5.1 s). New flag `--char-blocks N` (league_two_pop, stream_config, full_stream, charskill.blocks) draws only N characters per iteration, a fresh subset each time, so the group count stays near the old one. Default 0 = all characters, so nothing changes until an island's run uses it; the A/B for N (say 4) against all-characters is the next step and needs Cale's go-ahead.
+
+### 2026-12-16: A/B of 4 characters per iteration on island E (Cale: yes, focus on speed)
+Per-island setting `python -m yomi charopps blocks <island|all> N` (table char_opps.blocks, 0 = all characters; the supervisor passes `--char-blocks N` once the pinned copy has the flag). Island E set to 4; every other island stays at all characters. E's rounds 18 to 20 (all characters) are the baseline: play 15 s per iteration, 2.2 to 2.9 h per main. The first E round after the code is pinned is the test arm; compare seconds per iteration, hub `local` groups and `gpu_run_ms` (iter_hub), and later the per-character panel numbers. Same character opponent beta 0.5 in both arms.
+
+### 2026-12-16: character opponents off on every island (Cale), back to the earlier opponent mix
+Net skill by character differs little between nets: after removing each net's overall strength, the same character's win rate varies by about 2 points across 31 nets (about 1.4 of that is sampling noise), and character profiles correlate 0.81 to 0.94 between nets. The character-skill draw also made play 2x to 7x slower (about 92 worker groups per iteration against 16). Cale decided to roll back: `charopps off all` (beta 0 on F, E, I, J, K, M) and the planned `--char-blocks` A/B on E is dropped (E's blocks setting reset to 0). Rounds started from now use the old league draw; the `--char-opps` and `--char-blocks` code stays, off by default.
+
+### 2026-12-16: "About the islands" card on the dashboard's Island tab (Cale)
+New `python/island_docs.py` and `/api/islanddocs`: for each island in the registry the card shows its status (training, finished fork, retired or not trained any more, from data/full/ISLANDS and `maxround`), rounds done and last round (from the database), start net, pool, anchoring, critic, adapters, dormant reset, net redo (from its reader-args file) and character opponents (table char_opps), with a short story of where it came from. Facts are derived so they stay current; the story lines live in `island_docs.STORY` and `tests/test_island_docs.py` fails when a registry island has none. No training change.
+
+### 2026-12-17: value-head check for the search test (python/value_check.py; no training change)
+Step 1 of the decision-time search test (Cale: yes). Each net plays 256 games per seat against Hard AI and against its island's previous main, and the value head's prediction at every position it decided at (the one the league's GAE uses) is scored against the game's result for the mover (+1/-1, no winner = loss). Results in data/full/value-check/*.json. Mean squared error (predicting 0 gives 1.0): D r30 0.711, E r20 0.694, F r22 0.739, J r24 0.789 (explained variance 0.16 to 0.21, sign accuracy 0.69 to 0.74, about 55 to 63 thousand positions each). In the first fifth of a game, where the combat openers are, MSE is 0.89 to 0.96 and sign accuracy 0.59 to 0.63; it falls to 0.38 to 0.54 in the last fifth. Against Hard AI the explained variance is about 0 (the head predicts about the average over its mix of opponents). All heads read low in the middle range (predicted -0.12 -> actual +0.10 on D). This is the same as the earlier limit (held-out MSE 0.69 to 0.81 on the old nets and for a separate 500k-game value net).
+
+### 2026-12-17: queue job 0300, standalone value net on the current encoder (search test step 1b, Cale: yes)
+`python/value_net.py record|train`. Records about 80,000 games between the latest mains of D, E, F, J, K, M and Hard AI (each net against Hard AI and the others; only the learner's positions, public features, result for the mover, the policy head's own prediction stored), then trains a 3-layer, 1024-wide MLP (LayerNorm) on the 2,515 inputs with the last shard (whole games) held out. Compares held-out MSE overall and by fifth of the game for the new net, the policy head and the head after a linear recalibration. If the new net doesn't clearly beat the head early in the game (first fifth, now 0.9), the search test stops there.
+
+### 2026-12-17: how alike do the islands' mains play? (python/net_similarity.py; no training change)
+Cale asked whether J, K and M play alike enough to drop some. Latest mains (D r30, E r20, F r22, J r24, K r25, M r24, plus J r23 as the same-lineage reference), 85,823 shared positions with at least two legal moves (pooled from each net's own games against Hard AI), results in data/full/similarity/jkm-e-f-d.json. Jensen-Shannon divergence of the move distributions (0 identical, 0.693 disjoint) and top-1 agreement: J r24 against J r23 0.002 / 97%; E-D 0.139 / 72%; J-K 0.186 / 57%; K-M 0.198 / 53%; J-M 0.242 / 48%; F-J 0.187; F-M 0.169; E-J 0.308 / 44%; D-J 0.303. Head to head (512 games): J-K 0.58, J-M 0.46, K-M 0.45, E-D 0.45, E-F 0.59, E-J 0.67, E-K 0.69. Character profiles (per-character win rate against Hard AI, panel rows, relative to each net's mean) correlate 0.90 to 0.94 between J, K, M and F; 0.78 to 0.85 between those and E or D; E-D 0.94. So J, K, M are not copies of each other (they are as far apart as they are from F), E and D are the closest pair. Suggested rule: drop one of a pair only when JS divergence < 0.15 and top-1 agreement > 70% and the head to head is within 0.45 to 0.55 and their profiles correlate > 0.9 (only E-D passes).
+
+### 2026-12-17: in-context ceiling check result (0295) and the sampled version queued (0297)
+0295 (python/mini_ceiling.py, plug-in learner with expected observations): captured share of the available exploit after 3/6/9/11 observed games, prior weight 1: training opponents +0.52/+0.57/+0.59/+0.61, held-out +0.69/+0.73/+0.76/+0.77 (the held-out kinds: always +0.90, noise +0.50, strongest tilts); prior weight 4: held-out +0.60 to +0.68. The transformer reached about +0.33 (training) and about 0 (held-out), so 12 games hold the signal and the failure is in the net. Optimistic (no sampling noise). 0297 repeats it with random observation sets and a maximum-likelihood tilt estimator ("tilt") against the per-info-set blend ("free"); a smoke test on two held-out tilts gave tilt +0.10 (k=3) and +0.57 (k=11) against +0.68 and +0.79 with expected observations. The next design (estimator, then policy conditioned on the estimate) is in docs/future-tests/in-context-opponent.md.
+
+### 2026-12-17: cleanup now covers the shared exploiters' chunk folders (disk, no training change)
+Cale: auto-cleanup seemed not to run. It ran (the disk guard and `scripts/tidy.ps1` after each slot, the per-minute disk watch during stages), but none of them matched the shared exploiters' folders `xexp/e<K>-g<gen>-c<chunk>`, which keep a per-eval copy every 10 iterations (about 1 GB a chunk, 9.4 GB by now), so free space fell from 21 GB to 15 GB between 07:00 and 07:30 and the guard had nothing to delete. The guard, the watch (only chunks with last.pt and nothing written for 20 minutes) and tidy.ps1 now include those folders; only the `net-*` copies go, never last.pt, best.pt or the snapshot. Ran tidy once by hand: 22 GB -> 29 GB free.
+
+### 2026-12-17: tendency bots, stage 0 (python/tilt_bots.py, queue job 0310; no training change)
+Design in docs/future-tests/tendency-bots.md (Cale: yes). A logit tilt is a change of the policy head's bias, so tilted nets are ordinary checkpoints and no hub change is needed. First look (E r23, 128 to 512 games): even large tilts barely move play, because the net's policy is peaked: throw +3 / +5 raises throw usage from 0.041 / 0.039 to 0.054 / 0.057 of decisions, block +3 from 0.047 to 0.081, dodge +3 0.031 to 0.035, ability +3 no change; the tilted nets stay at about 0.5 against their source and 0.74 to 0.79 against Hard AI. Smoke test of the headroom command (25 iterations, block +3): exploiter gain +0.054 against 0.0 for the untilted control (single run, noise about 0.03). Job 0310 runs 18 tilted nets (E, F, J, 6 each) plus 3 controls: cost (512 games) and headroom (100-iteration exploiter from the source net, public inputs).
+
+### 2026-12-17: dashboard slow again: matchup sums cached per round (no training change)
+Cale: the dashboard seemed slow again. The scan that every page shares (rebuilt in the background at most every 15 s) took 2.6 to 3 s, of which 2.6 s was `island_matchups_db` summing all 950,000 matchup rows (island, round, game type, pair) in Python each time. Rounds older than an island's last two do not change, so they are now summed once per dashboard start and kept (`_mx_cache`); only the last two rounds of each island are summed per scan. The warm scan went from 3.0 s to 0.6 s of CPU; the first scan after a start still takes about 22 s while the cache fills.
+
+### 2026-12-17: settledness changes (planner.py; supervisor scheduling weights)
+Cale asked whether D's settledness parameters need changing. D scored 3.65, from the exploiter signal (-0.016 per round at the same chunk age: D getting harder to exploit, counted as change) and self-play (+0.027, 1.8x margin; every island reads +0.014 to +0.046 here even with a flat panel, so the 0.02 margin never read settled). Changes: the self-play margin 0.02 -> 0.04; a falling exploiter win rate no longer counts as change (only max(estimate, 0) + half-width). Not done: the "needs at least 3 independent cycles" rule I proposed (the signal already needs 6 rounds and a repeated chunk age); the interval still treats rounds as independent. New scores (last round): D 1.14, K 1.68, F 2.44, M 3.08, J 4.40, E 4.87, I 19.9 (was D 3.65, K 4.16, F 6.06, M 5.94, J 7.56, E 4.87, I 27.9). D's weight rises from about 6% to more of the share only through its relative score, so it gets drawn less, not more, than before.
+
+### 2026-12-17: mixing nets, test 1: Nash mixture over the latest mains (python/mix_nash.py, queue job 0320; no training change)
+Cale approved testing whether combining the island nets beats the best single net. Test 1: a mixture drawn at game start wins exactly the weighted mean of its members' results against any fixed opponent, so the head-to-head table of the latest mains (D, E, F, J, K, M, I; 512 games per seat per pair) is the whole test: the Nash mixture's guarantee against the best single net's worst case, and the mixture's mean win rate against Hard AI. The mixture can only help against a best-responding opponent (a net beaten by someone) and cannot beat the best net head to head. Smoke test (D, E, F, 32 games): D beat E 0.58, F 0.63; the mixture collapsed to D. Test 2, per-decision ensembling of the policies (average of the members' move probabilities at each decision), needs a hub change (the hub runs each net separately); proposed to Cale before building.
+
+### 2026-12-17: mixing nets, test 2: per-decision ensemble (hub "ens:" nets, python/ens_test.py, queue job 0321)
+Cale approved (with test 1, job 0320). The hub accepts a net whose path is "ens:<weights file>|<weights file>|..." (SelfPlayHub.Net, GpuMlp.Extra): every member runs its forward pass on the same rows into its own output, a small kernel (addscale) averages the logits and the value logit, and the usual sampler draws from the mean. The mean of the logits is the normalized geometric mean of the members' move probabilities (not their arithmetic mean). Nothing else in the hub changes: no existing net takes this path, and the live engine (data/engine/current.txt) is not touched: the job builds its own copy into data/engine/ens and sets YOMI_EXE. python/hub.py: an "ens:a.pt|b.pt" opponent, and `learner_ens=[paths]` for the learner seat. Smoke test (D r39, E r23, F r24; 32 games per seat, so noisy): ensemble against Hard 0.78 (members 0.83, 0.70, 0.84), against D 0.41, E 0.64, F 0.58. Job 0321: 384 games per seat for the ensemble and each member against Hard, the other members and the latest J, K, M, I mains. If the ensemble beats the best member head to head and against the field, distillation into one net is the next step (to Cale before it is built).
+
+### 2026-12-17: queue jobs between island rounds (python/yomi/supervisor.py; scheduling)
+Cale: drain the experiment queue; one experiment after each regular island, and make the number of islands between experiments a knob. Before: the whole pass of island rounds ran (about as many rounds as there were unsettled islands, 7), then one queue job. Now: after every N finished island rounds one queue job runs; N is read at each round from `data/full/QUEUE_EVERY` (a number; default 1; 0 = as before, one job after each pass). The supervisor picks up the code at its next round start (it restarts itself when its file changes). Each job takes 0.5 to 2.5 hours, so with 6 queued jobs and N = 1 the queue is empty after about 6 rounds, and the island rounds run roughly 25% to 60% as often meanwhile; set QUEUE_EVERY to 2 or 3 to trade back.
+
+### 2026-12-17: yomi levels on the mini-game (python/mini_levels.py, queue job 0330; no training change)
+Cale asked whether "yomi levels" (the best counter to the opponent's best counter to my likely play: level-k reasoning) can help the main net or the in-context learner; he approved a mini-game test. My answer: the main net already aims at the equilibrium that level-k play converges to, and the exploiter chain is level-k climbing in training, so the place to test is opponent modelling. Level-k opponents: level 0 a base policy (uniform over legal moves, or a flawed policy of the training family), level k+1 = (1 - lam) x the exact best response to level k + lam x the equilibrium. Responders after 3, 6, 11 observed games (sampled observations as in 0297): plain frequency counting; level inference (posterior over {equilibrium, levels 1-3 of the uniform base at lam 0 and 0.3} by the likelihood of the counts, best response to the posterior mixture); the mixture as the prior of the counting. Smoke test (4 well-specified opponents, 1 sample, k = 3): frequency counting +0.29 of the possible gain, level inference +0.99 with the true level found every time. That only says the method works when the opponent really is on the responder's grid; the job's flawed and held-out-base opponents (where the responder's hypotheses are wrong) are the real test.
+
+### 2026-12-17: island N, the eight-gem island (encoder gem inputs, engine option, registry, supervisor)
+Cale: support Orange and Diamond (the client offers eight gems, training only the six base ones, so the net read both as Red); approved the build and a fork from E's latest main. Changes: (1) encoder, `YOMI_GEM_INPUTS=1`: six columns appended after the speed block (my gem, the opponent's, the active storm's, Orange then Diamond each), before the set and oracle blocks so the public inputs stay one prefix (2521 wide with speed inputs, `--oracle-from 2521`); the one-hot gem blocks keep the six base gems whatever list the game uses (the client bug). Off, the layout is unchanged. (2) engine, `YOMI_GEMS8=1`: random gems are drawn from all eight (about a quarter of seats get Orange or Diamond); both variables are in the worker environment list. (3) python/nets.py `load_sd` now cuts a net that is wider than the encoder (a gem net read without the gem inputs plays as a six-gem net). (4) registry island N: folder gems8, start E r23's reader main (the net loads with zeros in the six new columns), E's rounds 1-23 in its pool, anchored, learning rate flat at the floor (3e-5, as J, K, M), E's recipe and reader args, no guests, no shared exploiters, in nobody's pool. Its rounds run with both variables; its panel only with the inputs (six-gem games, comparable with the others). Test on this machine (E r23, 768 games against Hard AI, 384 per seat): six gems without the inputs 0.790; with the inputs on six gems 0.806 (the same function, new columns zero; noise); eight gems with the inputs on, the net not yet trained on them, 0.763. So an untrained net loses about 0.03 in games with the new gems, and N's job is to win that back without costing the six-gem result. An eight-gem panel row is not built yet (queued as a follow-up).
+
+### 2026-12-17: planner: an island with no score yet weighs as the median scored island (scheduling), island N switched on
+Island N (eight gems) has no score until it has 6 rounds, and an unscored island weighed as the LEAST settled scored one: with I at 20 that was about 40% of the rounds. Cale's plan was about an eighth, so an unscored island now weighs as the median score: shares D 5%, E 20%, F 6%, I 14%, J 22%, K 7%, M 13%, N 13%. N is added to data/full/ISLANDS and named in data/full/NEXT so its first round runs right after the current one; the supervisor restarts itself on the new code and smoke-tests it first. The engine b71ab2c with the gem inputs was published (the publish check: identical games and summaries against the previous engine with the flags off); the laptop remote worker was not rebuilt (the hub serves workers only if WORKERS is on; it is off), so do not turn remote workers on before rebuilding it.
+
+### 2026-12-17: island N round 1 failed on the gem names; fixed (full_stream.py, dashboard.py; no procedure change)
+N's first round (20:05) exited 1: the per-iteration game summary (`games_summary`, and the dashboard's vocabulary read) looked gems up in data/full/vocab.json's list of six, and the eight-gem games return engine gem numbers 6 and 7 (Orange, Diamond). Both now extend the list with those two names when the vocabulary has six. A smoke round of the real path (E r23 as start, YOMI_GEM_INPUTS and YOMI_GEMS8 on, `--oracle-from 2521`, 2 exploiter and 3 main iterations) finishes with a main at 0.87 field mean and 0.84 against Hard AI. The supervisor's own retry (every 10 minutes) uses the repinned code after its smoke test.
+
+### 2026-12-18: best-gem chart (python/gem_grid.py, python/gem_chart.py, dashboard card; no training change)
+Cale asked for a dashboard chart of the best gem for each character matchup. The logged games never kept the opponent's character together with both gems (chargemopp marginalises the opponent's character), so the chart comes from a controlled grid: a net plays itself on every ordered character-and-gem pairing (the engine's --c0 --g0 --c1 --g1 options), counts go to the database (blob gemgrid/<name>, one block of characters at a time, resumable). Per character pair the 6x6 table pools both seats; the card shows the equilibrium value and mix for blind picks, and the two sequential readings (I pick first, I pick after seeing theirs); cells with under 40 games are faded. Measured speed alongside live training was about 20 games a second, so the full grid at 24 games a cell (about 420,000 games) is split into queue jobs of a few character blocks each.

@@ -1,0 +1,625 @@
+"""The league supervisor, ported from scripts/league.sh (2026-12-13): island rounds one at a time, least settled island first, the test queue between
+passes, until data/full/STOP exists. Same files, same log (data/full/league.log), same commands for the stages, so the two are interchangeable.
+
+    python -m yomi supervise                 # the real thing (what python python/trainctl.py start will run once it is switched)
+    python -m yomi supervise --dry-run       # one look at the current state: what it would run next and with which command; touches nothing
+                                             #   (compares that command with the league_two_pop.py process that is running now)
+
+Read scripts/league.sh's header for the design (rounds, pools, pinned code, queue, hooks, disk guard). Differences: the round counter and the plan come
+from the run database (yomi.db / yomi.planner) in-process, registry pools come from python/registry.py directly, and everything runs with the same
+working directory, environment and relative paths the bash version used. Test-queue jobs are still shell scripts (run with bash) and so are the
+three job_*.sh helpers; those port later.
+"""
+import glob, hashlib, os, re, shutil, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "python"))
+import registry                      # noqa: E402
+from yomi import db as yomidb        # noqa: E402
+from yomi import planner             # noqa: E402
+
+F = os.environ.get("YOMI_F", "data/full")   # the data folder (a test points it at a scratch folder)
+CODE = "data/code"
+PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")   # absolute: Windows resolves a relative program against the wrong folder when cwd is passed
+SELF = os.path.abspath(__file__)
+
+
+def _git_bash():
+    """Git's bash, by absolute path. A bare "bash" resolves to C:\\Windows\\System32\\bash.exe (WSL) first, because Windows searches System32 before
+    PATH: from 2026-12-13 to 2026-12-14 queue jobs, hooks and job_done.sh ran in WSL, where the cd to the repo fails (arms exited 1, no job results)."""
+    for p in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files (x86)\Git\bin\bash.exe"):
+        if os.path.exists(p):
+            return p
+    return shutil.which("bash") or "bash"
+
+
+BASH = _git_bash()
+
+
+def gl(pattern):
+    """glob with forward slashes (bash, which runs the queue jobs and hooks, drops backslashes)."""
+    return sorted(x.replace("\\", "/") for x in glob.glob(pattern))
+
+
+def lastpop(I):
+    return "m3" if I == "L" else "reader"   # the last population trained in an island's round (L has m1 m2 m3)
+
+
+class Supervisor:
+    def __init__(self, dry=False):
+        os.chdir(ROOT)
+        self.dry = dry
+        self.log_path = f"{F}/league-py-dry.log" if dry else f"{F}/league.log"
+        self.self_mtime = os.path.getmtime(SELF)
+        self.env = dict(os.environ, YOMI_HUB_TF32="1", YOMI_SPEED_INPUTS="1", YOMI_ORACLE="1", YOMI_ROOT=ROOT.replace("\\", "/"))
+        self.base = registry.BASE
+
+    # ---- small helpers
+    def say(self, msg):
+        line = f"{time.strftime('%F %T')} {msg}"
+        print(line, flush=True)
+        with open(self.log_path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    def stop(self):
+        return os.path.exists(f"{F}/STOP")
+
+    def pyd(self):
+        try:
+            return open(f"{CODE}/current.txt").read().strip() or "python"
+        except OSError:
+            return "python"
+
+    def free_gb(self):
+        return shutil.disk_usage(ROOT).free // 2**30
+
+    def run(self, cmd, log=None, env=None, check_stop=False, job=None):
+        """Run a command in the repo, output appended to `log`; returns the exit code. A dry run only says what it would do.
+        job: a test-queue job id: its output is not written to a file but streamed into the database (table job_log, the last 200 lines)."""
+        if self.dry:
+            self.say("DRY RUN would run: " + " ".join(cmd) + (f" >> {log}" if log else ""))
+            return 0
+        out = open(log, "a", encoding="utf-8") if log and not job else None
+        try:
+            proc = subprocess.Popen(cmd, cwd=ROOT, env=env or self.env, stdout=subprocess.PIPE if job else out,
+                                    stderr=subprocess.STDOUT if (out or job) else None, text=bool(job), encoding="utf-8" if job else None, errors="replace" if job else None)
+            pump = self.pump_job_log(proc, job) if job else None
+            tick = 0
+            while True:   # a round runs for hours: watch the disk meanwhile (2026-12-13: the guard only ran between rounds and D: filled up mid-round)
+                try:
+                    rc = proc.wait(timeout=10)
+                    if pump:
+                        pump.join(timeout=30); pump.flush()
+                    return rc
+                except subprocess.TimeoutExpired:
+                    tick += 1
+                    if tick % 6 == 0:
+                        self.disk_watch()
+        finally:
+            if out:
+                out.close()
+
+    def pump_job_log(self, proc, job):
+        """Read a queue job's output line by line into the database (job_log) while it runs, so the dashboard shows its tail."""
+        import threading
+        lines, last = [], [0.0]
+
+        def flush():
+            try:
+                yomidb.set_job_log(job, lines)
+            except Exception as e:
+                print("job log not stored:", e, flush=True)
+
+        def read():
+            for line in proc.stdout:
+                lines.append(line.rstrip("\r\n")[:400])
+                if len(lines) > 400:
+                    del lines[:200]
+                if time.time() - last[0] > 3:
+                    last[0] = time.time(); flush()
+            flush()
+        t = threading.Thread(target=read, daemon=True); t.start()
+        t.flush = flush
+        return t
+
+    def disk_watch(self):
+        """During a stage: below 20 GB free delete the per-eval copies (net-*, ema-0*) and hub caches of every stage, as the guard does between rounds;
+        below 6 GB hold training (data/full/PAUSE) instead of letting writes fail."""
+        try:
+            g = self.free_gb()
+            if g >= 20:
+                return
+            n = 0   # only folders of FINISHED stages (they hold last.pt): the running stage's hub folder and checkpoints are in use (2026-12-13: removing its _hub crashed a stage)
+            for pat in ("league/r*", "twopop2/r*", "island?/r*", "fresh/r*", "zero/r*", "seedE/r*", "fork?/r*", "adapt/r*", "lm?/r*", "gems8/r*", "exp/*", "xexp/e*-g*-c*"):   # xexp: the shared exploiters' chunks (2026-12-17: their per-eval copies were never cleaned, 1 GB a chunk)
+                for d in gl(f"{F}/{pat}"):
+                    if not os.path.isfile(f"{d}/last.pt"):
+                        continue
+                    if "/xexp/" in d.replace("\\", "/") and any(time.time() - os.path.getmtime(x) < 1200 for x in gl(f"{d}/*")):
+                        continue   # a chunk that is still being written (last.pt is saved during the run)
+                    for f in gl(f"{d}/net-*") + gl(f"{d}/ema-0*"):
+                        try:
+                            os.remove(f); n += 1
+                        except OSError:
+                            pass
+                    shutil.rmtree(f"{d}/_hub", ignore_errors=True)
+            g2 = self.free_gb()
+            self.say(f"disk watch: {g} GB free, removed {n} per-eval copies, now {g2} GB")
+            if g2 < 6 and not os.path.exists(f"{F}/PAUSE"):
+                open(f"{F}/PAUSE", "w").write("")
+                self.say(f"disk watch: only {g2} GB free, training paused (free space on D:, then: python python/trainctl.py resume)")
+        except Exception as e:   # never let the watcher kill the supervisor
+            print("disk watch failed:", e, flush=True)
+
+    def catalog(self):
+        if self.dry:
+            return
+        try:
+            yomidb.catalog()
+        except Exception as e:
+            self.say(f"database catalog failed: {e!r}")
+
+    def island(self, I, key):
+        return registry.ISLANDS[I].get(key)
+
+    def next_round(self, I):
+        d, first, pop = self.island(I, "dir"), self.island(I, "first"), lastpop(I)
+        return yomidb.next_round(d, first, pop)   # from the database; a failure stops the pass (and is retried) rather than guessing from files
+
+    def plan(self, cands):
+        return planner.plan_order(cands, "db")
+
+    # ---- disk guard and pinned code
+    def disk_guard(self):
+        if not self.dry and F == "data/full":
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/tidy.ps1"], cwd=ROOT, capture_output=True)
+        g = self.free_gb()
+        if g < 20:
+            self.say(f"disk: {g} GB free, deleting per-eval checkpoints and hub caches")
+            if not self.dry:
+                for pat in ("league/r*/net-*", "twopop2/r*/net-*", "island?/r*/net-*", "fresh/r*/net-*", "zero/r*/net-*", "seedE/r*/net-*", "fork?/r*/net-*", "adapt/r*/net-*", "lm?/r*/net-*", "gems8/r*/net-*",
+                            "exp/*/net-*.pt", "exp/*/ema-*.pt", "xexp/e*-g*-c*/net-*"):
+                    for f in glob.glob(f"{F}/{pat}"):
+                        os.remove(f)
+                for pat in ("league", "twopop2", "island?", "fresh", "zero", "seedE", "fork?", "adapt", "lm?", "gems8"):
+                    for d in glob.glob(f"{F}/{pat}/r*/_hub") + glob.glob(f"{F}/exp/*/_hub"):
+                        shutil.rmtree(d, ignore_errors=True)
+            g = self.free_gb(); self.say(f"disk: {g} GB free after cleanup")
+        if g < 10:
+            self.say(f"disk: only {g} GB free, stopping (free space on D:, then: python python/trainctl.py start)")
+            if not self.dry:
+                open(f"{F}/STOP", "w").write(f"disk full: {g} GB free\n")
+            raise SystemExit(1)
+
+    def code_check(self):
+        """Stages run from data/code/<hash>/python, a copy of the files pinned.py lists; a changed copy passes a smoke test first."""
+        import pinned
+        files = pinned.closure()
+        h = hashlib.md5(b"".join(open(f"python/{f}", "rb").read() for f in sorted(files))).hexdigest()[:10]
+        cur = self.pyd()
+        if cur == f"{CODE}/{h}/python" or os.path.exists(f"{CODE}/{h}.bad"):
+            return
+        if self.dry:
+            self.say(f"DRY RUN: the pinned code changed ({h}); a real run would copy it and run the smoke test")
+            return
+        shutil.rmtree(f"{CODE}/{h}", ignore_errors=True)
+        os.makedirs(f"{CODE}/{h}/python")
+        for f in files:
+            os.makedirs(os.path.dirname(f"{CODE}/{h}/python/{f}"), exist_ok=True)   # yomi/db.py and friends sit in a subfolder
+            shutil.copy(f"python/{f}", f"{CODE}/{h}/python/{f}")
+        last = sorted(d for d in glob.glob(f"{F}/twopop2/r*-reader-main") if os.path.exists(f"{d}/last.pt"))[-1]
+        S = f"{F}/smoke/{h}"; shutil.rmtree(S, ignore_errors=True); os.makedirs(f"{F}/smoke", exist_ok=True)
+        if os.path.exists(f"{F}/twopop2.reader-args"):
+            shutil.copy(f"{F}/twopop2.reader-args", S + ".reader-args")
+        self.say(f"code: python/ changed ({h}), smoke test (log: data/code/{h}.smoke.log)")
+        env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto")
+        rc = self.run([PY, f"{CODE}/{h}/python/league_two_pop.py", "--init", last.replace("reader", "steady") + "/best.pt", "--init-reader", last + "/best.pt",
+                       "--anchor", "--hub", "--workers", "24", "--games", "128", "--first-round", "1", "--rounds", "1", "--exploit-iters", "2",
+                       "--main-iters", "3", "--eval-every", "1", "--eval-games", "16", "--h2h-games", "16", "--hard-frac", "0.1", "--oracle-from", "2515",
+                       "--belief-aux", "0.5", "--precision", "bf16", "--pool", *self.base, "--out", S], log=f"{CODE}/{h}.smoke.log", env=env)
+        if self.stop():
+            shutil.rmtree(f"{CODE}/{h}", ignore_errors=True); return   # cut off by a stop: test again at the next start
+        if rc == 0 and os.path.exists(f"{S}/r01-reader-main/last.pt"):
+            open(f"{CODE}/current.txt", "w").write(f"{CODE}/{h}/python\n")
+            if os.path.exists(f"{F}/CODE-WARNING"):
+                os.remove(f"{F}/CODE-WARNING")
+            shutil.rmtree(S, ignore_errors=True); shutil.rmtree(S + ".reader-args", ignore_errors=True)
+            self.say(f"code: {h} passed, stages now run it")
+
+        else:
+            open(f"{CODE}/{h}.bad", "w").close()
+            open(f"{F}/CODE-WARNING", "w").write(f"training code {h} (python/ as of {time.strftime('%F %T')}) failed its smoke test, so the league still runs {self.pyd()}; "
+                                                 f"see data/code/{h}.smoke.log and data/full/smoke/{h}/*/train.log\n")
+            self.say(f"code: {h} FAILED its smoke test (exit {rc}); still running {self.pyd()}")
+
+    # ---- one island round
+    def round_cmd(self, I, n):
+        """The league_two_pop.py command line of island I's round n (the same words league.sh built)."""
+        T = self.island(I, "dir"); N, L = f"{n:02d}", f"{n - 1:02d}"
+        pool = registry.pool_for(I, n, record=not self.dry)
+        if I == "L":   # three mains from three random starts, one league, plus league exploiters
+            B = f"{F}/randln"
+            if n == 1:
+                init = ["--init", f"{B}/net.pt", "--mains", f"m1={B}/net.pt", f"m2={B}2/net.pt", f"m3={B}3/net.pt"]
+            else:
+                init = ["--init", f"{B}/net.pt", "--mains"] + [f"m{k}={T}/r{L}-m{k}-main/best.pt" for k in (1, 2, 3)]
+            init += ["--league-exploiters", "2"]
+        elif n == 1 or (self.island(I, "seed") and n == self.island(I, "first")):   # J, K, M start at round 24 from L's mains
+            init = ["--init", str(self.island(I, "seed"))]
+        else:
+            init = ["--init", f"{T}/r{L}-steady-main/best.pt", "--init-reader", f"{T}/r{L}-reader-main/best.pt"]
+        pat, exi, mai, lra = ["--patience", "20", "--min-iters", "300"], 500, 1000, []   # exi: an exploiter chunk (2026-12-15: 500, was 400)
+        if I in "EFGHIJKMN":   # new starts: fixed stages like D, own LR schedule from 3e-4
+            pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,6000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
+        if I in "JKMN":    # (N, 2026-12-17: E r23 continued, at the floor) L's mains continued: the learning rate stays where L's schedule ended (its floor, 3e-5)
+            lra = ["--lr-sched", "3e-5,3e-5,1000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
+        if I == "L":      # three mains a round: the schedule runs over three times the iterations
+            pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,18000", "--lr-file", "data/full/lr-schedule-l.json"]
+        if I == "D":      # D from round 18: warm LR restart (Cale 2026-12-10); fixed lengths
+            pat, mai, lra = [], 500, ["--lr-sched", "3e-5,3e-5,1000", "--lr-file", "data/full/lr-schedule-d3.json"]
+        anchor = ["--anchor"] if self.island(I, "anchor") is True else []
+        extra = ["--cap-loss"]   # 2026-12-13: a game that reaches the move cap is a loss for both seats, on every island
+        # 2026-12-13 (Cale): AlphaStar-style main exploiters on F (test) and L; 2026-12-15 on every island: a fresh random net trains in chunks against the current main,
+        # is snapshotted into the pool at 70% or when stable (kept if >= 0.4), then reset to a new random net
+        extra += ["--main-exploit-start", f"{F}/imitln/net.pt", "--exploit-init", "random", "--me-floor", "0.4"]
+        if os.path.exists(f"{self.pyd()}/exploit_rule.py"):   # the pinned copy has the variable rule (2026-12-16)
+            extra += ["--exploit-rule", "variable"]
+        try:   # 2026-12-15: opponents by skill with the dealt character and gem, per island (python -m yomi charopps on <island> [beta]; default off)
+            import charskill
+            co = charskill.beta(I)
+        except Exception:
+            co = 0.0
+        if co > 0:
+            extra += ["--char-opps", str(co)]
+            try:   # 2026-12-16: characters drawn per iteration (python -m yomi charopps blocks <island> N), once the pinned copy knows the flag
+                cb = charskill.blocks_n(I)
+                if cb > 0 and "--char-blocks" in open(f"{self.pyd()}/league_two_pop.py", encoding="utf-8").read():
+                    extra += ["--char-blocks", str(cb)]
+            except Exception:
+                pass
+        return [PY, f"{self.pyd()}/league_two_pop.py", *init, *anchor, "--hub", "--workers", "16", "--games", "2048", "--first-round", str(n), "--rounds", "1",
+                "--exploit-iters", str(exi), "--main-iters", str(mai), *pat, "--hard-frac", "0", "--league-frac", "0.65", "--league-uniform", "0", "--oracle-from", str(2515 + (6 if registry.ISLANDS[I].get("gems8") else 0)), "--belief-aux", "0.5",
+                "--precision", "bf16", "--pool", *pool, *lra, *extra, "--out", T]
+
+    def panel_cmd(self, I, n):
+        T = self.island(I, "dir"); N = f"{n:02d}"
+        pn = [f"{I}-r{n}m{k}={T}/r{N}-m{k}-main/best.pt" for k in (1, 2, 3)] if I == "L" else [f"{I}-r{n}r={T}/r{N}-reader-main/best.pt"]
+        if os.path.exists(f"{T}/r{N}-steady-main/best.pt"):
+            pn = [f"{I}-r{n}s={T}/r{N}-steady-main/best.pt:1413"] + pn
+        return [PY, "-u", f"{self.pyd()}/panel.py", "--tag", f"{I}-r{N}", *pn]
+
+    @staticmethod
+    def rules_env(I, panel=False):
+        """2026-12-13 (Cale): on every island the AI cannot cancel, undo or re-choose (--no-backout), a turn is cut at 50 moves (the built-in AI finishes it),
+        and a game that reaches the move cap is a loss for both (--cap-loss, in round_cmd). F's and L's nets had learned to toggle confirm/cancel until the
+        cap; first F r12 and L r7, then (Cale, the same day) every island's next stage."""
+        env = {"YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}
+        if registry.ISLANDS[I].get("gems8"):   # 2026-12-17 (Cale): the eight-gem island: the encoder has the Orange and Diamond inputs; its games draw all eight gems, but its panel plays the six base gems (comparable with the others)
+            env["YOMI_GEM_INPUTS"] = "1"
+            if not panel:
+                env["YOMI_GEMS8"] = "1"
+        return env
+
+    def round(self, I):
+        T = self.island(I, "dir"); n = self.next_round(I); N = f"{n:02d}"
+        self.say(f"island {I} round {n} starting")
+        env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I))
+        rc = self.run(self.round_cmd(I, n), log=f"{T}.log", env=env)
+        if rc != 0 or (not self.dry and not os.path.exists(f"{T}/r{N}-{lastpop(I)}-main/last.pt")):
+            if self.stop():
+                return False
+            self.say(f"island {I} round {n} failed (exit {rc}); see {T}.log. Retrying in 10 minutes.")
+            if not self.dry:
+                time.sleep(600)
+            return False
+        self.say(f"island {I} round {n} done")
+        self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
+        try:   # 2026-12-16 (Cale): the sealed panel members swap automatically (python/panel_members.py refresh --auto): a member the islands' newest nets beat at least 0.80 on average
+            import panel_members   # (and at least 2 islands report, 12 panel rows since the last swap) is retired, a fresh main sealed, a new panel generation started, the research log annotated
+            names = {m["name"] for m in panel_members.sealed()}
+            if any(by and sum(by.values()) / len(by) >= panel_members.SATURATED for n, by in panel_members.member_rates().items() if n in names) and not self.dry:
+                self.run([PY, "-u", "python/panel_members.py", "refresh", "--auto"], log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
+        except Exception as e:
+            self.say(f"panel members check failed: {e!r}")
+        if not self.dry:   # 2026-12-15: mark near-duplicate mains (they leave the pool only where the island's switch is on), and every CONFIRM_EVERY rounds queue a cross-play check
+            try:
+                from yomi import thin
+                self.say(f"thin: {thin.refresh()} nets marked as near-duplicates")
+                if n % thin.CONFIRM_EVERY == 0 and thin.confirm_job(I):
+                    self.say(f"thin: queued a cross-play check of island {I}'s marks")
+            except Exception as e:
+                self.say(f"thin: failed ({e!r})")
+        if I == "A" and n >= 30 and (n - 30) % 4 == 0:
+            self.ladder_A(n)
+        if not self.dry:
+            self.shared_exploit()
+        return True
+
+    SHARED_EVERY = 4   # a shared-exploiter chunk after every 4th finished island round, the two exploiters in turn
+
+    def shared_exploit(self):
+        """2026-12-15 (Cale): the shared exploiters (python/shared_exploiter.py), each a chunk against a random subset of the islands, replace L's league
+        exploiters. Exploiter 1 and 2 take turns after every SHARED_EVERY-th island round (500 iterations each, see the script)."""
+        tf = f"{F}/xexp/turn"
+        try:
+            os.makedirs(f"{F}/xexp", exist_ok=True)
+            t = (int(open(tf).read()) if os.path.exists(tf) else 0) + 1
+            open(tf, "w").write(str(t))
+            if t % self.SHARED_EVERY:
+                return
+            k = (t // self.SHARED_EVERY) % 2 + 1
+            self.say(f"shared exploiter {k}: a chunk starting")
+            rc = self.run([PY, "-u", f"{self.pyd()}/shared_exploiter.py", "--k", str(k)], log=f"{F}/xexp.log",
+                          env=dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env("F")))
+            self.say(f"shared exploiter {k}: " + ("chunk done" if rc == 0 else f"failed (exit {rc}); see data/full/xexp.log"))
+        except Exception as e:
+            self.say(f"shared exploiter: failed ({e!r})")
+
+    def ladder_A(self, n):   # legacy: island A's ladder after rounds 30, 34, ...
+        T, P = f"{F}/twopop2", f"{F}/twopop"
+        ladder = [f"sp6={F}/sp6/best.pt:1413", f"league2-r4={F}/league2/r04-main/best.pt:1413", f"polh-old={F}/polh-old/best.pt:1413",
+                  f"twopop-r4s={P}/r04-steady-main/best.pt:1413"]
+        for k in [1, 4, 8, 13, 17, 21, 25, 26] + list(range(30, n + 1, 4)):
+            r = f"{k:02d}"
+            if os.path.exists(f"{T}/r{r}-steady-main/best.pt"):
+                ladder.append(f"tp2-r{k}s={T}/r{r}-steady-main/best.pt:1413")
+            if k != 1 and os.path.exists(f"{T}/r{r}-reader-main/best.pt"):
+                ladder.append(f"tp2-r{k}r={T}/r{r}-reader-main/best.pt")
+        self.say(f"ladder after round {n}")
+        self.run([PY, "-u", f"{self.pyd()}/ladder.py", "--hard-games", "2048", "--h2h-games", "512", *ladder], log=f"{F}/ladder-r{n:02d}.log", env=dict(self.env, YOMI_ORACLE=""))
+
+    def run_hooks(self):   # pending hooks of A's finished rounds; False if stopped during one
+        for H in gl(f"{F}/hooks/after-r*.sh"):
+            k = os.path.basename(H)[:-3][len("after-r"):]
+            if not os.path.exists(f"{F}/twopop2/r{k}-reader-main/last.pt"):
+                continue
+            self.say(f"running hook {H}"); rc = self.run([BASH, H], log=f"{F}/league.log"); self.say(f"hook exit {rc}")
+            if self.stop():
+                return False
+            if not self.dry:
+                os.replace(H, H + ".done")
+        return True
+
+    # ---- the test queue
+    def run_queue(self):
+        """The oldest queued job; False if stopped during it."""
+        jobs = gl(f"{F}/queue/*.sh")
+        if not jobs:
+            return True
+        os.makedirs(f"{F}/queue/done", exist_ok=True)
+        J = jobs[0]; b = os.path.basename(J)[:-3]
+        self.say(f"queue: running {b}")
+        rc = self.run([BASH, J], job=b); self.say(f"queue: {b} exit {rc}")
+        if self.stop():
+            return False
+        if not self.dry:
+            shutil.move(J, f"{F}/queue/done/")
+            for helper in () if F != "data/full" else (["scripts/job_done.sh", b, str(rc)], ["scripts/job_islands.sh", b], ["scripts/job_hold.sh", b]):
+                self.run([BASH, *helper])   # result file and owner callback; island switches; optional hold. None may block the queue
+        return True
+
+    def drain_queue(self):
+        if gl(f"{F}/queue/*.sh"):
+            if self.stop():
+                return False
+            self.apply_staged()
+            self.disk_guard(); self.code_check()
+            return self.run_queue()
+        return True
+
+    def apply_staged(self):   # staged script updates (e.g. arm.sh.next), applied while no queue job runs them
+        for f in gl("scripts/*.sh.next"):
+            if not self.dry:
+                os.replace(f, f[:-5])
+            self.say(f"updated {f[:-5]}")
+
+    # ---- single instance and restart
+    @staticmethod
+    def alive(pid):
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return f" {pid} " in out
+
+    def claim(self):
+        pid_file = f"{F}/league.pid"
+        for i in range(8):
+            if os.environ.get("YOMI_RESTART"):
+                break
+            try:
+                old = int(open(pid_file).read().strip())
+            except (OSError, ValueError):
+                old = None
+            if old is None or old == os.getpid() or not self.alive(old):
+                break
+            time.sleep(2)
+            if i == 7:
+                self.say(f"league supervisor already running (pid {old}), not starting another")
+                raise SystemExit(0)
+        open(pid_file, "w").write(f"{os.getpid()}\n")
+        os.environ.pop("YOMI_RESTART", None)
+
+    def restart_if_changed(self):
+        if os.path.getmtime(SELF) != self.self_mtime:
+            self.say("supervisor code changed, restarting it")
+            env = dict(os.environ, YOMI_RESTART="1")
+            subprocess.Popen([sys.executable, "-m", "yomi", "supervise"], cwd=ROOT, env=dict(env, PYTHONPATH=os.path.join(ROOT, "python")),
+                             creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+            raise SystemExit(0)
+
+    # ---- the loop
+    def candidates(self, isl):
+        out = []
+        for I in isl:
+            mr = self.island(I, "maxround")
+            if not (mr and self.next_round(I) > mr):
+                out.append(I)
+        return out
+
+    def islands(self):
+        try:
+            return open(f"{F}/ISLANDS").read().split()   # the islands that train (empty: none, the queue still runs)
+        except OSError:
+            return ["A"] if os.path.exists(f"{F}/hooks/after-r30.sh") else ["A", "B", "C"]
+
+    def take_next(self, cand):
+        """The island named in data/full/NEXT, if it can train now (it is in the candidates); the file is removed either way."""
+        try:
+            want = open(f"{F}/NEXT").read().split()
+            os.remove(f"{F}/NEXT")
+        except OSError:
+            return None
+        now = self.candidates(self.islands())   # the switches may have changed since this pass began (D switched on while another island's round ran)
+        for I in want:
+            if I in cand or I in now:
+                return I
+        self.say(f"data/full/NEXT named {' '.join(want)}, which cannot train now (not switched on, or finished): ignored")
+        return None
+
+    rounds_since_queue = 0
+
+    def queue_every(self):
+        """Island rounds between queue jobs (2026-12-17, Cale: one experiment after each island round to drain the queue): the number in data/full/QUEUE_EVERY, default 1;
+        0 = no job between rounds, one after each pass as before. Read at every round, so a change applies to the next one."""
+        try:
+            return max(0, int(open(f"{F}/QUEUE_EVERY").read().split()[0]))
+        except (OSError, ValueError, IndexError):
+            return 1
+
+    def one_pass(self):
+        self.catalog()   # nets, jobs and finished stages (a last.pt appeared) into the database before the round counter is read
+        isl = self.islands()
+        cand = self.candidates(isl)
+        slots = list(isl)
+        if cand and not os.path.exists(f"{F}/NOPLAN"):
+            order = self.plan(cand)
+            self.say(f"unsettled islands (least settled first): {' '.join(order) or 'none'}; each slot picks one at random in proportion to its score")
+            slots = ["x"] * len(order)
+        if not cand:
+            slots = []
+        if not self.dry:
+            self.restart_if_changed()
+        self.apply_staged()
+        picked = []
+        for slot in slots:
+            if self.stop():
+                break
+            forced = self.take_next(cand)
+            if forced:   # 2026-12-16 (Cale): data/full/NEXT names an island to run next, by hand; read once and deleted
+                I = forced; picked.append(I)
+                self.say(f"island {I} picked by hand (data/full/NEXT)")
+            elif not os.path.exists(f"{F}/NOPLAN") and cand:   # re-score and pick an unsettled island at random, in proportion to its score
+                I, shares = planner.pick(cand, picked=picked)
+                if I is None:
+                    break
+                picked.append(I)
+                self.say("island " + I + " picked; shares " + " ".join(f"{k} {v:.0%}" for k, v in sorted(shares.items(), key=lambda kv: -kv[1])))
+            else:
+                I = slot
+            if not self.dry:
+                self.restart_if_changed()
+            self.disk_guard(); self.code_check()
+            if self.stop():
+                break
+            mr = self.island(I, "maxround")
+            if mr and self.next_round(I) > mr:
+                self.say(f"island {I} has finished its {mr} rounds, skipping"); continue
+            if os.path.exists(f"{F}/ISLANDS") and I not in self.islands():
+                self.say(f"island {I} switched off (data/full/ISLANDS), skipping its round"); continue
+            if not self.run_hooks():
+                break
+            if not self.dry:   # per-eval checkpoints of finished stages
+                for pat in ("league", "twopop2", "island?", "fresh", "zero", "seedE", "fork?", "adapt", "lm?", "gems8"):
+                    for f in glob.glob(f"{F}/{pat}/r*/net-*"):
+                        os.remove(f)
+            self.round(I)
+            self.catalog()
+            if self.dry:
+                break   # a dry run looks at the first slot only
+            self.rounds_since_queue += 1
+            every = self.queue_every()
+            if every and self.rounds_since_queue >= every and not self.stop():   # 2026-12-17 (Cale): the queue drains between island rounds
+                self.rounds_since_queue = 0
+                if not self.run_queue():
+                    return False
+        if not slots:
+            if not self.stop():
+                if not self.drain_queue():
+                    return False
+                if not self.dry:
+                    time.sleep(60)
+        elif not self.stop() and not self.dry and not self.queue_every():   # with a queue interval the jobs ran between the rounds
+            if not self.run_queue():
+                return False
+        return True
+
+    def main(self):
+        if not self.dry:
+            self.claim()
+        self.say("league supervisor started" + (" (dry run, python port)" if self.dry else " (python port)"))
+        if self.dry:
+            self.one_pass()
+            return
+        while not self.stop():
+            try:
+                if not self.one_pass():
+                    break
+            except SystemExit:
+                raise
+            except Exception as e:   # a failure in one pass (a full disk, a database error) must not end the supervisor
+                try:
+                    self.say(f"supervisor pass failed: {e!r}; retrying in 5 minutes")
+                except Exception:
+                    pass
+                time.sleep(300)
+        self.say(f"league supervisor stopped ({open(f'{F}/STOP').read().strip() if self.stop() else 'STOP'})")
+        try:
+            os.remove(f"{F}/league.pid")
+        except OSError:
+            pass
+
+
+def live_stage_commands():
+    """Command lines of the league_two_pop.py processes running now."""
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -match 'league_two_pop.py' } | ForEach-Object { $_.CommandLine }"],
+                         capture_output=True, text=True).stdout
+    return [l.strip() for l in out.splitlines() if l.strip()]
+
+
+def compare_with_live(sup):
+    """Dry-run check: the command the port builds for the island round running now, against the real process's arguments."""
+    live = live_stage_commands()
+    if not live:
+        print("no league_two_pop.py process is running to compare with")
+        return
+    toks = live[0].replace("\\", "/").split()
+    m = re.search(r"--first-round (\d+)", live[0]); out = re.search(r"--out (\S+)", live[0])
+    if not m or not out:
+        print("could not read the running command"); return
+    out_dir = out.group(1).replace("\\", "/"); n = int(m.group(1))
+    I = next((k for k, v in registry.ISLANDS.items() if v["dir"] == out_dir), None)
+    mine = sup.round_cmd(I, n)[2:]
+    theirs = toks[toks.index(next(t for t in toks if t.endswith("league_two_pop.py"))) + 1:]
+    mine = [x.replace("\\", "/") for x in mine]
+    same = mine == theirs
+    print(f"running now: island {I} round {n}; the port's command line is {'IDENTICAL' if same else 'DIFFERENT'} ({len(mine)} arguments)")
+    if not same:
+        for i, (a, b) in enumerate(zip(mine, theirs)):
+            if a != b:
+                print(f"  first difference at argument {i}: port {a!r} vs running {b!r}"); break
+        if len(mine) != len(theirs):
+            print(f"  lengths: port {len(mine)}, running {len(theirs)}")
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    dry = "--dry-run" in argv
+    sup = Supervisor(dry=dry)
+    if dry:
+        sup.main()
+        compare_with_live(sup)
+        return 0
+    sup.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

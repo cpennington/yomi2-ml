@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/PlayerHasCardsInZoneRule.cs
+final-newline 1
+bom 0
+eol crlf
+base PlayerHasCardsInZoneRule.cs bed089cfffc75bc221a58d658f02aaceddfbe4f93900d664731b6563ff148590
+ops
+= PlayerHasCardsInZoneRule.cs 1 69

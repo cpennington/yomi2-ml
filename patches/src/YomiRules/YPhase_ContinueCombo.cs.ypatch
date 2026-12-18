@@ -1,0 +1,157 @@
+# ypatch 1
+target src/YomiRules/YPhase_ContinueCombo.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base TutorialActionDrawRanks.cs a510e0995578eca74f6c17926f70b71d4cc2542cd9c7bfe66c3324b1a2e1873a
+base YPhase_ContinueCombo.cs a71030c54592a584bb6bd688e0aa1df067004b952f4f3f8096857ff983d8de22
+ops
+= YPhase_ContinueCombo.cs 1 230
+~ YPhase_ContinueCombo.cs 231 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 112], " }"]
+= YPhase_ContinueCombo.cs 232 14
+~ YPhase_ContinueCombo.cs 246 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 121], " }"]
+= YPhase_ContinueCombo.cs 247 6
+~ YPhase_ContinueCombo.cs 253 [[0, 7], "{ if (YRulesGame.clientOutput) ", [7, 134], " }"]
+= YPhase_ContinueCombo.cs 254 412
+~ YPhase_ContinueCombo.cs 666 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 101], " }"]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 668 2
+~ YPhase_ContinueCombo.cs 670 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 143], " }"]
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 673 14
+~ YPhase_ContinueCombo.cs 687 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 145], " }"]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 689 7
+~ YPhase_ContinueCombo.cs 696 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 114], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 698 6
+~ YPhase_ContinueCombo.cs 704 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 101], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 706 6
+~ YPhase_ContinueCombo.cs 712 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 126], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 714 8
+~ YPhase_ContinueCombo.cs 722 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 107], " }"]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 724 8
+~ YPhase_ContinueCombo.cs 732 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 130], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 734 6
+~ YPhase_ContinueCombo.cs 740 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 116], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 742 6
+~ YPhase_ContinueCombo.cs 748 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 135], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 750 7
+~ YPhase_ContinueCombo.cs 757 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 108], " }"]
+= AIMoveAnalysis.cs 82 1
+= CardData.cs 295 2
+~ CardData.cs 327 [[0, 4], "{ if (YRulesGame.clientOutput) game.commandsToClient", [17, 9], "|errortooltipdone \" + comboerPlayerIdx + \" tip_cant_play_this_at_long_ran", [29, 5], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 763 19
+~ YPhase_ContinueCombo.cs 782 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 126], " }"]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 784 6
+~ YPhase_ContinueCombo.cs 790 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 146], " }"]
+= YPhase_ContinueCombo.cs 791 12
+~ YPhase_ContinueCombo.cs 803 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 103], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 805 53
+~ YPhase_ContinueCombo.cs 858 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 75], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 860 20
+~ YPhase_ContinueCombo.cs 880 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 43], " }"]
+= YPhase_ContinueCombo.cs 881 36
+~ YPhase_ContinueCombo.cs 880 [[0, 4], "{ if (YRulesGame.clientOutput) ", [6, 43], " }"]
+= YPhase_ContinueCombo.cs 918 20
+~ YPhase_ContinueCombo.cs 938 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 113], " }"]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 940 30
+~ YPhase_ContinueCombo.cs 970 [[0, 7], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [7, 157], " }"]
+= TutorialActionDrawRanks.cs 42 1
+~ YPhase_ContinueCombo.cs 972 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 43], " }"]
+= YPhase_ContinueCombo.cs 973 10
+~ YPhase_ContinueCombo.cs 983 [[0, 7], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [7, 123], " }"]
+= YPhase_ContinueCombo.cs 984 7
+~ YPhase_ContinueCombo.cs 991 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 88], " }"]
+= YPhase_ContinueCombo.cs 992 71
+~ YPhase_ContinueCombo.cs 1063 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 43], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_ContinueCombo.cs 1065 13
+~ YPhase_ContinueCombo.cs 1078 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 85], " }"]
+= CardData.cs 434 1
+~ YPhase_ContinueCombo.cs 1080 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 43], " }"]
+= YPhase_ContinueCombo.cs 1081 8
+~ YPhase_ContinueCombo.cs 1089 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 185], " }"]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 1091 14
+~ YPhase_ContinueCombo.cs 1105 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 27], " }"]
+= CardData.cs 434 1
+~ AIMoveAnalysis.cs 62 ["\t\t\t\t{ if (YRulesGame.clientOutput) yPlayer.lastAIDesc +=", [229, 4], "100f * weightedRollsAsRatios[n]", [288, 5], "%: \"; }"]
+~ AIMoveAnalysis.cs 65 ["\t\t\t\t{ if (YRulesGame.clientOutput) yPlayer.lastAIDesc += list2[n].", [15, 20], "; }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YPhase_ContinueCombo.cs 1113 178
+~ YPhase_ContinueCombo.cs 1291 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 95], " }"]
+= YPhase_ContinueCombo.cs 1292 325
++ 		// The description is only ever shown (client) or logged: built only then.
+~ YPhase_ContinueCombo.cs 1581 [[1, 6], "Y", [63, 5], "Game.clientOutput || YRulesGame.allowAILog)"]
+= AICardPlay.cs 32 1
++ 			if (num5 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 18], "damage", [20, 5], "(int)num5;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num7 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; card value", [20, 5], "(int)num7;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num9 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; meter value", [20, 5], "(int)num9;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num8 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; powerup value", [20, 5], "(int)num8;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num14 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; KD", [20, 5], "(int)num14;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num15 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; edge", [20, 5], "(int)num15;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num10 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; straight", [20, 5], "(int)num10;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num11 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; hit effect", [20, 5], "(int)num11;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num13 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; lethal", [20, 5], "(int)num13;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num16 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; MHG-damage", [20, 5], "(int)num16;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num20 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; hitback penalty", [20, 5], "(int)num20;"]
+= AIMoveAnalysis.cs 82 1
++ 			if (num21 != 0f)
+= AIMoveAnalysis.cs 80 1
+~ AIMoveAnalysis.cs 70 ["\t", [0, 19], "; Shenanigans", [20, 5], "(int)num21;"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_ContinueCombo.cs 1665 27
+~ YPhase_ContinueCombo.cs 1692 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 136], " }"]
+= AICardPlay.cs 34 1
+= YPhase_ContinueCombo.cs 1694 5

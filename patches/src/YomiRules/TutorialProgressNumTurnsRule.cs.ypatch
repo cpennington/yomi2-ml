@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialProgressNumTurnsRule.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialProgressNumTurnsRule.cs f239c111802c8901790e8db4e33f94e684d63e1cbb249f6f958bdad16f9baaa4
+ops
+= TutorialProgressNumTurnsRule.cs 1 13

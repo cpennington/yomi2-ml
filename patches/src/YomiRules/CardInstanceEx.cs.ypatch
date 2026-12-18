@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CardInstanceEx.cs
+final-newline 1
+bom 0
+eol crlf
+base CardInstanceEx.cs 8f6e40b5b98e347c0b0bc9208aa830091d9a65acee7ddfc69b55c1695779e190
+ops
+= CardInstanceEx.cs 1 110

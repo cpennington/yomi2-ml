@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Giant_Growth.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Giant_Growth.cs 26de7fef47a2f74aafc75c14f90b7e3dd1f0350b66784b4f94796862ddbb9cdd
+ops
+= YPhase_Giant_Growth.cs 1 51
+~ YPhase_Giant_Growth.cs 52 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Giant_Growth.cs 53 21

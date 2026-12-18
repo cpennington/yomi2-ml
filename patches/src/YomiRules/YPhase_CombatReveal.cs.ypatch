@@ -1,0 +1,49 @@
+# ypatch 1
+target src/YomiRules/YPhase_CombatReveal.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_CombatReveal.cs 67a9faf82346736a5d22ca58cd4a01b35821e7ccf61e6aa7c55eaf3624014031
+ops
+= YPhase_CombatReveal.cs 1 144
+~ YPhase_CombatReveal.cs 145 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 81], " }"]
+= YPhase_CombatReveal.cs 146 41
+~ YPhase_CombatReveal.cs 187 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 56], " }"]
+= YPhase_CombatReveal.cs 188 111
+~ YPhase_CombatReveal.cs 299 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 44], " }"]
+= YPhase_CombatReveal.cs 300 8
+~ YPhase_CombatReveal.cs 308 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 56], " }"]
+~ YPhase_CombatReveal.cs 299 ["\t\t\t{ if (YRulesGame.clientOutput) ", [4, 44], " }"]
+= YPhase_CombatReveal.cs 310 245
+~ YPhase_CombatReveal.cs 555 [[0, 7], "{ if (YRulesGame.clientOutput) ", [7, 108], " }"]
+= YPhase_CombatReveal.cs 556 7
+~ YPhase_CombatReveal.cs 563 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 44], " }"]
+= YPhase_CombatReveal.cs 564 362
+~ YPhase_CombatReveal.cs 926 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 56], " }"]
+= YPhase_CombatReveal.cs 927 279
+~ YPhase_CombatReveal.cs 1206 [[0, 9], "{ if (YRulesGame.clientOutput) ", [9, 57], " }"]
+= YPhase_CombatReveal.cs 1207 102
+~ YPhase_CombatReveal.cs 1309 [[0, 9], "{ if (YRulesGame.clientOutput) ", [9, 57], " }"]
+= YPhase_CombatReveal.cs 1310 160
+~ YPhase_CombatReveal.cs 1470 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 81], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YPhase_CombatReveal.cs 1475 3
+~ YPhase_CombatReveal.cs 1478 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 107], " }"]
+= YPhase_CombatReveal.cs 1479 4
+~ YPhase_CombatReveal.cs 1483 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 36], " }"]
+= YPhase_CombatReveal.cs 1484 2
+~ YPhase_CombatReveal.cs 1486 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 52], " }"]
+~ YPhase_CombatReveal.cs 1487 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 52], " }"]
+= YPhase_CombatReveal.cs 1488 36
+~ YPhase_CombatReveal.cs 1524 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 59], " }"]
+= YPhase_CombatReveal.cs 1525 23
+~ YPhase_CombatReveal.cs 1548 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 60], " }"]
+= YPhase_CombatReveal.cs 1549 11
+~ YPhase_CombatReveal.cs 1560 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 97], " }"]
+= CardData.cs 434 1
+= YPhase_CombatReveal.cs 1562 383

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/RankTooltip.cs
+final-newline 1
+bom 0
+eol crlf
+base RankTooltip.cs 1227a4e613fedce213f8b0e51dd06fe22469317d80130d15b9e8d9f74ca5ce19
+ops
+= RankTooltip.cs 1 15

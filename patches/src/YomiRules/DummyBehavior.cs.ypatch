@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/DummyBehavior.cs
+final-newline 1
+bom 0
+eol crlf
+base DummyBehavior.cs b16957c8b6b7e53ffb864d61fd7db080c40d7d3b5691783dfae13e79615b77fc
+ops
+= DummyBehavior.cs 1 6

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CardStatEx.cs
+final-newline 1
+bom 0
+eol crlf
+base CardStatEx.cs c5486b3a2a2ecea5f2d19112e25b086b13f7ced0c68623dfe55f3081731c08fd
+ops
+= CardStatEx.cs 1 75

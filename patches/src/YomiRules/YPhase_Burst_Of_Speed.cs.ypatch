@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Burst_Of_Speed.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Burst_Of_Speed.cs 2c69d2a07d3fe8c27c4f3cfc52bef4b5754177f30453bb751158d593f699e570
+ops
+= YPhase_Burst_Of_Speed.cs 1 52
+~ YPhase_Burst_Of_Speed.cs 53 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Burst_Of_Speed.cs 54 39

@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Managed payload of the drop-in winhttp.dll (native/dropin): the bot, its patches, Harmony and the network, in one
+       assembly. Dependencies and the exported net (NetDir: net.bin, vocab.txt) are embedded resources; nothing is read
+       from disk at run time. Build: python/build_dropin.py (see docs/netbot.md). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);NO_JSON</DefineConstants>
+    <AssemblyName>YomiBot</AssemblyName>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <RootNamespace>Yomi.DropIn</RootNamespace>
+    <NetDir Condition="'$(NetDir)' == ''">$(MSBuildThisFileDirectory)..\..\data\netbot\E-r23</NetDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Yomi.Headless\FullEncoder.cs" Link="Shared\FullEncoder.cs" />
+    <Compile Include="..\Yomi.Headless\Actions.cs" Link="Shared\Actions.cs" />
+    <Compile Include="..\Yomi.NetBot\NetBot.cs" Link="Shared\NetBot.cs" />
+    <Compile Include="..\Yomi.NetBot\BotHost.cs" Link="Shared\BotHost.cs" />
+    <Compile Include="..\Yomi.NetBot\Polyfills.cs" Link="Shared\Polyfills.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="HarmonyX" Version="2.10.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="YomiRulesAssembly" HintPath="$(YomiManagedDir)\YomiRulesAssembly.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(YomiManagedDir)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="PcgRandom" HintPath="$(YomiManagedDir)\PcgRandom.dll" Private="false" />
+    <Reference Include="GenericUtilAssembly" HintPath="$(YomiManagedDir)\GenericUtilAssembly.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(YomiManagedDir)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(YomiManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(NetDir)\net.bin" LogicalName="bot/net.bin" />
+    <EmbeddedResource Include="$(NetDir)\vocab.txt" LogicalName="bot/vocab.txt" />
+  </ItemGroup>
+
+  <!-- Embed Harmony and its MonoMod / Cecil dependencies (the copy-local package DLLs); Entry resolves them from here.
+       The System.* facades from the packages are left out: Entry maps them to the game's mscorlib. -->
+  <Target Name="EmbedDependencies" AfterTargets="ResolveAssemblyReferences" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' And !$([System.String]::Copy('%(ReferenceCopyLocalPaths.Filename)').StartsWith('System.'))"
+                        LogicalName="lib/%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

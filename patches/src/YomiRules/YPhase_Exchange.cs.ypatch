@@ -1,0 +1,29 @@
+# ypatch 1
+target src/YomiRules/YPhase_Exchange.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_Ability.cs 8ad652badb564de27d1961d9b39463a5657606073cf92c499234e66bfcd9afdf
+base YPhase_Exchange.cs 943116825d74a92c8dbdbc72ef87691362368b56214ae873f80fcef23af4665c
+ops
+= YPhase_Exchange.cs 1 149
+~ YPhase_Exchange.cs 150 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 66], " }"]
+= YPhase_Exchange.cs 151 12
+~ YPhase_Exchange.cs 163 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 122], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Exchange.cs 165 2
+~ YPhase_Exchange.cs 167 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 134], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Exchange.cs 169 2
+~ YPhase_Exchange.cs 171 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 44], " }"]
+= YPhase_Exchange.cs 172 3
+~ YPhase_Exchange.cs 175 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 46], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Exchange.cs 178 2
+~ YPhase_Exchange.cs 180 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 59], " }"]
+= YPhase_Exchange.cs 181 143
+~ YPhase_Exchange.cs 324 [[0, 5], "{ if (YRulesGame.allowLog) ", [5, 91], " }"]
+= YPhase_Ability.cs 354 10

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_Perfect_Storm_Select.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Perfect_Storm_Select.cs 49b456db9bb129ce844591c11ccb948ff20f471afa30aa1d8f8553205a7a3986
+ops
+= YPhase_Perfect_Storm_Select.cs 1 142

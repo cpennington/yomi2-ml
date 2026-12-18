@@ -1,0 +1,19 @@
+# ypatch 1
+target src/YomiRules/YPhase_PreGameStart.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_PreGameStart.cs b7be9dcd102061a9e706d0f2f6b5e31dc5b340074820e87dcff85d460d1a9737
+ops
+= YPhase_PreGameStart.cs 1 64
+~ YPhase_PreGameStart.cs 65 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 41], " }"]
+= YPhase_PreGameStart.cs 66 3
+~ YPhase_PreGameStart.cs 69 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 99], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_PreGameStart.cs 72 2
+~ YPhase_PreGameStart.cs 74 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 51], " }"]
+= AICardPlay.cs 34 1
+= YPhase_PreGameStart.cs 76 16

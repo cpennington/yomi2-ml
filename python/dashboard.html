@@ -1,0 +1,1935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yomi 2 training dashboard</title>
+<style>
+select { font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+.bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--s1); vertical-align: middle; }
+.viz-root {
+  color-scheme: light;
+  --page: #f7f7f5; --surface-1: #ffffff; --border: #e3e3e0; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666; --text-muted: #8a8a8a;
+  --ref: #8a8a8a; --gate: #b0b0ae;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; --s9: #b44fe0;
+  --good: #0a7d2c; --live-bg: #e3f4e7;
+  --seq-lo: #e8f1fc; --seq-hi: #0e3d7e; --div-neg: #ec4647; --div-pos: #257de0; --div-mid: #efefef;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --page: #111111; --surface-1: #191919; --border: #2e2e2e; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --text-muted: #7a7a7a;
+    --ref: #8a8a8a; --gate: #555555;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263; --s9: #b44fe0;
+    --good: #3fcf6a; --live-bg: #183322;
+    --seq-lo: #1f2a38; --seq-hi: #84b9f3; --div-neg: #eb6263; --div-pos: #338ced; --div-mid: #383838;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 20px 24px 40px; }
+h1 { font-size: 20px; margin: 0; font-weight: 600; }
+h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+header .status { color: var(--text-secondary); font-size: 13px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.tabs button, .seg button { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  padding: 5px 12px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; }
+.tabs button.on, .seg button.on { border-color: var(--text-primary); font-weight: 600; }
+.seg { display: inline-flex; gap: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.tile .n { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 8px 0 6px; font-size: 13px; color: var(--text-secondary); }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; }
+.chart text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text-secondary); }
+.tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; white-space: nowrap; z-index: 5; }
+.tip .row { display: flex; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.tip .row b { font-weight: 600; margin-left: auto; padding-left: 10px; }
+.sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; flex: none; }
+.sw.dot { width: 9px; height: 9px; border-radius: 50%; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin: 4px 0 2px; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 500; color: var(--text-secondary); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+td.num, th.num { text-align: right; }
+tr.sel td { background: color-mix(in srgb, var(--surface-1) 92%, var(--text-primary)); }
+tr.dim td { color: var(--text-muted); }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--live-bg); color: var(--good); font-weight: 600; }
+.badge.old { background: transparent; color: var(--text-muted); border: 1px solid var(--border); font-weight: 500; }
+.runs { max-height: 340px; overflow: auto; margin-top: 8px; }
+label { cursor: pointer; }
+.empty { color: var(--text-muted); padding: 24px 0; text-align: center; }
+.ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ctl button { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); border-radius: 6px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.ctl button:disabled { opacity: .45; cursor: default; }
+.ctl .state { font-weight: 600; margin-right: 6px; }
+.ctlinfo { font-size: 12px; color: var(--text-secondary); margin-top: 6px; white-space: pre-wrap; }
+.warn { color: var(--bad, #c0392b); }
+.good { color: var(--good, #1a8a4a); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>Yomi 2 training</h1>
+    <span class="status" id="status">loading…</span>
+    <label class="status"><input type="checkbox" id="auto" checked> auto-refresh every 5 s</label>
+  </header>
+  <div class="card" id="ctlCard">
+    <div class="ctl">
+      <span class="state" id="ctlState">League: …</span>
+      <button data-a="pause">Pause</button><button data-a="resume">Resume</button>
+      <button data-a="stop" title="finish the current round (up to about an hour), then stop">Stop after round</button>
+      <button data-a="stop-now" title="stop at once; the cut-off stage restarts from scratch">Stop now</button>
+      <button data-a="start">Start</button>
+      <span class="ctlinfo" id="ctlMsg"></span>
+    </div>
+    <div class="ctlinfo mono" id="ctlInfo"></div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card" id="trainCard">
+    <h2 id="trainTitle">Exploitability during training</h2>
+    <div class="sub" id="trainSub">Lower is better. Payoff range is 2, so 0.02 is the 1% gate. Log scale.</div>
+    <div class="controls" id="trainControls">
+      <span>Show <span class="seg" id="metricSeg"></span></span>
+      <span>x axis <span class="seg" id="xSeg"></span></span>
+      <span>Runs <span class="seg" id="selSeg"></span></span>
+    </div>
+    <div class="legend" id="trainLegend"></div>
+    <div class="chart" id="trainChart"><div class="tip"></div></div>
+    <div id="metricsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:8px 18px"></div>
+    <div class="runs" id="runTable"></div>
+  </div>
+
+  <div class="card" id="searchCard">
+    <h2>Search: blueprint vs after per-turn re-solve</h2>
+    <div class="sub">Each row is one search setting. Gray dot is the blueprint's exploitability, colored dot is after search; left is better.</div>
+    <div class="controls"><label><input type="checkbox" id="showPre"> include pre-fix runs (safety gadget bug before 2026-12-03 fix)</label></div>
+    <div class="legend" id="searchLegend"></div>
+    <div class="chart" id="searchChart"><div class="tip"></div></div>
+    <div class="runs" id="searchTable" style="max-height:none"></div>
+  </div>
+  <div id="trendsView" style="display:none">
+    <div class="card">
+      <h2>League trends</h2>
+      <div class="sub" id="trendSub"></div>
+      <div class="controls"><span>x axis <span class="seg" id="trendX"></span></span></div>
+      <div class="legend"><span><i class="sw" style="background:var(--s1)"></i>main (one-population leagues) / steady population</span><span><i class="sw" style="background:var(--s2)"></i>reader population</span></div>
+      <div id="trendGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:8px 18px"></div>
+      <div class="runs" id="trendTable"></div>
+    </div>
+    <div class="card" id="ladderCard">
+      <h2>Head-to-head ladder</h2>
+      <div class="sub" id="ladderSub"></div>
+      <div class="chart" id="ladderChart"><div class="tip"></div></div>
+      <div class="runs" id="ladderTable" style="max-height:none"></div>
+    </div>
+  </div>
+  <div id="islView" style="display:none">
+    <div class="card" id="settledCard">
+      <h2>Settledness</h2>
+      <div class="sub">How close each island is to flat: for four signals (character matchups, self-play gain, exploiter win rate, held-out panel) the planner estimates the change per round and divides its 95% upper bound by a margin. A ratio of 1 or less is flat; the island's score is its largest ratio, so 1 or less means settled and the least settled island trains next.</div>
+      <div id="settledTable"></div>
+    </div>
+    <div class="card" id="islCompareCard">
+      <h2>Compare islands</h2>
+      <div class="sub">One line per island against the round number, so rounds at the same point of each run line up. The held-out panel uses each island's reader population; exploiter win rates are lower-is-better.</div>
+      <div class="controls"><span>Panel score <select id="cmpMetric"></select></span></div>
+      <div class="legend" id="cmpLegend"></div>
+      <div id="cmpGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:8px 18px"></div>
+    </div>
+    <div class="card">
+      <h2 id="islTitle">How training is going</h2>
+      <div class="sub" id="islSub"></div>
+      <div class="controls"><span>Island <select id="islSel"></select></span><span>x axis <span class="seg" id="islX"></span></span><span class="seg"><button id="islMoreBtn"></button></span></div>
+      <div class="legend" id="islLegend"></div>
+      <div id="islGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:8px 18px"></div>
+    </div>
+    <div class="card" id="expSummary"></div>
+    <div class="card" id="islTableCard">
+      <h2>Round by round</h2>
+      <div class="sub">The end of each round: the last eval of each main in its round, and the held-out panel after it.</div>
+      <div class="runs" id="islTable" style="max-height:420px"></div>
+    </div>
+  </div>
+  <div id="isdView" style="display:none">
+    <div class="card" id="idCard">
+      <h3 style="margin:0 0 4px">About the islands</h3>
+      <div class="sub">What each island is and how they differ. The facts (status, rounds, start net, pool, trainer options, character opponents) are read from the registry, the island list and the database; the story is the short text in python/island_docs.py, with the details in docs/research-log.md.</div>
+      <div id="idBody"></div>
+    </div>
+    <div class="card" id="pgCard">
+      <h3 style="margin:0 0 4px">Panel generations</h3>
+      <div class="sub">The panel's sealed mains change when one saturates (the islands' newest nets beat it 80% of the time): that starts a new generation. Within a generation every net faces the same Hard AI and the same sealed mains, so scores compare across islands and rounds; across generations they do not (every swap rescoring the last six rounds gives each generation a short history). <b>Fixed score</b> = mean of Hard AI and the sealed mains. Exploiters rotate and Field is the other islands' newest mains, so those two are for comparing islands in the same round only.</div>
+      <div class="controls"><span>Generation <select id="pgGen"></select></span><span>Score <select id="pgMetric"><option value="fixed">Fixed (Hard + sealed)</option><option value="sealed">Sealed mains</option><option value="hard">Hard AI</option><option value="headline">Headline (with exploiters)</option><option value="xholdout">Exploiters</option><option value="field">Field</option></select></span><span id="pgNote" class="sub"></span></div>
+      <div id="pgChart"></div>
+    </div>
+    <div class="card" id="xexCard">
+      <h3 style="margin:0 0 4px">Shared exploiters</h3>
+      <div class="sub">The cross-island exploiters (they replaced the league exploiters of L). Each trains 500-iteration chunks against the latest mains of 2 to 4 islands; at 70% against every target it is snapshotted into those islands' pools but keeps training; when it plateaus (or reaches 90%) it is snapshotted again if 5 points stronger, then 25% of the time reset to a random net, otherwise it keeps its weights and gets a new random target set. One runs after every 4th island round, in turn.</div>
+      <div id="xexBody"></div>
+    </div>
+    <div class="card">
+      <div class="controls" style="margin-top:0"><span>Island <select id="isdSel"></select></span><span id="isdNote" class="sub"></span></div>
+      <div id="isdHead"></div>
+    </div>
+    <div class="card" id="islMxCard">
+      <h2>Character matchups</h2>
+      <div class="sub">Win rate of the row character against the column character in an island's own training games, pooled over its last few rounds. Blue: the row wins more; red: it loses more. The number in each cell is the win rate in percent (with a comparison island: the difference in points). Characters are sorted by their average win rate. "All games" pools self-play, past nets and Hard AI; the split by game type is logged from the rounds trained after 2026-12-11. Compare with another island to see the difference between their tables (a table that is the same at every equilibrium should not differ).</div>
+      <div class="controls"><span id="mxIslWrap" style="display:none">Island <select id="mxIsl"></select></span><span>Games <select id="mxLab"></select></span><span>Last <select id="mxN"><option value="1">1 round</option><option value="3" selected>3 rounds</option><option value="5">5 rounds</option><option value="99">all rounds</option></select></span><span>Compare with <select id="mxCmp"></select></span></div>
+      <div id="mxNote" class="sub"></div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px;align-items:start"><div style="overflow-x:auto"><svg id="mxSvg" viewBox="0 0 560 560" style="min-width:420px;width:100%;height:auto"></svg></div><div id="mxSide"></div></div>
+    </div>
+    <div class="card" id="isdMixCard">
+      <h2>Opponent mix</h2>
+      <div class="sub">Who each round's main played, by owner of the opponent net, as a share of the round's league games (Hard AI, other islands' mains and exploiters, its own earlier rounds, base nets). Click a bar to list that round's opponents.</div>
+      <div class="legend" id="isdMixLegend"></div>
+      <div class="chart" id="isdMixChart"></div>
+      <div class="controls"><span>Round <select id="isdMixRound"></select></span><span><label><input type="checkbox" id="isdMixAll"> all opponents</label></span><span id="isdMixInfo" class="sub"></span></div>
+      <div class="runs" id="isdMixTable" style="max-height:420px"></div>
+    </div>
+    <div class="card" id="isdPanelCard">
+      <h2>Panel runs</h2>
+      <div class="sub">Every held-out panel run of this island's nets, newest round first: the net, its panel mean and held-out mean, win rate against the Hard AI, the weakest panel opponent, and the win rate against each panel opponent.</div>
+      <div class="controls"><span><label><input type="checkbox" id="isdSeries"> only the round series (each round's main)</label></span><span id="isdPanelInfo" class="sub"></span></div>
+      <div class="runs" id="isdPanel" style="max-height:480px"></div>
+    </div>
+    <div class="card" id="isdCharCard">
+      <h2>Panel by character and gem</h2>
+      <div class="sub" id="isdCharSub"></div>
+      <div id="isdChar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:8px 24px"></div>
+    </div>
+    <div class="card" id="isdRoundCard">
+      <h2>Round by round</h2>
+      <div class="sub">Each round's last evals and the held-out panel of its main, and how far its exploiter got.</div>
+      <div class="runs" id="isdRounds" style="max-height:420px"></div>
+    </div>
+  </div>
+  <div id="expsView" style="display:none">
+    <div class="card">
+      <h2>Experiment queue</h2>
+      <div class="sub" id="expQueueSub"></div>
+      <div class="runs" id="expQueue" style="max-height:none"></div>
+    </div>
+    <div class="card">
+      <h2>Experiment results</h2>
+      <div class="sub" id="expResultSub"></div>
+      <div class="controls"><span>Compare against <select id="expBase"></select></span></div>
+      <div class="runs" id="expResults" style="max-height:none"></div>
+    </div>
+    <div class="card" id="expCkptCard">
+      <h2>Panel score during training</h2>
+      <div class="sub">Held-out panel mean for the checkpoints that were scored along the way, ending at the final net.</div>
+      <div class="legend" id="expCkptLegend"></div>
+      <div class="chart" id="expCkptChart"><div class="tip"></div></div>
+    </div>
+    <div class="card" id="expLadderCard">
+      <h2>Head-to-head between arms</h2>
+      <div class="sub" id="expLadderSub"></div>
+      <div class="controls"><span>Ladder <select id="expLadder"></select></span></div>
+      <div class="runs" id="expLadderTable" style="max-height:none"></div>
+    </div>
+  </div>
+  <div id="gamesView" style="display:none">
+    <div class="card">
+      <div class="controls" style="margin-top:0"><span>Games from <select id="batchSel"></select></span><span>Sort characters by <span class="seg" id="sortSeg"></span></span><span id="batchInfo"></span></div>
+      <div class="sub" id="batchNote" style="margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <h2>Matchup mix</h2>
+      <div class="sub" id="mxSub"></div>
+      <div class="controls"><span>Color by <span class="seg" id="mxSeg"></span></span></div>
+      <div class="legend" id="mxLegend"></div>
+      <div class="chart" id="mxChart"><div class="tip"></div></div>
+    </div>
+    <div class="card">
+      <h2>Characters</h2>
+      <div class="sub">Seats played by each character and how often it won, in the order chosen above (decisive games only; mirrors count both seats).</div>
+      <div class="runs" id="charTable" style="max-height:none"></div>
+    </div>
+    <div class="card">
+      <h2>Gem choice</h2>
+      <div class="sub" id="gemSub"></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;margin-top:8px">
+        <div><div style="font-weight:600">Win rate by gem</div><div class="runs" id="gemTable" style="max-height:none"></div></div>
+        <div><div style="font-weight:600">Gem vs gem</div><div class="sub">Row gem's win rate against the column gem, either seat.</div><div class="chart" id="gemPairChart"><div class="tip"></div></div></div>
+      </div>
+      <div style="font-weight:600;margin-top:16px">Character × gem</div>
+      <div class="sub">Each cell is that character's win rate with that gem, compared with the character's overall win rate (blue = this gem helps, red = it hurts; paler = fewer games). Rows follow the character order above.</div>
+      <div class="legend"><span>gem hurts</span><span style="width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--div-neg),var(--div-mid),var(--div-pos))"></span><span>gem helps (±10 points = full color)</span></div>
+      <div class="chart" id="charGemChart"><div class="tip"></div></div>
+      <div style="font-weight:600;margin-top:16px">Character × opponent's gem (counter-picks)</div>
+      <div class="sub">Each cell is the character's win rate against an opponent using that gem, compared with the character's overall win rate under the same filter. Red columns are gems that counter the character; blue are gems it beats.</div>
+      <div class="controls"><span>Character's own gem <span class="seg" id="ownGemSeg"></span></span></div>
+      <div class="chart" id="charOppChart"><div class="tip"></div></div>
+    </div>
+    <div class="card" id="ggCard">
+      <h2>Best gem per matchup</h2>
+      <div class="sub" id="ggSub">Each cell: the row character's expected win rate against the column character when both sides play their best gems, from a net playing itself on every character and gem pairing (python/gem_grid.py). Blue = the row character is ahead. The letter is the row character's most likely gem in the equilibrium mix (a + means it mixes).</div>
+      <div class="controls"><span>Net <select id="ggNet"></select></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
+      <div class="chart" id="ggChart"><div class="tip"></div></div>
+      <div id="ggDetail" class="sub" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <h2>Predicted tournament meta</h2>
+      <div class="sub">Which characters a best-of-N tournament with gem counter-picks would settle on, from the games selected above.</div>
+      <div class="controls"><span>Best of <span class="seg" id="boSeg"></span></span><span>Characters <span class="seg" id="charRuleSeg"></span></span><span>Gems after a game <span class="seg" id="gemRuleSeg"></span></span><span>Smoothing <span class="seg" id="priorSeg"></span></span></div>
+      <div class="sub" id="metaNote"></div>
+      <div id="metaOut"></div>
+    </div>
+    <div class="card">
+      <h2>Agents and gems</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px" id="agentTables"></div>
+    </div>
+  </div>
+  <div class="sub" id="foot"></div>
+</div>
+<script>
+const SLOTS = 8, GATE = 0.02, REFRESH_MS = 5000;
+const $ = id => document.getElementById(id);
+const store = JSON.parse(localStorage.getItem("yomiDash") || "{}");
+store.sel ??= {}; store.color ??= {}; store.metric ??= "both"; store.x ??= "step";
+const save = () => localStorage.setItem("yomiDash", JSON.stringify(store));
+let data = null, lastText = "";
+
+const fmt = v => v == null ? "–" : v >= 0.1 ? v.toFixed(3) : v >= 0.001 ? v.toFixed(4) : v.toExponential(2);
+const pct = v => v == null ? "" : (100 * v / 2).toFixed(v / 2 < 0.001 ? 3 : 2) + "%";
+const ago = s => s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const short = id => id.replace(/^mini\/[^/]+\//, "");
+const col = slot => `var(--s${slot + 1})`;
+
+// The server sends every run's last point but full points only for the runs asked for (the ticked ones and the
+// latest of the open tab; live runs always), and game counts only while the Game data tab is open.
+function wanted() {
+  const v = store.variant, ids = new Set(store.sel[v] || []);
+  const latest = data && data.runs.find(r => r.variant === v); if (latest) ids.add(latest.id);
+  return {full: [...ids].sort().join(","), games: v === GAMES ? 1 : 0, mx: store.mxN === "99" ? 99 : 5};
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (data) render(); });   // charts that bake the theme's colors (the matchup cells' text) redraw when it changes
+let polling = false, asked = "";
+async function poll() {
+  if (polling) return; polling = true;
+  try {
+    const w = wanted(); asked = w.full + "|" + w.games + "|" + w.mx;
+    var r = await fetch(`/api/data?full=${encodeURIComponent(w.full)}&games=${w.games}&mx=${w.mx}`, {cache: "no-cache"});  // revalidates by ETag: unchanged data is a 304
+    var text = await r.text();
+  } catch (e) { $("status").textContent = "server not reachable: is python/dashboard.py running?"; polling = false; return; }
+  polling = false;
+  try {
+    const key = text.replace(/"now": [0-9.e+]+/, "");  // the timestamp alone changes every poll
+    if (key !== lastText) { lastText = key; data = JSON.parse(text); data.now ??= Date.now() / 1000; steady(render); }
+    else if (data) data.now = Date.now() / 1000;
+    else updateStatus();
+  } catch (e) { $("status").textContent = "dashboard error: " + e.message; console.error(e); }
+  refetchIfNeeded();
+  if (store.variant === ISD) isdLoad();
+}
+// after the selection or tab changes, fetch again if the page now needs runs or counts it wasn't sent
+function refetchIfNeeded() {
+  if (!data) return;
+  const w = wanted();
+  if (w.full + "|" + w.games + "|" + w.mx !== asked) setTimeout(poll, 0);
+}
+setInterval(() => { if ($("auto").checked) poll(); }, REFRESH_MS);
+// League controls (python/trainctl.py through the server's /api/control)
+function showCtl(s) {
+  let st = s.league_running ? (s.stopping ? "stopping after this round" : "running") : "stopped";
+  if (s.paused) st += s.paused_by_hand ? ", paused" : ", paused (game running)";
+  $("ctlState").textContent = "League: " + st;
+  const on = {pause: s.league_running && !s.paused, resume: s.paused, stop: s.league_running && !s.stopping,
+              "stop-now": s.league_running || s.training_processes > 0, start: !s.league_running || !!s.stopping};
+  document.querySelectorAll("#ctlCard button").forEach(b => b.disabled = !on[b.dataset.a]);
+  const low = s.disk_free_gb < 20;
+  const disk = `disk ${s.disk_free_gb} GB free` + (low ? " (low: the league cleans up below 20 GB and stops below 10 GB)" : "");
+  const lines = [`stage ${s.stage || "-"}: ${s.last_iter || ""}`, ...s.recent_rounds.slice(-3),
+    ...(s.hooks_pending.length ? ["pending: " + s.hooks_pending.join(", ")] : []), ...s.supervisor_log.slice(-2)];
+  $("ctlInfo").innerHTML = esc(lines.join("\n")) + `\n<span class="${low ? "warn" : ""}">${esc(disk)}</span>`;
+}
+async function pollCtl() {
+  try { showCtl(await (await fetch("/api/control", {cache: "no-store"})).json()); }
+  catch (e) { $("ctlState").textContent = "League: controls unavailable (restart python/dashboard.py)"; }
+}
+document.querySelectorAll("#ctlCard button").forEach(b => b.onclick = async () => {
+  if (b.dataset.a === "stop-now" && !confirm("Stop training now? The stage in progress restarts from scratch next time.")) return;
+  $("ctlMsg").textContent = "…";
+  try {
+    const r = await (await fetch("/api/control/" + b.dataset.a, {method: "POST", headers: {"X-Yomi-Control": "1"}})).json();
+    $("ctlMsg").textContent = r.message; if (r.status) showCtl(r.status);
+  } catch (e) { $("ctlMsg").textContent = "failed: " + e.message; }
+});
+pollCtl(); setInterval(pollCtl, 10000);
+$("auto").onchange = () => $("auto").checked && poll();
+$("showPre").onchange = () => { store.pre = $("showPre").checked; save(); renderSearch(); };
+addEventListener("resize", () => data && render());
+
+function updateStatus() {
+  if (!data) return;
+  const live = data.runs.filter(r => r.live).length + new Set(data.results.filter(r => r.live).map(r => r.file)).size;
+  $("status").textContent = `${data.runs.length} runs · ${live ? live + " live · " : ""}checked ${new Date().toLocaleTimeString()}`;
+}
+
+function variants() {
+  const vs = new Set([...data.runs.map(r => r.variant), ...data.results.map(r => r.variant)]);
+  const rank = v => { const live = data.runs.some(r => r.variant === v && r.live) || data.results.some(r => r.variant === v && r.live);
+    const mt = Math.max(0, ...data.runs.filter(r => r.variant === v && r.kind === "train").map(r => r.mtime), ...data.results.filter(r => r.variant === v).map(r => r.mtime));
+    return [live, mt]; };
+  return [...vs].sort((a, b) => a.localeCompare(b, undefined, {numeric: true})).map(v => ({v, r: rank(v)}));
+}
+
+const GAMES = "__games", TRENDS = "__trends", EXPS = "__exps", ISL = "__isl", ISD = "__isd";
+const ISLAND_LETTER = {twopop2: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N"};
+const islLabel = k => ISLAND_LETTER[k] ? `${ISLAND_LETTER[k]} (${k})` : k;
+const hasIslands = () => !!(data && data.islands && Object.keys(data.islands).length);
+
+// ---------- island history: every round of one island chained into a single time line ----------
+// A round's main logs evals every few iterations; the rounds are laid end to end, so x is the island's total main
+// training iterations (or the round number, or days). The held-out panel, the exploiter's best result and the
+// ladder's Elo are per round and sit at the end of their round.
+// A short view of the test queue for the overview: what runs now, when the queue should be empty, the latest results.
+function renderExpSummary() {
+  const el = $("expSummary"), E = expData(); el.style.display = E.jobs.length ? "" : "none"; if (!E.jobs.length) return;
+  const arms = expArms(), jobs = E.jobs, est = expEstimates(jobs, arms, Date.now()), running = jobs.filter(j => jobStatus(j)[0] === "running");
+  const queued = jobs.filter(j => jobStatus(j)[0] === "queued").length;
+  const byOpt = {}; for (const a of Object.values(arms)) if (a.final) (byOpt[a.option] ||= []).push(a.final.panel_mean);
+  const opts = Object.entries(byOpt).map(([o, v]) => [o, v.reduce((a, b) => a + b, 0) / v.length, v.length]), base = opts.find(x => /^base/.test(x[0]));
+  const rows = opts.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([o, m, n]) => `<tr><td>${esc(o)}</td><td class="num">${pctf(m, 1)}</td><td class="num">${base && o !== base[0] ? ((m - base[1] >= 0 ? "+" : "") + (100 * (m - base[1])).toFixed(1)) : "–"}</td><td class="num sub">${n} seed${n > 1 ? "s" : ""}</td></tr>`).join("");
+  el.innerHTML = `<h2>Experiments</h2><div class="sub">${running.length ? "Running now: " + running.map(j => esc(j.id) + (progText(j) ? " (" + progText(j) + ")" : "")).join(", ") + ". " : "Nothing is running. "}${queued} queued` +
+    `${est.totalSeconds ? `, the queue should be empty in about ${fmtDur(est.totalSeconds)} (${fmtWhen(est.doneAt)})` : ""}. Panel score by option` + (base ? `, change in points against ${esc(base[0])}` : "") + `: <a href="#" id="toExps">all experiments</a></div>` +
+    (rows ? `<table style="margin-top:6px"><tbody>${rows}</tbody></table>` : "");
+  const lnk = $("toExps"); if (lnk) lnk.onclick = e => { e.preventDefault(); store.variant = EXPS; save(); render(); };
+}
+
+// The best (highest, or lowest for the exploiter) value the EWMA of each metric reached on one island, for the reference
+// lines on other islands' charts. Same smoothing as the charts: a quarter-round half-life over the evals, one round over per-round series.
+function islandPeaks(k) {
+  const D = data.islands[k], pops = ["steady", "reader", "main", "m1", "m2", "m3"].filter(p => D[p]), half = +store.islHalf || 0.25;
+  const rounds = [...new Set(pops.flatMap(p => Object.keys(D[p]).map(Number)))].sort((a, b) => a - b), len = {}, start = {}; let c = 0;
+  for (const r of rounds) { len[r] = Math.max(1, ...pops.map(p => D[p][r]?.n || 0)); start[r] = c; c += len[r]; }
+  const med = (() => { const v = rounds.map(r => len[r]).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 100; })();
+  const ewma = (xs, dt) => { let e = null, px = null, best = []; for (const [x, y] of xs) { if (e == null) e = y; else e += (1 - Math.pow(0.5, dt(x - px))) * (y - e); px = x; best.push(e); } return best; };
+  const out = {}, ext = (a, hi) => a.length ? (hi ? Math.max(...a) : Math.min(...a)) : null;
+  for (const [name, idx] of [["field_mean", 1], ["field_min", 2], ["vs_hard", 3]]) {
+    const vals = pops.map(p => { const ev = rounds.flatMap(r => { const m = new Map(); for (const q of D[p][r]?.pts || []) if (typeof q[idx] === "number") m.set(q[0], q);
+      return [...m.values()].sort((a, b) => a[0] - b[0]).map(q => [start[r] + q[0], q[idx]]); }); return ext(ewma(ev, d => d / (half * med)), true); }).filter(x => x != null);
+    out[name] = ext(vals, true);
+  }
+  const letter = ISLAND_LETTER[k], rowsBy = {};
+  for (const row of expData().panel) { const m = /^([A-Z])-r(\d+)$/.exec(row.tag || ""); if (!m || m[1] !== letter) continue; (rowsBy[/(r|m[123])$/.test(row.name) ? "r" : "s"] ||= []).push([+m[2], row]); }
+  out.panel = metric => ext(Object.values(rowsBy).map(rs => ext(ewma(rs.sort((a, b) => a[0] - b[0]).filter(x => typeof x[1][metric] === "number").map(x => [x[0], x[1][metric]]), d => 1 / Math.max(half, 1)), true)).filter(x => x != null), true);
+  const sum = data.runs.find(r => r.id === "full/" + k);
+  out.exploit = sum ? ext(["steady_", "reader_", ""].map(pre => ext(ewma(sum.points.filter(q => typeof q[pre + "exploit_best"] === "number").map(q => [q.step, q[pre + "exploit_best"]]), d => 1 / Math.max(half, 1)), false)).filter(x => x != null), false) : null;
+  return out;
+}
+
+function renderIslCompare() {
+  const I = data.islands, card = $("islCompareCard");
+  const keys = Object.keys(I).filter(k => ISLAND_LETTER[k]).sort((a, b) => ISLAND_LETTER[a].localeCompare(ISLAND_LETTER[b]));
+  if (keys.length < 2) { card.style.display = "none"; return; } card.style.display = "";
+  const pm = store.panelMetric || "panel_mean", slot = {}; keys.forEach((k, i) => slot[k] = i);
+  const rows = {};   // letter -> round -> panel row (the reader population; the oldest islands also have a steady one)
+  for (const row of expData().panel) { const m = /^([A-Z])-r(\d+)$/.exec(row.tag || ""); if (!m || !/(r|m[123])$/.test(row.name || "")) continue; ((rows[m[1]] ||= {})[+m[2]] ||= []).push(row); }   // L has three rows (mains) per round: averaged below
+  const panelOf = (k, metric) => Object.entries(rows[ISLAND_LETTER[k]] || {}).map(([r, rs]) => { const v = rs.map(x => x[metric]).filter(x => typeof x === "number"); return v.length ? [+r, v.reduce((a, b) => a + b, 0) / v.length, `${ISLAND_LETTER[k]} round ${r}`] : null; }).filter(Boolean).sort((a, b) => a[0] - b[0]);
+  const exploitOf = k => { const sum = data.runs.find(r => r.id === "full/" + k); if (!sum) return [];
+    return sum.points.map(q => { const lv = ["m1", "m2", "m3"].map(p => q[p + "_exploit_best"]).filter(x => typeof x === "number"); const y = lv.length === 3 ? lv.reduce((a, b) => a + b, 0) / 3 : typeof q.reader_exploit_best === "number" ? q.reader_exploit_best : q.exploit_best; return typeof y === "number" ? [q.step, y, `${ISLAND_LETTER[k]} round ${q.step}`] : null; }).filter(Boolean).sort((a, b) => a[0] - b[0]); };
+  // L is the AlphaStar league: its three mains (and their exploiters) are drawn one by one, in shades next to L's own colour; the other islands have one line each
+  const sub = {m1: 0, m2: 1, m3: 2}, LK = keys.find(k => ISLAND_LETTER[k] === "L");
+  const mainPanel = (p, metric) => Object.entries(rows.L || {}).map(([r, rs]) => { const x = rs.find(y => (y.name || "").endsWith(p)); return x && typeof x[metric] === "number" ? [+r, x[metric], `L ${p} round ${r}`] : null; }).filter(Boolean).sort((a, b) => a[0] - b[0]);
+  const mainExploit = p => { const sum = data.runs.find(r => r.id === "full/" + LK); if (!sum) return [];
+    return sum.points.map(q => typeof q[p + "_exploit_best"] === "number" ? [q.step, q[p + "_exploit_best"], `L ${p} round ${q.step}`] : null).filter(Boolean).sort((a, b) => a[0] - b[0]); };
+  const leagueExp = j => { const sum = data.runs.find(r => r.id === "full/" + LK); if (!sum) return [];
+    return sum.points.map(q => typeof q[`league_exploiter${j}_worst_vs_mains`] === "number" ? [q.step, q[`league_exploiter${j}_worst_vs_mains`], `L league exploiter ${j} round ${q.step}`] : null).filter(Boolean).sort((a, b) => a[0] - b[0]); };
+  const mk = (f, lf, lx) => { const out = keys.filter(k => k !== LK).map(k => ({run: {id: ISLAND_LETTER[k]}, key: k, style: "solid", slot: slot[k], pts: f(k)})).filter(s => s.pts.length);
+    if (LK && lf) for (const p of ["m1", "m2", "m3"]) out.push({run: {id: "L " + p}, key: LK + p, style: p === "m1" ? "solid" : p === "m2" ? "dash" : "dot", slot: slot[LK], pts: lf(p)});
+    if (LK && lx) for (const j of [1, 2]) out.push({run: {id: "L league exploiter " + j}, key: LK + "le" + j, style: j === 1 ? "dash" : "dot", slot: slot[LK], pts: lx(j)});
+    return out.filter(s => s.pts.length); };
+  const pmLabel = pm === "panel_mean" ? "Held-out panel mean" : pm === "held_out_mean" ? "Held-out opponents only" : "Panel: vs " + pm;
+  const charts = [[pmLabel, "Each round's reader main against opponents no island trains against.", mk(k => panelOf(k, pm), p => mainPanel(p, pm))]];
+  if (pm !== "hard") charts.push(["Win rate vs Hard AI (panel)", "Both seats, 2,048 games per round.", mk(k => panelOf(k, "hard"), p => mainPanel(p, "hard"))]);
+  charts.push(["Exploiter's best win rate vs the frozen main", "Per round; lower is harder to exploit, 50% means a fresh exploiter found nothing.", mk(exploitOf, mainExploit)]);
+  if (LK && leagueExp(1).length) charts.push(["L league exploiters: worst win rate vs the three mains", "Per round; a league exploiter is snapshotted into the pool and reset when this reaches 70%.", mk(() => [], null, leagueExp)]);
+  $("cmpMetric").innerHTML = ["panel_mean", "held_out_mean", ...PANEL_OPP].map(k => `<option value="${k}" ${k === pm ? "selected" : ""}>${k === "panel_mean" ? "panel mean" : k === "held_out_mean" ? "held-out opponents only" : "vs " + k}</option>`).join("");
+  $("cmpMetric").onchange = e => { store.panelMetric = e.target.value; save(); renderIslands(); };
+  $("cmpLegend").innerHTML = keys.map(k => `<span><i class="sw" style="background:${col(slot[k])}"></i>${esc(islLabel(k))}${k === LK ? " (m1 solid, m2 dashed, m3 dotted)" : ""}</span>`).join("");
+  $("cmpGrid").innerHTML = charts.map((c, i) => `<div><div style="font-weight:600;margin-top:6px">${esc(c[0])}</div><div class="sub">${esc(c[1])}</div><div class="chart" data-i="${i}"><div class="tip"></div></div></div>`).join("");
+  $("cmpGrid").querySelectorAll(".chart").forEach(el => { const c = charts[+el.dataset.i]; lineChart(el, c[2], {xLabel: "round", linear: true, H: 220, refs: []}); });
+}
+
+function renderIslMatchups() {
+  const X = data.islmx || {}, card = $("islMxCard"), keys = Object.keys(X).filter(k => ISLAND_LETTER[k]).sort((a, b) => ISLAND_LETTER[a].localeCompare(ISLAND_LETTER[b]));
+  if (!keys.length) { card.style.display = "none"; return; } card.style.display = "";
+  store.mxIsl = keys.includes(store.mxIsl) ? store.mxIsl : keys[0]; store.mxN ??= "3"; store.mxCmp ??= "";
+  const labels = lb => Object.keys(X[store.mxIsl]).flatMap(r => Object.keys(X[store.mxIsl][r])).filter((v, i, a) => a.indexOf(v) === i);
+  const labs = labels().sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a.localeCompare(b))); store.mxLab = labs.includes(store.mxLab) ? store.mxLab : "all";
+  const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(t)}</option>`;
+  $("mxIsl").innerHTML = keys.map(k => opt(k, islLabel(k), k === store.mxIsl)).join("");
+  $("mxLab").innerHTML = labs.map(l => opt(l, l === "all" ? "All games" : l, l === store.mxLab)).join("");
+  $("mxCmp").innerHTML = opt("", "nothing", !store.mxCmp) + keys.filter(k => k !== store.mxIsl).map(k => opt(k, islLabel(k), k === store.mxCmp)).join("");
+  $("mxN").value = store.mxN;
+  for (const [id, key] of [["mxIsl", "mxIsl"], ["mxLab", "mxLab"], ["mxN", "mxN"], ["mxCmp", "mxCmp"]]) $(id).onchange = e => { store[key] = e.target.value; save(); renderIslMatchups(); };
+  // pooled [wins of A, wins of B] per pair over the island's last N rounds that have this game type
+  const pool = (k, lab) => { const rs = Object.keys(X[k]).map(Number).filter(r => X[k][r][lab]).sort((a, b) => a - b).slice(-(+store.mxN)), M = {};
+    for (const r of rs) for (const [pair, v] of Object.entries(X[k][r][lab])) { const c = M[pair] ||= [0, 0]; c[0] += v[0]; c[1] += v[1]; } return {M, rs}; };
+  const A = pool(store.mxIsl, store.mxLab), B = store.mxCmp ? pool(store.mxCmp, store.mxLab) : null;
+  const names = [...new Set([A.M, ...(B ? [B.M] : [])].flatMap(M => Object.keys(M).flatMap(p => p.split("|"))))];
+  const tab = M => { const W = {}, G = {}; for (const [pair, [x0, x1]] of Object.entries(M)) { const [a, b] = pair.split("|"); (W[a] ||= {})[b] = (W[a][b] || 0) + x0; (W[b] ||= {})[a] = (W[b][a] || 0) + x1; (G[a] ||= {})[b] = (G[a][b] || 0) + x0 + x1; (G[b] ||= {})[a] = (G[b][a] || 0) + x0 + x1; } return {W, G}; };
+  const TA = tab(A.M), TB = B ? tab(B.M) : null, rate = (T, a, b) => T.G[a]?.[b] ? T.W[a][b] / T.G[a][b] : null;
+  const avg = (T, a) => { let w = 0, g = 0; for (const b of names) { w += T.W[a]?.[b] || 0; g += T.G[a]?.[b] || 0; } return g ? w / g : 0.5; };
+  const order = [...names].sort((a, b) => avg(TA, b) - avg(TA, a)), n = order.length, L = 78, T0 = 78, S = (560 - L - 6) / Math.max(n, 1);
+  const css = getComputedStyle(document.querySelector(".viz-root")), hex = n => { const h = css.getPropertyValue(n).trim().replace("#", ""); return [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)); };
+  const cpos = hex("--div-pos"), cneg = hex("--div-neg"), cmid = hex("--div-mid");
+  const rgbOf = (v, span) => { const t = Math.max(-1, Math.min(1, v / span)), a = Math.abs(t), end = t >= 0 ? cpos : cneg; return cmid.map((m, k) => Math.round(end[k] * a + m * (1 - a))); };   // the same mix the fill uses, in sRGB
+  const col = (v, span) => v == null ? "var(--grid)" : `rgb(${rgbOf(v, span).join(",")})`;
+  const ink = (v, span) => { const [r, g, b] = rgbOf(v, span).map(c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#141414" : "#ffffff"; };   // dark text on a light cell, light on a dark one (WCAG relative luminance)
+  let h = "";
+  order.forEach((a, r) => {
+    h += `<text x="${L - 4}" y="${T0 + r * S + S * 0.72}" text-anchor="end" style="font-size:9px;fill:var(--text-secondary)">${esc(a)}</text><text transform="translate(${L + r * S + S * 0.7},${T0 - 4}) rotate(-60)" style="font-size:9px;fill:var(--text-secondary)">${esc(a)}</text>`;
+    order.forEach((b, c) => { let v = null, tip = "";
+      if (a !== b) { const x = rate(TA, a, b), y = TB ? rate(TB, a, b) : null; v = TB ? (x != null && y != null ? x - y : null) : (x != null ? x - 0.5 : null);
+        tip = `${a} vs ${b}: ${x == null ? "-" : x.toFixed(3)} (${TA.G[a]?.[b] || 0} games)` + (TB ? `; other island ${y == null ? "-" : y.toFixed(3)}; difference ${v == null ? "-" : v.toFixed(3)}` : ""); }
+      h += `<rect x="${L + c * S}" y="${T0 + r * S}" width="${S - 0.6}" height="${S - 0.6}" fill="${col(v, TB ? 0.15 : 0.25)}"><title>${esc(tip)}</title></rect>`;
+      if (v != null && S >= 13) h += `<text x="${L + c * S + (S - 0.6) / 2}" y="${T0 + r * S + S * 0.66}" text-anchor="middle" style="font-size:${S >= 19 ? 8.5 : 7}px;fill:${ink(v, TB ? 0.15 : 0.25)};pointer-events:none">${TB ? (v >= 0 ? "+" : "") + Math.round(100 * v) : Math.round(100 * (v + 0.5))}</text>`; });   // the number in each cell: win rate in percent (compare mode: difference in points)
+  });
+  $("mxSvg").innerHTML = h;
+  const bar = (nm, v, other) => `<div style="display:grid;grid-template-columns:78px 1fr 40px;gap:6px;align-items:center;font-size:12px;margin:2px 0"><span>${esc(nm)}</span><span style="background:var(--grid);height:7px;border-radius:4px;position:relative"><i style="position:absolute;left:0;top:0;height:7px;border-radius:4px;width:${Math.max(0, Math.min(100, (v - 0.35) / 0.35 * 100))}%;background:${v >= 0.5 ? "var(--div-pos)" : "var(--div-neg)"}"></i></span><span style="text-align:right">${v.toFixed(2)}</span></div>`;
+  $("mxSide").innerHTML = `<div class="sub">Average win rate against the rest of the roster</div>` + order.map(a => bar(a, avg(TA, a))).join("");
+  const gm = Object.values(TA.G).reduce((s, r) => s + Object.values(r).reduce((x, y) => x + y, 0), 0) / 2;
+  $("mxNote").textContent = `${islLabel(store.mxIsl)}: rounds ${A.rs.join(", ") || "none"}, ${Math.round(gm).toLocaleString()} games` + (B ? `; difference from ${islLabel(store.mxCmp)} (rounds ${B.rs.join(", ") || "none"}), blue where this island's character wins more` : "") + ".";
+}
+function renderSettled() {
+  const S = (data && data.settled) || [], card = $("settledCard");
+  card.style.display = S.length ? "" : "none";
+  if (!S.length) return;
+  const cls = r => r == null ? "" : r <= 1 ? "good" : r <= 3 ? "" : "warn";   // the columns, units and margins come from the planner (s.slots): nothing about the signals is written here
+  const f = (v, d = 4) => v == null ? "-" : (v >= 0 ? "+" : "") + v.toFixed(d);
+  const rows = S.slice().sort((a, b) => (b.score ?? 1e9) - (a.score ?? 1e9)).map(s => {
+    const cells = s.slots.map(c => { const v = c.value, r = c.ratio, d = Math.abs(c.margin) >= 1 ? 0 : 4; return `<td class="${cls(r)}">${v ? f(v[0], d) + " &plusmn;" + v[1].toFixed(d) : "-"}<br><span class="sub">${r == null ? "" : "ratio " + r.toFixed(1)}<br>${esc(c.label)}, ${esc(c.unit)}</span></td>`; }).join("");
+    return `<tr><td><b>${esc(s.island)}</b>${s.thin ? `<br><span class="sub">pool ${s.thin.pool}, ${s.thin.thinned} near-duplicate${s.thin.on ? " (left out)" : " (thinning off)"}</span>` : ""}</td><td>${s.rounds}</td><td class="${s.settled ? "good" : cls(s.score)}"><b>${s.score == null ? "-" : s.score.toFixed(2)}</b><br><span class="sub">${s.settled ? "settled" : s.score == null ? "too few rounds" : "unsettled"}</span></td>${cells}</tr>`;
+  }).join("");
+  $("settledTable").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th>Island</th><th>Rounds</th><th>Score</th>${S[0].slots.map(c => `<th>${esc(c.head)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`
+    + `<div class="sub">Per round change of each signal over the last rounds, with its uncertainty. Margins (the change still counted as flat): ${[...new Map(S.flatMap(s => s.slots).map(c => [c.key, c])).values()].map(c => esc(c.label) + " " + c.margin).join(", ")}. The ratio is (|change| + uncertainty) / margin; the island is settled when every ratio is at most 1. Shown exactly as the supervisor scores it (python/yomi/planner.py).</div>`;
+}
+
+// ---------- Island tab: one island in detail (python/dashboard.py island_detail: the database only, aggregated in SQL) ----------
+const isdData = {}, isdText = {};
+const ISD_HUE = {A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160};
+const isdColor = (who, kind) => kind === "hard" ? "#8a8a8a" : kind === "base" ? "#b9b9b9" : `hsl(${ISD_HUE[who] ?? 0} 62% ${kind === "exploiter" ? 36 : 54}%)`;
+function isdLetters() {
+  const I = (data && data.islands) || {};
+  return Object.keys(I).map(k => ISLAND_LETTER[k]).filter(Boolean).sort();
+}
+function isdLetter() {
+  const L = isdLetters(); if (!L.length) return null;
+  if (!L.includes(store.isd)) { store.isd = ISLAND_LETTER[store.island] && L.includes(ISLAND_LETTER[store.island]) ? ISLAND_LETTER[store.island] : L[0]; }
+  return store.isd;
+}
+let pgText = "", pgData = null;
+async function pgLoad() {
+  try {
+    const text = await (await fetch("/api/panelgen", {cache: "no-cache"})).text();
+    if (text !== pgText) { pgText = text; pgData = JSON.parse(text); pgRender(); }
+  } catch (e) { $("pgNote").textContent = "not reachable: " + e.message; }
+}
+function pgRender() {
+  const D = pgData; if (!D || D.error || !D.gens.length) { $("pgChart").innerHTML = '<div class="sub">' + esc(D && D.error || "No generation recorded yet.") + "</div>"; return; }
+  store.pgGen ??= D.gens[D.gens.length - 1].gen; if (!D.gens.some(g => g.gen === +store.pgGen)) store.pgGen = D.gens[D.gens.length - 1].gen;
+  store.pgMetric ??= "fixed";
+  $("pgGen").innerHTML = D.gens.map(g => `<option value="${g.gen}" ${g.gen === +store.pgGen ? "selected" : ""}>${g.gen} (${new Date(g.t * 1000).toLocaleDateString()})</option>`).join("");
+  $("pgMetric").value = store.pgMetric;
+  $("pgGen").onchange = e => { store.pgGen = +e.target.value; save(); pgRender(); }; $("pgMetric").onchange = e => { store.pgMetric = e.target.value; save(); pgRender(); };
+  const g = D.gens.find(x => x.gen === +store.pgGen), data = D.data[g.gen] || {}, m = store.pgMetric;
+  $("pgNote").textContent = `sealed: ${g.members.join(", ")}${g.note ? "; " + g.note : ""}`;
+  const pts = Object.entries(data).map(([I, rs]) => [I, Object.entries(rs).map(([r, v]) => [+r, v[m]]).filter(p => p[1] != null).sort((a, b) => a[0] - b[0])]).filter(([, p]) => p.length);
+  if (!pts.length) { $("pgChart").innerHTML = '<div class="sub">No scored rounds in this generation yet.</div>'; return; }
+  const W = 760, H = 260, L = 44, B = 28, T0 = 10, Rr = 70;
+  const xs = pts.flatMap(([, p]) => p.map(q => q[0])), ys = pts.flatMap(([, p]) => p.map(q => q[1]));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1), lo = Math.floor(Math.min(...ys) * 20) / 20 - 0.02, hi = Math.ceil(Math.max(...ys) * 20) / 20 + 0.02;
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - Rr), Y = v => T0 + (1 - (v - lo) / (hi - lo)) * (H - T0 - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;font-size:11px">`;
+  for (let t = Math.ceil(lo * 20) / 20; t <= hi + 1e-9; t += 0.05) s += `<line x1="${L}" x2="${W - Rr}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${L - 4}" y="${Y(t) + 4}" text-anchor="end" fill="var(--text-secondary)">${Math.round(t * 100)}</text>`;
+  for (let r = x0; r <= x1; r += Math.max(1, Math.ceil((x1 - x0) / 10))) s += `<text x="${X(r)}" y="${H - 10}" text-anchor="middle" fill="var(--text-secondary)">${r}</text>`;
+  for (const [I, p] of pts) {
+    const c = `hsl(${ISD_HUE[I] ?? 0} 60% 48%)`;
+    s += `<polyline fill="none" stroke="${c}" stroke-width="2" points="${p.map(q => X(q[0]) + "," + Y(q[1])).join(" ")}"/>` + p.map(q => `<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="2.5" fill="${c}"><title>${I} round ${q[0]}: ${(100 * q[1]).toFixed(1)}%</title></circle>`).join("")
+      + `<text x="${X(p[p.length - 1][0]) + 6}" y="${Y(p[p.length - 1][1]) + 4}" fill="${c}">${I} ${(100 * p[p.length - 1][1]).toFixed(1)}</text>`;
+  }
+  $("pgChart").innerHTML = s + `</svg><div class="sub">x: each island's own round number; y: win rate in percent. Same-generation points are directly comparable${m === "xholdout" || m === "field" || m === "headline" ? " only within a round (this score includes rotating opponents)" : ""}.</div>`;
+}
+let xexText = "";
+let idText = "";
+let ggData = null;
+function ggDraw() {
+  const D = ggData, el = $("ggChart");
+  if (!D || !D.chart) { el.innerHTML = '<div class="sub">No gem grid stored yet (queue jobs 0341 and later fill it, a few characters at a time).</div>'; return; }
+  const C = D.chart, mode = $("ggMode").value, done = C.done || [], init = g => g[0].toUpperCase();
+  const col = v => { const t = Math.max(-1, Math.min(1, (v - 0.5) / 0.15)); return "color-mix(in srgb, " + (t >= 0 ? "var(--div-pos)" : "var(--div-neg)") + " " + Math.round(Math.abs(t) * 100) + "%, var(--div-mid))"; };
+  let h = '<table style="border-collapse:collapse;font-size:11px"><tr><td></td>' + C.chars.map(c => '<td style="writing-mode:vertical-rl;padding:2px">' + esc(c) + "</td>").join("") + "</tr>";
+  for (const A of C.chars) {
+    h += '<tr><td style="padding-right:4px;white-space:nowrap">' + esc(A) + (done.includes(A) ? "" : " …") + "</td>";
+    for (const B of C.chars) {
+      const p = C.pairs[A + "|" + B];
+      if (!p) { h += '<td style="width:22px;height:20px"></td>'; continue; }
+      const m = p[mode], v = m.value, bl = p.blind, gi = bl.a.indexOf(Math.max(...bl.a));
+      const txt = mode === "first" ? init(C.gems[m.gem]) : mode === "blind" ? init(C.gems[gi]) + (bl.a[gi] < 0.7 ? "+" : "") : "";
+      const thin = p.thin > p.cells / 2 ? "opacity:.55;" : "";
+      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " vs " + B + ": " + (v * 100).toFixed(1) + "%") + '" style="width:22px;height:20px;text-align:center;cursor:pointer;background:' + col(v) + ";" + thin + '">' + txt + "</td>";
+    }
+    h += "</tr>";
+  }
+  el.innerHTML = h + "</table>";
+  el.querySelectorAll("td[data-p]").forEach(td => td.onclick = () => ggDetail(td.dataset.p));
+}
+function ggDetail(k) {
+  const C = ggData.chart, p = C.pairs[k], A = k.split("|")[0], B = k.split("|")[1], G = C.gems;
+  if (!p) return;
+  const pc = x => (x * 100).toFixed(1) + "%";
+  const mix = a => a.map((x, i) => x >= 0.02 ? G[i] + " " + (x * 100).toFixed(0) + "%" : "").filter(Boolean).join(", ");
+  let t = "<b>" + esc(A) + " vs " + esc(B) + "</b>: blind value " + pc(p.blind.value) + ", I pick first " + pc(p.first.value) + ", I pick after seeing theirs " + pc(p.last.value) + ".<br>" +
+    esc(A) + " plays " + esc(mix(p.blind.a)) + "; " + esc(B) + " plays " + esc(mix(p.blind.b)) + ". " + esc(A) + "'s best reply to each of " + esc(B) + "'s gems: " + G.map((g, j) => g + " → " + G[p.last.reply[j]]).join(", ") + ".<br>";
+  t += '<table style="margin-top:6px"><tr><td class="sub">' + esc(A) + " gem ↓ / " + esc(B) + " gem →</td>" + G.map(g => "<td>" + esc(g) + "</td>").join("") + "</tr>" +
+    p.table.map((row, i) => "<tr><td>" + esc(G[i]) + "</td>" + row.map((v, j) => '<td style="text-align:right;' + (p.games[i][j] < 40 ? "opacity:.5" : "") + '" title="' + p.games[i][j] + ' games">' + (v == null ? "-" : (v * 100).toFixed(0)) + "</td>").join("") + "</tr>").join("") +
+    "</table><div>Cells with fewer than 40 games are faded (" + p.thin + " of " + p.cells + " thin).</div>";
+  $("ggDetail").innerHTML = t;
+}
+async function ggLoad(net) {
+  try {
+    ggData = await (await fetch("/api/gemgrid" + (net ? "?net=" + encodeURIComponent(net) : ""), {cache: "no-cache"})).json();
+    if (ggData.error) { $("ggChart").innerHTML = '<div class="sub">' + esc(ggData.error) + "</div>"; return; }
+    const sel = $("ggNet"); sel.innerHTML = (ggData.nets || []).map(n => "<option" + (n === ggData.net ? " selected" : "") + ">" + esc(n) + "</option>").join("");
+    ggDraw();
+  } catch (e) { $("ggChart").innerHTML = '<div class="sub">' + esc(String(e)) + "</div>"; }
+}
+async function idLoad() {
+  try {
+    const text = await (await fetch("/api/aboutislands", {cache: "no-cache"})).text();
+    if (text === idText) return;
+    idText = text; const D = JSON.parse(text), B = $("idBody");
+    if (D.error) { B.innerHTML = '<div class="sub">' + esc(D.error) + '</div>'; return; }
+    const st = s => /^training/.test(s) ? "var(--good, #2a7)" : "inherit";
+    const row = r => {
+      const rd = r.reader || {}, when = r.last_activity ? new Date(r.last_activity * 1000).toLocaleDateString() : "";
+      const facts = [["Start", r.start], ["Rounds", r.rounds ? `${r.rounds} done, last ${r.last_round}${when ? " (" + when + ")" : ""}` : "none yet"], ["Pool", r.pool],
+        ["Anchored to steady", r.anchored ? "yes" : "no"], ["Critic", rd.critic || "not recorded"], ["Adapters", rd.adapters || "not recorded"],
+        ["Dormant units", rd.dormant || "not recorded"], ["ReDo", rd.redo || "not recorded"], ["Character opponents", r.char_opps ? "on, beta " + r.char_opps : "off"]];
+      return `<details style="margin:6px 0"><summary><b>${esc(r.island)}</b> <span style="color:${st(r.status)}">${esc(r.status)}</span> <span class="sub">${esc(r.story.split(". ")[0].slice(0, 110))}</span></summary>
+        <div style="margin:6px 0 4px 18px">${esc(r.story)}</div>
+        <table style="margin-left:18px"><tbody>${facts.map(f => `<tr><td class="sub">${esc(f[0])}</td><td>${esc(f[1])}</td></tr>`).join("")}</tbody></table></details>`;
+    };
+    B.innerHTML = D.islands.map(row).join("") + `<div class="sub" style="margin-top:8px">${esc(D.shared.exploiters)}</div><div class="sub">${esc(D.shared.panel)}</div>`;
+  } catch (e) { $("idBody").innerHTML = '<div class="sub">' + esc(String(e)) + '</div>'; }
+}
+async function xexLoad() {
+  try {
+    const text = await (await fetch("/api/xexp", {cache: "no-cache"})).text();
+    if (text === xexText) return;
+    xexText = text; const D = JSON.parse(text), B = $("xexBody");
+    if (D.error || !D.exploiters || !D.exploiters.length) { B.innerHTML = '<div class="sub">' + esc(D.error || "No chunk has run yet; the first one starts after the next island round finishes (every 4th round).") + "</div>"; return; }
+    B.innerHTML = D.exploiters.map(e => {
+      const last = e.curve.length ? e.curve[e.curve.length - 1] : null;
+      const per = e.chunks[e.chunks.length - 1].per_target || (last ? Object.fromEntries(Object.entries(last).filter(([k]) => k !== "step")) : {});
+      const nm = k => esc(k.replace(/^vs_/, ""));
+      const rows = e.chunks.slice().reverse().map(c => `<tr><td>g${c.gen} c${c.chunk}</td><td>${esc(c.targets.join(" "))}</td><td>${esc(c.status)}</td><td style="${shade(c.win_rate, 0.3, 0.8)}">${f1(c.win_rate)}</td><td>${Object.entries(c.per_target || {}).map(([k, v]) => nm(k) + " " + Math.round(100 * v)).join(" · ")}</td><td>${new Date(c.t * 1000).toLocaleString()}</td></tr>`).join("");
+      const pills = Object.entries(per).map(([k, v]) => `<span style="padding:2px 8px;border-radius:5px;${shade(v, 0.3, 0.8)}">${nm(k)} ${Math.round(100 * v)}% <span style="opacity:.7">of 70</span></span>`).join("");
+      return `<div style="margin-top:10px"><b>Exploiter ${esc(e.k)}</b> <span class="sub">generation ${e.gen}, chunk ${e.chunk} (${esc(e.status)}), targets ${esc(e.targets.join(" "))}; ${e.snapshots} snapshots, ${e.resets} resets, ${e.retargets} new target sets</span>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin:4px 0">${pills}</div>
+        <div class="runs" style="max-height:220px"><table><thead><tr><th>Chunk</th><th>Targets</th><th>Status</th><th>Worst target</th><th>Each target (%)</th><th>When</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    }).join("");
+  } catch (e) { $("xexBody").innerHTML = '<div class="sub">not reachable: ' + esc(e.message) + "</div>"; }
+}
+async function isdLoad() {
+  xexLoad(); pgLoad(); idLoad();
+  const L = isdLetter(); if (!L) return;
+  try {
+    const r = await fetch(`/api/island?letter=${L}`, {cache: "no-cache"}), text = await r.text();
+    if (text !== isdText[L]) { isdText[L] = text; isdData[L] = JSON.parse(text); if (store.variant === ISD) renderIslandDetail(); }
+  } catch (e) { $("isdNote").textContent = "island data not reachable: " + e.message; }
+}
+const f3 = v => v == null ? "" : v.toFixed(3), f1 = v => v == null ? "" : (100 * v).toFixed(1) + "%";
+const shade = (v, lo = 0.3, hi = 0.95) => v == null ? "" : `background:hsl(${Math.round(120 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))))} 55% 82%);color:#141414`;   // a light fill, so dark text in either theme
+function renderIslandDetail() {
+  const L = isdLetter(); if (!L) return;
+  $("isdSel").innerHTML = isdLetters().map(k => `<option value="${k}" ${k === L ? "selected" : ""}>${esc(k)} (${esc(Object.keys(ISLAND_LETTER).find(d => ISLAND_LETTER[d] === k) || "")})</option>`).join("");
+  $("isdSel").onchange = e => { store.isd = e.target.value; store.mxIsl = Object.keys(ISLAND_LETTER).find(d => ISLAND_LETTER[d] === store.isd); save(); renderIslandDetail(); isdLoad(); };
+  const dirKey = Object.keys(ISLAND_LETTER).find(d => ISLAND_LETTER[d] === L); if (dirKey && data.islmx && data.islmx[dirKey]) store.mxIsl = dirKey;
+  renderIslMatchups();
+  const D = isdData[L];
+  if (!D || D.letter !== L) { $("isdHead").innerHTML = '<div class="sub">loading…</div>'; if (!D) isdLoad(); return; }
+  $("isdNote").textContent = D.archived ? "archived from the overview" : "";
+  const h = D.header || {}, th = h.thin, S = (h.slots || []);
+  const chips = [["rounds", h.rounds ?? 0], ["latest round", h.round ?? "-"], ["state", h.settled ? "settled" : "unsettled"], ["score", h.score == null ? "-" : h.score.toFixed(2)],
+    ["lineage", D.lineage], ["character opponents", D.char_opps ? "on, beta " + D.char_opps : "off"],
+    ...(th ? [["pool", th.pool], ["near-duplicates", th.thinned + (th.on ? " (thinning on)" : " (thinning off)")]] : [])];
+  $("isdHead").innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px">${chips.map(([k, v]) => `<div><div class="sub">${esc(k)}</div><div style="font-weight:600">${esc(v)}</div></div>`).join("")}</div>`
+    + (S.length ? `<table style="border-collapse:collapse;font-size:13px;margin-top:10px"><thead><tr><th style="text-align:left">Signal</th><th class="num">change ${""}per round</th><th class="num">± 95%</th><th class="num">of margin</th></tr></thead><tbody>${S.map(c => `<tr><td>${esc(c.label)} <span class="sub">${esc(c.unit)}</span></td><td class="num">${c.value ? (c.value[0] >= 0 ? "+" : "") + c.value[0].toFixed(4) : ""}</td><td class="num">${c.value ? c.value[1].toFixed(4) : ""}</td><td class="num" style="${c.ratio == null ? "" : c.ratio <= 1 ? "color:var(--text-success)" : c.ratio > 3 ? "color:var(--text-warning)" : ""}">${c.ratio == null ? "" : c.ratio.toFixed(1)}</td></tr>`).join("")}</tbody></table>` : "");
+  renderIsdMix(D); renderIsdPanel(D); renderIsdChar(D); renderIsdRounds(D);
+}
+function renderIsdMix(D) {
+  const M = D.mix.rounds, W = D.mix.who, rounds = Object.keys(M).map(Number).sort((a, b) => a - b);
+  if (!rounds.length) { $("isdMixChart").innerHTML = '<div class="sub">no league games recorded</div>'; $("isdMixTable").innerHTML = ""; $("isdMixLegend").innerHTML = ""; return; }
+  const key = ([o]) => { const w = W[o] || ["", "base"]; return w[1] === "hard" ? "hard" : w[1] === "base" ? "base" : `${w[0]}|${w[1]}`; };
+  const groups = new Map(), per = {};
+  for (const r of rounds) { const t = {}; let tot = 0; for (const x of M[r]) { const k = key(x); t[k] = (t[k] || 0) + x[1]; tot += x[1]; groups.set(k, (groups.get(k) || 0) + x[1]); } per[r] = {t, tot}; }
+  const order = [...groups.keys()].sort((a, b) => (a === "hard") - (b === "hard") || (a === "base") - (b === "base") || a.localeCompare(b));
+  const gname = k => k === "hard" ? "Hard AI" : k === "base" ? "base nets" : (k.split("|")[0] === D.letter ? "own " : k.split("|")[0] + " ") + (k.endsWith("exploiter") ? "exploiters" : "mains");
+  const gcol = k => { const [w, kind] = k.split("|"); return k === "hard" ? isdColor("", "hard") : k === "base" ? isdColor("", "base") : isdColor(w, kind); };
+  $("isdMixLegend").innerHTML = order.map(k => `<span><i class="sw" style="background:${gcol(k)}"></i>${esc(gname(k))}</span>`).join("");
+  const Wd = 900, H = 230, pl = 36, pb = 22, bw = (Wd - pl) / rounds.length; store.isdRound = rounds.includes(+store.isdRound) ? +store.isdRound : rounds[rounds.length - 1];
+  let svg = `<svg viewBox="0 0 ${Wd} ${H}" style="width:100%;max-width:${Wd}px;display:block">`;
+  for (const f of [0, 0.5, 1]) svg += `<line x1="${pl}" x2="${Wd}" y1="${(H - pb) * (1 - f)}" y2="${(H - pb) * (1 - f)}" stroke="var(--border)" stroke-width="0.5"/><text x="${pl - 4}" y="${(H - pb) * (1 - f) + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)">${100 * f}%</text>`;
+  rounds.forEach((r, i) => { let y = H - pb; const x = pl + i * bw;
+    for (const k of order) { const v = per[r].t[k] || 0; if (!v) continue; const hh = (H - pb) * v / per[r].tot; y -= hh; svg += `<rect x="${x + 1}" y="${y}" width="${Math.max(1, bw - 2)}" height="${hh}" fill="${gcol(k)}" ${r === +store.isdRound ? 'stroke="var(--text-primary)" stroke-width="1.5"' : ""}><title>round ${r}: ${esc(gname(k))} ${(100 * v / per[r].tot).toFixed(1)}%</title></rect>`; }
+    svg += `<rect data-r="${r}" x="${x}" y="0" width="${bw}" height="${H - pb}" fill="transparent" style="cursor:pointer"/>`;
+    if (rounds.length < 30 || i % 2 === 0) svg += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${r}</text>`; });
+  $("isdMixChart").innerHTML = svg + "</svg>";
+  $("isdMixChart").querySelectorAll("rect[data-r]").forEach(e => e.onclick = () => { store.isdRound = +e.dataset.r; save(); renderIsdMix(D); });
+  $("isdMixRound").innerHTML = rounds.map(r => `<option ${r === +store.isdRound ? "selected" : ""}>${r}</option>`).join("");
+  $("isdMixRound").onchange = e => { store.isdRound = +e.target.value; save(); renderIsdMix(D); };
+  $("isdMixAll").checked = !!store.isdAll; $("isdMixAll").onchange = e => { store.isdAll = e.target.checked; save(); renderIsdMix(D); };
+  const list = M[store.isdRound] || [], tot = per[store.isdRound].tot, shown = store.isdAll ? list : list.slice(0, 40);
+  $("isdMixInfo").textContent = `${list.length} opponents, ${big(tot)} league games${store.isdAll || list.length <= 40 ? "" : "; the 40 most played shown"}`;
+  $("isdMixTable").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left">Opponent</th><th>Owner</th><th class="num">Round</th><th class="num">Games</th><th class="num">Share</th><th class="num">Win rate</th></tr></thead><tbody>`
+    + shown.map(([o, g, w]) => { const x = W[o] || ["", "base", 0], wr = g ? w / g : null;
+      return `<tr><td>${esc(o.replace(/\/best$/, ""))}</td><td><i class="sw" style="background:${isdColor(x[0], x[1])}"></i> ${esc(x[1] === "hard" ? "Hard AI" : (x[0] || "base") + (x[1] === "exploiter" ? " exploiter" : ""))}</td><td class="num">${x[2] || ""}</td><td class="num">${big(g)}</td><td class="num">${(100 * g / tot).toFixed(1)}%</td><td class="num" style="${shade(wr, 0.2, 0.8)}">${f1(wr)}</td></tr>`; }).join("") + "</tbody></table>";
+}
+function renderIsdPanel(D) {
+  store.isdSeries ??= true; $("isdSeries").checked = !!store.isdSeries; $("isdSeries").onchange = e => { store.isdSeries = e.target.checked; save(); renderIsdPanel(D); };
+  let rows = D.panel.filter(r => !store.isdSeries || r.series).sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.t - a.t);
+  const opps = [...new Set(rows.flatMap(r => Object.keys(r.opp)))].sort();
+  $("isdPanelInfo").textContent = `${rows.length} of ${D.panel.length} runs`;
+  $("isdPanel").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th style="text-align:left">Run</th><th>Net</th><th class="num" title="Hard AI, the sealed mains and the held-out exploiters, a third each (from 2026-12-16)">Headline</th><th class="num" title="Mean against the sealed panel mains (in no pool)">Sealed</th><th class="num" title="Mean against the newest held-out exploiter snapshots">Exploiters</th><th class="num" title="Against the other islands' newest mains (in pools: strength, not generalization)">Field</th><th class="num" title="Old panel: Hard AI, bots, old nets">Panel</th><th class="num">Held-out</th><th class="num">vs Hard</th><th>Weakest</th>${opps.map(o => `<th class="num">${esc(o)}</th>`).join("")}</tr></thead><tbody>`
+    + rows.map(r => `<tr><td class="num">${r.round ?? ""}</td><td>${esc(r.name)} <span class="sub">${esc(r.tag || "")}${r.role === "exploiter" ? ", exploiter" : ""}</span></td><td>${esc(r.net || "")}</td><td class="num" style="${shade(r.headline)}"><b>${f3(r.headline)}</b></td><td class="num" style="${shade(r.sealed)}">${f3(r.sealed)}</td><td class="num" style="${shade(r.xh)}">${f3(r.xh)}</td><td class="num" style="${shade(r.field)}">${f3(r.field)}</td><td class="num" style="${shade(r.panel)}">${f3(r.panel)}</td><td class="num" style="${shade(r.held)}">${f3(r.held)}</td><td class="num" style="${shade(r.hard, 0.5, 0.9)}">${f3(r.hard)}</td><td>${esc(r.worst || "")}</td>${opps.map(o => `<td class="num" style="${shade(r.opp[o])}">${f3(r.opp[o])}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
+}
+function renderIsdChar(D) {
+  const rows = D.panel.filter(r => r.by_char).sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.t - a.t), r = rows[0];
+  if (!r) { $("isdCharSub").textContent = "No per-character panel run for this island yet."; $("isdChar").innerHTML = ""; return; }
+  $("isdCharSub").textContent = `${r.name} (${r.tag || "panel"}): win rate against the panel opponents, by the character and gem the net played; games in brackets.`;
+  const col = (title, m) => `<div><div style="font-weight:600;margin:4px 0">${esc(title)}</div>${Object.entries(m || {}).filter(([, v]) => v[1] > 0).map(([k, v]) => [k, v[0] / v[1], v[1]]).sort((a, b) => b[1] - a[1])
+    .map(([k, w, n]) => `<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:110px;overflow:hidden;text-overflow:ellipsis">${esc(k)}</span><span style="flex:1;background:var(--surface-1);height:10px;border-radius:2px"><span style="display:block;height:10px;border-radius:2px;width:${(100 * w).toFixed(1)}%;background:hsl(${Math.round(120 * Math.max(0, Math.min(1, (w - 0.3) / 0.65)))} 55% 50%)"></span></span><span class="num" style="width:96px;text-align:right">${f1(w)} <span class="sub">(${n})</span></span></div>`).join("")}</div>`;
+  $("isdChar").innerHTML = col("By character", r.by_char.c) + col("By gem", r.by_char.g);
+}
+function renderIsdRounds(D) {
+  const R = D.rounds, rows = Object.keys(R).map(Number).sort((a, b) => b - a), pan = {};
+  for (const r of D.panel) if (r.series && r.round != null) pan[r.round] = r;
+  $("isdRounds").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th class="num">Field mean</th><th class="num">vs Hard (eval)</th><th class="num">Panel</th><th class="num">Held-out</th><th class="num">vs Hard (panel)</th><th class="num">Exploiter best</th><th class="num">Exploiter last</th><th class="num">Chunk</th><th class="num">Minutes</th></tr></thead><tbody>`
+    + rows.map(r => { const x = R[r], p = pan[r]; return `<tr><td class="num">${r}</td><td class="num">${f3(x.field_mean)}</td><td class="num">${f3(x.vs_hard)}</td><td class="num" style="${shade(p?.panel)}">${f3(p?.panel)}</td><td class="num">${f3(p?.held)}</td><td class="num">${f3(p?.hard)}</td><td class="num">${f3(x.exploit_best)}</td><td class="num">${f3(x.exploit_last)}</td><td class="num">${x.exploit_chunks ?? ""}</td><td class="num">${x.round_seconds ? Math.round(x.round_seconds / 60) : ""}</td></tr>`; }).join("") + "</tbody></table>";
+}
+function renderIslands() {
+  renderSettled();
+  renderIslCompare();
+  const I = data.islands, keys = Object.keys(I).sort((a, b) => (a === "twopop2" ? -1 : b === "twopop2" ? 1 : a.localeCompare(b)));
+  if (!keys.includes(store.island)) { const lt = k => Math.max(0, ...Object.values(I[k]).flatMap(p => Object.values(p).map(x => x.t || 0))); store.island = [...keys].sort((a, b) => lt(b) - lt(a))[0]; } store.islX ??= "iters"; store.panelMetric ??= "panel_mean";
+  $("islSel").innerHTML = keys.map(k => `<option value="${esc(k)}" ${k === store.island ? "selected" : ""}>${esc(islLabel(k))}</option>`).join("");
+  $("islSel").onchange = e => { store.island = e.target.value; save(); renderIslands(); };
+  seg("islX", [["iters", "training iterations"], ["round", "round"], ["days", "days"]], "islX", renderIslands);
+  store.islAgg = "ewma";
+  store.islHalf = "0.25";
+  const D = I[store.island], xp = ["steady", "reader", "main", "m1", "m2", "m3", "le1", "le2"].filter(p => D["x_" + p]), pops = ["steady", "reader", "main", "m1", "m2", "m3"].filter(p => D[p]), PS = {steady: 0, reader: 1, main: 0, m1: 0, m2: 1, m3: 2, le1: 3, le2: 4};
+  const rounds = [...new Set(pops.flatMap(p => Object.keys(D[p]).map(Number)))].sort((a, b) => a - b);
+  const len = {}, tEnd = {}, startOf = {}, endOf = {}; let c = 0, tp = null;
+  for (const r of rounds) { len[r] = Math.max(1, ...pops.map(p => D[p][r]?.n || 0)); startOf[r] = c; c += len[r]; endOf[r] = c;
+    const ts = pops.map(p => D[p][r]?.t).filter(x => x != null); tEnd[r] = ts.length ? Math.max(...ts) : tp; tp = tEnd[r] ?? tp; }
+  const durs = rounds.slice(1).map((r, i) => tEnd[r] - tEnd[rounds[i]]).filter(x => x > 0), avg = durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : 3600;
+  const tStart = {}; rounds.forEach((r, i) => tStart[r] = i ? tEnd[rounds[i - 1]] : (tEnd[r] ?? 0) - avg);
+  const t0 = rounds.length ? tStart[rounds[0]] : 0, mode = store.islX;
+  const xAt = (r, step) => mode === "round" ? rounds.indexOf(r) + step / len[r] : mode === "days" ? (tStart[r] + ((tEnd[r] ?? tStart[r]) - tStart[r]) * step / len[r] - t0) / 86400 : startOf[r] + step;
+  const xEnd = r => xAt(r, len[r]);
+  const xLabel = mode === "round" ? "round" : mode === "days" ? "days since the island started" : "main training iterations, all rounds";
+  const vlines = rounds.map((r, i) => ({x: xAt(r, 0), label: i % 5 === 0 ? "r" + r : ""}));
+  const popName = p => p === "main" ? "main" : /^le\d$/.test(p) ? "league exploiter " + p[2] : p;
+  // A round has a handful of noisy evals (512 games each): by default one point per round, their mean, at the round's middle.
+  // EWMA: an exponentially weighted moving average over the evals in order, with a half-life in rounds (the weight of
+  // an eval halves every half-life of training), drawn solid over the faint raw evals.
+  const medLen = (() => { const v = rounds.map(r => len[r]).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 100; })();
+  const half = +store.islHalf, ewmaX = ev => { let e = null, px = null; return ev.map(q => { if (e == null) e = q.y; else e += (1 - Math.pow(0.5, Math.max(0, q.xi - px) / (half * medLen))) * (q.y - e); px = q.xi; return [q.x, e, null]; }); };
+  const ewmaIdx = pts => { let e = null; return pts.map(q => { if (e == null) e = q[1]; else e += (1 - Math.pow(0.5, 1 / Math.max(half, 1))) * (q[1] - e); return [q[0], e, null]; }); };
+  const smooth = list => store.islAgg !== "ewma" ? list : list.flatMap(s => [Object.assign({}, s, {faint: true, run: {id: s.run.id + " (raw)"}}), Object.assign({}, s, {run: {id: s.run.id + " (EWMA)"}, pts: ewmaIdx(s.pts)})]);
+  const cont = idx => pops.map(p => {
+    // a restarted round logs its steps again from 0: keep the latest eval for each step, in step order
+    const ev = rounds.flatMap(r => { const m = new Map(); for (const q of D[p][r]?.pts || []) if (typeof q[idx] === "number") m.set(q[0], q);
+      return [...m.values()].sort((a, b) => a[0] - b[0]).map(q => ({xi: startOf[r] + q[0], x: xAt(r, q[0]), y: q[idx], w: idx === 2 ? q[4] : null})); });
+    const base = {run: {id: popName(p)}, key: p, style: "solid", slot: PS[p]};
+    if (store.islAgg === "ewma") return [Object.assign({}, base, {faint: true, run: {id: popName(p) + " (eval)"}, pts: ev.map(q => [q.x, q.y, q.w])}),
+      Object.assign({}, base, {run: {id: popName(p) + " (EWMA)"}, pts: ewmaX(ev)})];
+    return [Object.assign({}, base, {pts: rounds.flatMap(r => { const qs = (D[p][r]?.pts || []).filter(q => typeof q[idx] === "number");
+      if (store.islAgg === "raw") return qs.map(q => [xAt(r, q[0]), q[idx], idx === 2 ? q[4] : null]);
+      return qs.length ? [[xAt(r, len[r] / 2), qs.reduce((s, q) => s + q[idx], 0) / qs.length, `mean of ${qs.length} evals in round ${r}`]] : []; })})];
+  }).flat().filter(s => s.pts.length);
+  // held-out panel: tag <letter>-rNN, names <letter>-rNNs / <letter>-rNNr
+  const letter = ISLAND_LETTER[store.island], panel = {};
+  for (const row of expData().panel) { const m = /^([A-Z])-r(\d+)$/.exec(row.tag || ""); if (!m || m[1] !== letter) continue;
+    const pop = /s$/.test(row.name) ? "steady" : /r$/.test(row.name) ? "reader" : "main"; (panel[pop] ||= {})[+m[2]] = row; }
+  const pm = store.panelMetric, pmLabel = pm === "panel_mean" ? "Held-out panel mean" : pm === "held_out_mean" ? "Held-out opponents only" : "Panel: vs " + pm;
+  const panelSeries = Object.keys(panel).sort().map(p => ({run: {id: popName(p)}, key: p, style: "solid", slot: PS[p] ?? 0,
+    pts: Object.entries(panel[p]).filter(([r, row]) => typeof row[pm] === "number" && len[+r]).map(([r, row]) => [xEnd(+r), row[pm]]).sort((a, b) => a[0] - b[0])})).filter(s => s.pts.length);
+  // the island's per-round summary (exploiters): the run whose points are one per round
+  const sum = data.runs.find(r => r.id === "full/" + store.island), exp = sum ? [["steady_exploit_best", "steady", 0], ["reader_exploit_best", "reader", 1], ["exploit_best", "main", 0],
+      ["m1_exploit_best", "m1", 0], ["m2_exploit_best", "m2", 1], ["m3_exploit_best", "m3", 2],
+      ["league_exploiter1_worst_vs_mains", "league exploiter 1", 3], ["league_exploiter2_worst_vs_mains", "league exploiter 2", 4]].map(([k, name, slot]) => ({run: {id: name}, key: k, style: "solid", slot,
+    pts: sum.points.filter(q => typeof q[k] === "number" && len[q.step]).map(q => [xEnd(q.step), q[k]])})).filter(s => s.pts.length) : [];
+  // ladder Elo (island A's nets are named tp2-rNNs/r)
+  let elo = []; if (store.island === "twopop2" && data.ladder?.h2h) { const rows = ladderElo(data.ladder, 1024);
+    elo = [["s", "steady", 0], ["r", "reader", 1]].map(([suf, name, slot]) => ({run: {id: name}, key: "elo" + suf, style: "solid", slot,
+      pts: rows.map(q => { const m = /^tp2-r(\d+)([sr])$/.exec(q.n); return m && m[2] === suf && len[+m[1]] ? [xEnd(+m[1]), q.elo] : null; }).filter(Boolean).sort((a, b) => a[0] - b[0])})).filter(s => s.pts.length); }
+  const half50 = [{y: 0.5, label: "0.5", dash: "6 4"}];
+  // each round's exploiter, trained against that round's frozen main: its win rate by step, spread over the round's span
+  const xSeries = xp.map(p => { const ev = rounds.flatMap(r => { const e = D["x_" + p][r]; if (!e) return []; const mx = Math.max(1, ...e.pts.map(q => q[0]));
+      const m = new Map(); for (const q of e.pts) m.set(q[0], q);  // a restarted exploiter repeats its steps: keep the latest
+      return [...m.values()].sort((a, b) => a[0] - b[0]).map(q => ({xi: startOf[r] + q[0] / mx * len[r], x: xAt(r, q[0] / mx * len[r]), y: q[1]})); });
+    const base = {key: p, style: "solid", slot: PS[p]};
+    if (!ev.length) return []; return [Object.assign({}, base, {faint: true, run: {id: popName(p) + (/^le/.test(p) ? "" : " (exploiter)")}, pts: ev.map(q => [q.x, q.y, null])}), Object.assign({}, base, {run: {id: popName(p) + (/^le/.test(p) ? "" : " (exploiter)") + " EWMA"}, pts: ewmaX(ev)})]; }).flat();
+  // the best smoothed value each other island has reached, as dotted lines to compare against
+  const others = Object.keys(I).filter(k => k !== store.island && ISLAND_LETTER[k]).map(k => [k, islandPeaks(k)]);
+  const peakRefs = get => others.map(([k, pk]) => { const y = get(pk); return y == null ? null : {y, label: `${ISLAND_LETTER[k]} ${(100 * y).toFixed(0)}`, dash: "2 3", always: true}; }).filter(Boolean);
+  const withPeaks = (base, get) => [...base, ...peakRefs(get)];
+  const essential = [
+    [pmLabel, "The unbiased score: each round's mains against opponents no island trains against. Pick another opponent below.", smooth(panelSeries), withPeaks(half50, pk => pk.panel(pm)), "panel"],
+    ["Win rate vs Hard AI", "Both seats, the built-in Hard AI, through every round. Dotted lines: the best smoothed value on each other island.", cont(3), withPeaks(half50, pk => pk.vs_hard)],
+    ["Exploiters while training", "Each round's exploiter, win rate against the frozen main it is trying to beat (50% or less means no exploit found). L's league exploiters (le1, le2) show their worst win rate against the three mains; at 70% they are snapshotted into the pool.", xSeries, half50],
+    ["Exploiter's best win rate vs the frozen main", "Per round; lower is better, 50% means a fresh exploiter found nothing.", smooth(exp), withPeaks(half50, pk => pk.exploit)],
+  ].filter(c => c[2].length);
+  const extra = [
+    ["Field score (mean win rate)", "Each main's eval against the whole field, through every round.", cont(1), withPeaks(half50, pk => pk.field_mean)],
+    ["Field worst case", "Win rate against the hardest field opponent (named in the tooltip).", cont(2), withPeaks(half50, pk => pk.field_min)],
+    ["Ladder Elo (head-to-head)", "Every four rounds the league plays its mains against each other; Elo relative to sp6.", elo, []],
+  ].filter(c => c[2].length);
+  store.islMore ??= false;
+  const charts = store.islMore ? [...essential, ...extra] : essential;
+  $("islMoreBtn").textContent = store.islMore ? "Hide extra charts and table" : `Show ${extra.length} more charts and the round table`;
+  $("islMoreBtn").onclick = () => { store.islMore = !store.islMore; save(); renderIslands(); };
+  $("islTableCard").style.display = store.islMore ? "" : "none";
+  $("islGrid").innerHTML = charts.map((c, i) => `<div><div style="font-weight:600;margin-top:6px">${esc(c[0])}</div><div class="sub">${esc(c[1])}</div>` +
+    (c[4] === "panel" ? `<div class="controls" style="margin:2px 0"><select id="panelMetric">${["panel_mean", "held_out_mean", ...PANEL_OPP].map(k => `<option value="${k}" ${k === pm ? "selected" : ""}>${k === "panel_mean" ? "panel mean" : k === "held_out_mean" ? "held-out opponents only" : "vs " + k}</option>`).join("")}</select></div>` : "") +
+    `<div class="chart" data-i="${i}"><div class="tip"></div></div></div>`).join("");
+  const pmEl = $("panelMetric"); if (pmEl) pmEl.onchange = e => { store.panelMetric = e.target.value; save(); renderIslands(); };
+  $("islGrid").querySelectorAll(".chart").forEach(el => { const c = charts[+el.dataset.i]; lineChart(el, c[2], {xLabel, linear: true, H: 220, vlines, refs: c[3]}); });
+  $("islLegend").innerHTML = pops.map(p => `<span><i class="sw" style="background:${col(PS[p])}"></i>${esc(popName(p))}</span>`).join("") + `<span class="sub">dashed verticals: round starts</span>`;
+  // ---- round table
+  const endVal = (p, r, idx) => { const q = (D[p]?.[r]?.pts || []).filter(x => typeof x[idx] === "number").at(-1); return q ? q[idx] : null; };
+  const pf = (x, d = 1) => x == null ? "–" : pctf(x, d), expAt = (r, key) => { const q = sum?.points.find(x => x.step === r); return q && typeof q[key] === "number" ? q[key] : null; };
+  const eloAt = (r, suf) => { const m = elo.find(s => s.key === "elo" + suf); const q = m && m.pts.find(x => x[0] === xEnd(r)); return q ? Math.round(q[1]) : null; };
+  const popCols = pops.length > 1 ? pops : ["main"];
+  $("islTable").innerHTML = `<table><thead><tr><th>round</th><th class="num">iterations</th>` + popCols.map(p => `<th class="num">field mean ${p}</th><th class="num">vs Hard ${p}</th><th class="num">panel ${p}</th>`).join("") +
+    `<th class="num">exploiter best</th></tr></thead><tbody>` + rounds.slice().reverse().map(r => `<tr><td>${r}${popCols.some(p => D[p]?.[r]?.live) ? ' <span class="badge">live</span>' : ""}</td><td class="num">${big(endOf[r])}</td>` +
+      popCols.map(p => `<td class="num">${pf(endVal(p, r, 1))}</td><td class="num">${pf(endVal(p, r, 3))}</td><td class="num">${pf(panel[p]?.[r]?.panel_mean)}</td>`).join("") +
+      `<td class="num">${pf(expAt(r, pops.includes("steady") ? "steady_exploit_best" : "exploit_best"))}${pops.includes("reader") && expAt(r, "reader_exploit_best") != null ? " / " + pf(expAt(r, "reader_exploit_best")) : ""}</td></tr>`).join("") + `</tbody></table>`;
+  // ---- tiles
+  const first = rounds[0], last = rounds.at(-1);
+  const pfd = x => x == null ? "–" : pctf(x, 1), sgn = d => (d >= 0 ? "+" : "") + (100 * d).toFixed(1);
+  // a population's value per round (the mean of that round's evals, or the panel score), compared with ten rounds earlier (three-round means)
+  const perRound = (p, idx) => rounds.map(r => { const q = (D[p][r]?.pts || []).filter(x => typeof x[idx] === "number"); return q.length ? [r, q.reduce((s, x) => s + x[idx], 0) / q.length] : null; }).filter(Boolean);
+  const panelRounds = p => Object.entries(panel[p] || {}).filter(([r, row]) => typeof row.panel_mean === "number").map(([r, row]) => [+r, row.panel_mean]).sort((a, b) => a[0] - b[0]);
+  const avgLast = (xs, k, from) => { const v = xs.slice(Math.max(0, xs.length - from - k), xs.length - from).map(x => x[1]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const stat = xs => xs.length ? [avgLast(xs, 3, 0), xs.length > 10 ? avgLast(xs, 3, 10) : null, xs.length] : null;
+  const better = list => list.filter(x => x[1]).sort((a, b) => b[1][0] - a[1][0])[0];
+  const tileOf = (title, xsByPop, lowerIsBetter) => { const top = xsByPop.map(([p, xs]) => [p, stat(xs)]).filter(x => x[1] && x[1][0] != null)
+    .sort((a, b) => lowerIsBetter ? a[1][0] - b[1][0] : b[1][0] - a[1][0])[0];
+    if (!top) return [title, "–", ""]; const [p, [now, before, n]] = top, d = before != null ? now - before : null;
+    return [title, pfd(now), `${popName(p)}, last 3 rounds${d != null ? `; ${sgn(d)} points vs 10 rounds earlier` : ""}`]; };
+  const sumRows = sum ? sum.points.filter(q => len[q.step]) : [];
+  const expByPop = ["steady_", "reader_", ""].map(pre => [pre ? pre.slice(0, -1) : "main", sumRows.filter(q => typeof q[pre + "exploit_best"] === "number").map(q => [q.step, q[pre + "exploit_best"]])]).filter(x => x[1].length);
+  const lastT = tEnd[last];
+  $("islSub").textContent = `${islLabel(store.island)}: ${rounds.length} rounds (r${first} to r${last}), ${big(c)} main training iterations${tEnd[last] ? ", " + new Date((tStart[first]) * 1000).toLocaleDateString() + " to " + new Date(tEnd[last] * 1000).toLocaleDateString() : ""}. ` +
+    (store.islAgg === "ewma" ? `Solid lines are moving averages (half-life ${store.islHalf} rounds) over the faint raw evals.` : store.islAgg === "round" ? "Each point is the mean of that round's evals." : "Every eval shown.");
+  $("tiles").innerHTML = [
+    tileOf("Held-out score", Object.keys(panel).map(p => [p, panelRounds(p)]), false),
+    tileOf("Win rate vs Hard AI", pops.map(p => [p, perRound(p, 3)]), false),
+    tileOf("Exploiter's best result", expByPop, true).map((x, i) => i === 2 && x ? x + " (lower is better)" : x),
+    ["Training so far", `${rounds.length} rounds`, `${big(c)} iterations${lastT ? "; latest round ended " + ago(Date.now() / 1000 - lastT) : ""}`],
+  ].map(([k, v, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("");
+  renderExpSummary();
+}
+
+// ---------- experiments: the test queue, the held-out panel's results per arm, head-to-head between arms ----------
+const PANEL_OPP = ["hard", "aggro", "block", "throw", "greedy", "speed", "imitw", "vshard", "sp1", "sp2", "xholdout"];
+const expData = () => data && data.experiments || {jobs: [], panel: [], ladders: {}};
+// a panel tag: exp-<arm>, exp-<arm>-best, exp-<arm>-<iteration>, exp-<arm>-hub (rescored on the hub engine)
+function expTag(tag) {
+  const m = /^exp-(.+?)(?:-(best|hub|\d+))?$/.exec(tag || ""); if (!m) return null;
+  const sd = /^(?:rv-)?(.+?)(?:-s(\d+))?$/.exec(m[1]);
+  return {arm: m[1], suffix: m[2] || null, option: sd[1], seed: sd[2] ? +sd[2] : null};
+}
+function expArms() {
+  const E = expData(), arms = {};
+  for (const r of E.panel) { const k = expTag(r.tag); if (!k) continue;
+    const a = arms[k.arm] ||= {arm: k.arm, option: k.option, seed: k.seed, ckpts: []};
+    if (!k.suffix) a.final = !a.final || r.t > a.final.t ? r : a.final;
+    else if (k.suffix === "best") a.best = r;
+    else if (/^\d+$/.test(k.suffix)) a.ckpts.push({iter: +k.suffix, row: r}); }
+  return arms;
+}
+const expRun = arm => data.runs.find(r => r.id === "full/exp/" + arm);
+function expProgress(arm, iters) {
+  const run = expRun(arm), step = run && run.points.at(-1)?.step;
+  return {run, step, pct: step != null && iters ? Math.min(1, step / iters) : null};
+}
+// "46% (2,300 / 5,000 steps), about 35 min left" from a job's progress file (python/progress.py), or ""
+function progText(j) {
+  const p = j.prog; if (!p || !p.total) return "";
+  const el = (p.finished ? p.updated : Date.now() / 1000) - p.started, frac = Math.min(1, p.done / p.total);
+  const left = p.finished || frac <= 0.01 ? "" : `, about ${Math.max(1, Math.round(el * (1 - frac) / frac / 60))} min left`;
+  return `${Math.round(100 * frac)}% (${p.done.toLocaleString()} / ${p.total.toLocaleString()} ${esc(p.unit || "")}${p.stage ? ", " + esc(p.stage) : ""})${left}`;
+}
+function jobStatus(j) {
+  if (j.state === "done") return ["done", "old"];
+  if (j.state === "held") return ["held", "old"];
+  const live = j.arms.some(a => expRun(a.name)?.live);
+  if (live) return ["running", "live"];
+  if (j.prog && !j.prog.finished && Date.now() / 1000 - j.prog.updated < 900) return ["running", "live"];
+  if (j.progress && Date.now() / 1000 - j.progress.mtime < 900) return ["running", "live"];  // a non-arm job: its own log is being written
+  if (j.log && !j.log.done) return ["started, not finished", ""];
+  return ["queued", ""];
+}
+
+// ---- time estimates ----
+// Training time per 1000 games, from the arms that finished (their last logged seconds and total games). An arm's own
+// option is used when a sibling seed finished; otherwise the median of all finished arms, with their fastest and
+// slowest as the range. Scoring on the panel adds a minute or two per net. The queue runs in name order, one job at a
+// time, so a job's expected finish adds the estimates of everything before it. The GPU is shared with other work and
+// the game watcher pauses training, so treat these as rough.
+const fmtDur = s => s < 90 ? "under a min" : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${(s / 3600).toFixed(s < 36000 ? 1 : 0)} h` : `${(s / 86400).toFixed(1)} days`;
+function expRates(arms) {
+  const out = [];
+  for (const a of Object.values(arms)) { if (!a.final) continue;
+    const run = expRun(a.arm), b = data.batches.find(x => x.id === "full/exp/" + a.arm);
+    if (run?.lastv?.seconds && b?.games) out.push({arm: a.arm, option: a.option, perK: run.lastv.seconds / (b.games / 1000), seconds: run.lastv.seconds, step: run.lastv.step}); }
+  return out;
+}
+function expEstimates(jobs, arms, now) {
+  const rates = expRates(arms), perKs = rates.map(r => r.perK).sort((a, b) => a - b);
+  const med = perKs.length ? perKs[Math.floor(perKs.length / 2)] : null, lo = perKs[0], hi = perKs.at(-1);
+  const optRate = opt => { const r = rates.filter(x => x.option === opt); return r.length ? r.reduce((s, x) => s + x.perK, 0) / r.length : null; };
+  const rvArms = new Set(jobs.flatMap(j => j.arms.map(a => a.name)).filter(n => /^rv-/.test(n)));
+  const train = (iters, games, perK) => iters * games / 1000 * perK;
+  const est = {}; let cum = 0;
+  const ordered = jobs.filter(j => j.state === "queued").sort((a, b) => a.id.localeCompare(b.id));
+  for (const j of ordered) {
+    let mid = 0, a = 0, b = 0, known = true;
+    for (const ar of j.arms) { const sc = arms[ar.name], opt = (/^(?:rv-)?(.+?)(?:-s\d+)?$/.exec(ar.name) || [])[1];
+      if (sc?.final) continue;                                   // already scored
+      const pr = expProgress(ar.name, ar.iters), score = 120;
+      if (pr.run && pr.step != null && pr.step > 0 && pr.run.lastv?.seconds) {   // running: remaining iterations at its own pace
+        const left = Math.max(0, ar.iters - pr.step), per = pr.run.lastv.seconds / pr.step; mid += left * per + score; a += left * per * 0.85 + score; b += left * per * 1.3 + score; continue; }
+      const r = optRate(opt) ?? med; if (r == null) { known = false; continue; }
+      mid += train(ar.iters, ar.games, r) + score; a += train(ar.iters, ar.games, optRate(opt) != null ? r * 0.9 : lo) + score; b += train(ar.iters, ar.games, optRate(opt) != null ? r * 1.2 : hi) + score; }
+    if (j.spec && med != null) { const n = j.spec.arms || 2, extra = 40 * 60; mid += n * train(j.spec.iters, j.spec.games, med) + extra; a += n * train(j.spec.iters, j.spec.games, lo) + extra; b += n * train(j.spec.iters, j.spec.games, hi) + extra; }
+    if (j.ladder) { const n = rvArms.size, pairs = n * (n - 1) / 2, sec = pairs * 20 + n * 40; mid += sec; a += sec * 0.8; b += sec * 1.3; }
+    cum += mid; est[j.id] = {mid, lo: a, hi: b, eta: now + cum * 1000, known};
+  }
+  return {est, totalSeconds: cum, doneAt: now + cum * 1000};
+}
+const fmtWhen = ms => new Date(ms).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"});
+
+function renderExperiments() {
+  const E = expData(), arms = expArms(), pf = (x, d = 1) => x == null ? "–" : pctf(x, d);
+  // ---- queue
+  const rank = j => ({running: 0, "started, not finished": 1, queued: 2, held: 3, done: 4})[jobStatus(j)[0]];
+  const jobs = E.jobs.slice().sort((a, b) => rank(a) - rank(b) || (a.state === "done" ? b.mtime - a.mtime : a.id.localeCompare(b.id)));
+  const counts = {}; for (const j of jobs) { const k = jobStatus(j)[0]; counts[k] = (counts[k] || 0) + 1; }
+  const E2 = expEstimates(jobs, arms, Date.now());
+  $("expQueueSub").textContent = `${jobs.length} jobs: ` + Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ") + ". Jobs are scripts in data/full/queue, run one at a time in name order before the island rounds." + (E2.totalSeconds ? ` Estimated ${fmtDur(E2.totalSeconds)} until the queue is empty (about ${fmtWhen(E2.doneAt)}), from how long finished arms took per game; the GPU is shared with other work, so treat it as rough.` : "");
+  $("expQueue").innerHTML = jobs.length ? `<table><thead><tr><th>job</th><th>status</th><th>what it tests</th><th>arms</th><th class="num">time left</th><th>expected done</th><th>updated</th></tr></thead><tbody>` + jobs.map(j => {
+    const [st, cls] = jobStatus(j), e = E2.est[j.id];
+    const took = j.state === "done" ? j.arms.reduce((s, a) => s + (expRun(a.name)?.lastv?.seconds || 0), 0) : 0;
+    const armCells = j.arms.map(a => { const pr = expProgress(a.name, a.iters), done = !!arms[a.name]?.final;
+      return `<div style="white-space:nowrap">${esc(a.name)} ${done ? `<span class="badge old">scored ${pf(arms[a.name].final.panel_mean)}</span>` : pr.pct != null ? `<span class="sub">${pr.step}/${a.iters} (${Math.round(100 * pr.pct)}%)</span>` : `<span class="sub">${a.iters} iterations</span>`}</div>`; }).join("");
+    const tail = j.log?.tail?.length && st !== "queued" ? `<div class="sub mono" style="white-space:normal">${esc(j.log.tail.at(-1))}</div>` : "";
+    return `<tr><td>${esc(j.id)}</td><td><span class="badge ${cls}">${esc(st)}</span></td><td>${esc(j.comment)}${tail}</td><td>${armCells || "–"}</td>` +
+      `<td class="num">${e ? (e.known ? `<b>${fmtDur(e.mid)}</b>${e.hi - e.lo > 600 ? ` <span class="sub">${fmtDur(e.lo)}–${fmtDur(e.hi)}</span>` : ""}` : "–") : took ? `<span class="sub">took ${fmtDur(took)}</span>` : "–"}</td><td class="sub">${e && e.known ? fmtWhen(e.eta) : "–"}</td>` +
+      `<td class="sub">${ago(data.now - (j.log?.mtime || j.mtime))}</td></tr>`; }).join("") + `</tbody></table>`
+    : `<div class="empty">The queue is empty.</div>`;
+
+  // ---- results by option (seeds averaged)
+  const byOpt = {};
+  for (const a of Object.values(arms)) if (a.final) (byOpt[a.option] ||= []).push(a);
+  const opts = Object.keys(byOpt).sort();
+  const mean = xs => xs.reduce((s, x) => s + x, 0) / xs.length;
+  const stat = (as, f) => { const v = as.map(a => f(a.final)).filter(x => typeof x === "number"); return v.length ? {m: mean(v), lo: Math.min(...v), hi: Math.max(...v), n: v.length} : null; };
+  const base0 = opts.find(o => /^base/.test(o)) || opts[0];
+  store.expBase = opts.includes(store.expBase) ? store.expBase : base0;
+  $("expBase").innerHTML = opts.map(o => `<option value="${esc(o)}" ${o === store.expBase ? "selected" : ""}>${esc(o)}</option>`).join("");
+  $("expBase").onchange = e => { store.expBase = e.target.value; save(); renderExperiments(); };
+  const stats = Object.fromEntries(opts.map(o => [o, {pm: stat(byOpt[o], r => r.panel_mean), hm: stat(byOpt[o], r => r.held_out_mean), opp: Object.fromEntries(PANEL_OPP.map(k => [k, stat(byOpt[o], r => r[k])]))}]));
+  const seeded = opts.some(o => stats[o].pm && stats[o].pm.n > 1), noise = Math.max(0.01, ...opts.map(o => stats[o].pm && stats[o].pm.n > 1 ? stats[o].pm.hi - stats[o].pm.lo : 0));
+  const B = stats[store.expBase], delta = (x, y) => x != null && y != null ? x - y : null;
+  const dtxt = (d, tol) => d == null ? "" : ` <span style="color:${Math.abs(d) < tol ? "var(--text-muted)" : d > 0 ? "var(--s6)" : "var(--s8)"}">${d >= 0 ? "+" : ""}${(100 * d).toFixed(1)}</span>`;
+  $("expResultSub").textContent = opts.length ? `${Object.values(arms).filter(a => a.final).length} arms scored on the held-out panel (10 opponents, last net of each arm), grouped by option with seeds averaged. ` +
+    `Deltas are percentage points against ${store.expBase}; grey means smaller than ${seeded ? "the biggest spread between seeds seen so far" : "a 1-point allowance (only one seed per option so far, so the real noise is unknown)"} (${(100 * noise).toFixed(1)} points), so likely noise.` : "No experiment arms have been scored yet.";
+  const optRows = opts.slice().sort((a, b) => (stats[b].pm?.m ?? 0) - (stats[a].pm?.m ?? 0));
+  $("expResults").innerHTML = opts.length ? `<table><thead><tr><th>option</th><th class="num">seeds</th><th class="num">panel mean</th><th class="num">vs ${esc(store.expBase)}</th><th class="num">held-out mean</th>` +
+    PANEL_OPP.map(k => `<th class="num">${k}</th>`).join("") + `<th class="num">best.pt panel</th></tr></thead><tbody>` + optRows.map(o => { const S = stats[o], as = byOpt[o], isB = o === store.expBase;
+      const bests = as.map(a => a.best?.panel_mean).filter(x => x != null);
+      return `<tr class="${isB ? "sel" : ""}"><td title="${esc(as.map(a => a.arm).join(", "))}">${esc(o)}${isB ? ' <span class="sub">(reference)</span>' : ""}</td><td class="num">${S.pm.n}</td>` +
+        `<td class="num"><b>${pf(S.pm.m)}</b>${S.pm.n > 1 ? ` <span class="sub">${pf(S.pm.lo)}–${pf(S.pm.hi)}</span>` : ""}</td><td class="num">${isB ? "–" : dtxt(delta(S.pm.m, B.pm?.m), noise).trim() || "–"}</td><td class="num">${pf(S.hm?.m)}</td>` +
+        PANEL_OPP.map(k => `<td class="num">${pf(S.opp[k]?.m, 0)}${isB ? "" : dtxt(delta(S.opp[k]?.m, B.opp[k]?.m), 0.03)}</td>`).join("") +
+        `<td class="num">${bests.length ? pf(mean(bests)) : "–"}</td></tr>`; }).join("") + `</tbody></table>` : "";
+
+  // ---- panel score during training
+  const withCk = Object.values(arms).filter(a => a.ckpts.length);
+  $("expCkptCard").style.display = withCk.length ? "" : "none";
+  if (withCk.length) {
+    const series = withCk.map((a, i) => { const pr = expProgress(a.arm), last = pr.step;
+      const pts = a.ckpts.map(c => [c.iter, c.row.panel_mean]).sort((x, y) => x[0] - y[0]);
+      if (a.final && last != null && !pts.some(p => p[0] === last)) pts.push([last, a.final.panel_mean]);
+      return {run: {id: a.arm}, key: a.arm, style: "solid", slot: i % SLOTS, pts}; });
+    $("expCkptLegend").innerHTML = series.map(s => `<span><i class="sw" style="background:${col(s.slot)}"></i>${esc(s.run.id)}</span>`).join("");
+    lineChart($("expCkptChart"), series, {xLabel: "iteration", linear: true, H: 220, refs: []});
+  }
+
+  // ---- ladders between arms
+  const names = Object.keys(E.ladders).sort((a, b) => E.ladders[b].mtime - E.ladders[a].mtime);
+  $("expLadderCard").style.display = names.length ? "" : "none";
+  if (names.length) {
+    store.expLadder = names.includes(store.expLadder) ? store.expLadder : names[0];
+    $("expLadder").innerHTML = names.map(n => `<option value="${esc(n)}" ${n === store.expLadder ? "selected" : ""}>${esc(n)} (${ago(data.now - E.ladders[n].mtime)})</option>`).join("");
+    $("expLadder").onchange = e => { store.expLadder = e.target.value; save(); renderExperiments(); };
+    const L = E.ladders[store.expLadder], rows = ladderElo(L, 1024), lo = Math.min(...rows.map(r => r.elo - r.se)), hi = Math.max(...rows.map(r => r.elo + r.se)), W = x => (100 * (x - lo) / (hi - lo || 1)).toFixed(1);
+    $("expLadderSub").textContent = `Elo from every pair's win rate (Bradley-Terry), relative to ${rows[0].n}; the bar is ±1 standard error. Nets share seeds, so small gaps are not significant.`;
+    $("expLadderTable").innerHTML = `<table><thead><tr><th>net</th><th class="num">Elo</th><th style="width:30%"></th><th class="num">vs Hard</th></tr></thead><tbody>` + rows.slice().sort((a, b) => b.elo - a.elo).map(r =>
+      `<tr><td>${esc(r.n)}</td><td class="num"><b>${r.elo >= 0 ? "+" : ""}${Math.round(r.elo)}</b> <span class="sub">±${Math.round(r.se)}</span></td><td><div style="position:relative;height:10px"><span class="bar" style="position:absolute;left:${W(r.elo - r.se)}%;width:${(W(r.elo + r.se) - W(r.elo - r.se)).toFixed(1)}%;opacity:.35;border-radius:4px"></span>` +
+      `<span style="position:absolute;left:calc(${W(r.elo)}% - 1px);width:3px;height:10px;background:var(--text-primary)"></span></div></td><td class="num">${pf(r.hard)}</td></tr>`).join("") + `</tbody></table>`;
+  }
+  // ---- tiles
+  const running = jobs.filter(j => jobStatus(j)[0] === "running"), queued = jobs.filter(j => jobStatus(j)[0] === "queued"), nDone = jobs.filter(j => j.state === "done").length;
+  const best = optRows.filter(o => o !== store.expBase)[0], bd = best && delta(stats[best].pm?.m, B.pm?.m);
+  $("tiles").innerHTML = [
+    ["Running", running.length ? running.map(j => j.id + (progText(j) ? " (" + progText(j) + ")" : "")).join(", ") : "nothing", running.length ? "" : `${queued.length} queued`],
+    ["Queue", `${queued.length} queued`, E2.totalSeconds ? `empty in about ${fmtDur(E2.totalSeconds)}, ${fmtWhen(E2.doneAt)}` : `${nDone} done, ${jobs.filter(j => j.state === "held").length} held`],
+    ["Arms scored", String(Object.values(arms).filter(a => a.final).length), `${opts.length} options`],
+    ["Best vs " + store.expBase, best ? best : "–", best ? `${pf(stats[best].pm.m)} panel mean, ${bd >= 0 ? "+" : ""}${(100 * bd).toFixed(1)} points${Math.abs(bd) < noise ? " (within noise)" : ""}` : ""],
+  ].map(([k, v, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("");
+}
+
+// ---------- league trends: every league run's per-round summary, in time order ----------
+// A one-population league logs exploit_best, field_mean, ...; a two-population one logs steady_* and reader_*.
+// The single population's main is what the steady population continued from, so they share a line.
+const hasExps = () => { const E = expData(); return E.jobs.length > 0 || E.panel.some(r => /^exp-/.test(r.tag)); };
+const leagueRuns = () => data ? data.runs.filter(r => r.metrics.some(k => k.endsWith("exploit_best"))) : [];
+// (the ladder alone is enough to show the tab)
+const TREND_POPS = [["main / steady", 0, (p, k) => p[k] ?? p["steady_" + k]], ["reader", 1, (p, k) => p["reader_" + k]]];
+const TREND_CHARTS = [
+  ["exploit_best", "Exploiter's best win rate vs the frozen main", "Lower is better: how much a fresh exploiter could beat each round's main. 50% means it found nothing.", 0.5],
+  ["field_mean", "Field score (mean win rate)", "Main's mean win rate over the evaluation field.", 0.5],
+  ["vs_hard", "Win rate vs Hard AI", "Main vs the built-in Hard AI, both seats.", 0.5],
+  ["field_min", "Field worst case", "Main's win rate against its hardest field opponent.", 0.5],
+  ["reader_vs_steady", "Reader vs steady head-to-head", "Reader population's win rate against the steady population.", 0.5],
+  ["round_seconds", "Round time (min)", "Wall time per league round.", null],
+];
+function trendRows() {
+  const rows = [];
+  for (const r of leagueRuns()) for (const p of r.points) if (p.t != null) rows.push({r, p});
+  rows.sort((a, b) => a.p.t - b.p.t);
+  rows.forEach((x, i) => x.i = i + 1);
+  return rows;
+}
+// Elo from the ladder's round robin: Bradley-Terry fitted by gradient ascent on every pair's win rate
+// (h2h_games per seat, both seats), zero at the first net listed. Standard errors from the fit's curvature.
+function ladderElo(L, perPair) {
+  const names = [...new Set([...Object.keys(L.hard || {}), ...Object.keys(L.h2h || {}).flatMap(k => k.split(" vs "))])];
+  const idx = Object.fromEntries(names.map((n, i) => [n, i])), pairs = Object.entries(L.h2h || {}).map(([k, p]) => { const [a, b] = k.split(" vs "); return [idx[a], idx[b], p]; });
+  const K = Math.log(10) / 400, r = new Float64Array(names.length);
+  for (let it = 0; it < 3000; it++) {
+    const g = new Float64Array(names.length);
+    for (const [a, b, p] of pairs) { const q = 1 / (1 + Math.exp(-K * (r[a] - r[b]))); g[a] += (p - q); g[b] -= (p - q); }
+    for (let i = 1; i < names.length; i++) r[i] += 40 * g[i];
+  }
+  const info = new Float64Array(names.length);
+  for (const [a, b] of pairs) { const q = 1 / (1 + Math.exp(-K * (r[a] - r[b]))), w = perPair * K * K * q * (1 - q); info[a] += w; info[b] += w; }
+  return names.map((n, i) => ({n, elo: r[i], se: i && info[i] ? 1 / Math.sqrt(info[i]) : 0, hard: L.hard?.[n], games: pairs.filter(([a, b]) => a === i || b === i).length}));
+}
+
+function renderLadder() {
+  const L = data.ladder; $("ladderCard").style.display = L && L.h2h ? "" : "none"; if (!L || !L.h2h) return;
+  const rows = ladderElo(L, 1024), pf = x => x == null ? "–" : pctf(x, 1);
+  const tp = n => { const m = /^tp2-r(\d+)([sr])$/.exec(n); return m && {round: +m[1], pop: m[2] === "s" ? "steady" : "reader"}; };
+  // per-round gain: least-squares slope of Elo on round over the twopop2 nets
+  const xs = rows.filter(r => tp(r.n)), mx = xs.reduce((s, r) => s + tp(r.n).round, 0) / (xs.length || 1), my = xs.reduce((s, r) => s + r.elo, 0) / (xs.length || 1);
+  const slope = xs.length > 2 ? xs.reduce((s, r) => s + (tp(r.n).round - mx) * (r.elo - my), 0) / xs.reduce((s, r) => s + (tp(r.n).round - mx) ** 2, 0) : null;
+  $("ladderSub").textContent = `Every listed net played every other (512 games per seat) and the Hard AI on the same fixed seeds (ladder updated ${ago(data.now - L.mtime)}). ` +
+    `Elo relative to ${rows[0].n}; ±1 standard error. ${slope != null ? `Across the twopop2 rounds, Elo rises about ${slope.toFixed(1)} per round.` : ""} From python/ladder.py, rerun by the league every few rounds.`;
+  lineChart($("ladderChart"), [["steady", 0], ["reader", 1]].map(([pop, slot]) => ({run: {id: pop}, key: pop, style: "solid", slot,
+      pts: rows.filter(r => tp(r.n)?.pop === pop).map(r => [tp(r.n).round, r.elo]).sort((a, b) => a[0] - b[0])})).filter(s => s.pts.length),
+    {xLabel: "twopop2 round", linear: true, H: 220, refs: rows.filter(r => !tp(r.n)).map(r => ({y: r.elo, label: r.n, dash: "2 4"}))});
+  const lo = Math.min(...rows.map(r => r.elo - r.se)), hi = Math.max(...rows.map(r => r.elo + r.se)), W = x => (100 * (x - lo) / (hi - lo || 1)).toFixed(1);
+  $("ladderTable").innerHTML = `<table><thead><tr><th>net</th><th class="num">Elo</th><th style="width:30%"></th><th class="num">vs Hard (fixed seeds)</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${esc(r.n)}</td><td class="num"><b>${r.elo >= 0 ? "+" : ""}${Math.round(r.elo)}</b> <span class="sub">±${Math.round(r.se)}</span></td>` +
+      `<td><div style="position:relative;height:10px"><span class="bar" style="position:absolute;left:${W(r.elo - r.se)}%;width:${(W(r.elo + r.se) - W(r.elo - r.se)).toFixed(1)}%;opacity:.35;border-radius:4px;${tp(r.n)?.pop === "reader" ? "background:var(--s2)" : tp(r.n) ? "" : "background:var(--text-muted)"}"></span>` +
+      `<span style="position:absolute;left:calc(${W(r.elo)}% - 1px);width:3px;height:10px;background:var(--text-primary)"></span></div></td><td class="num">${pf(r.hard)}</td></tr>`).join("") + `</tbody></table>`;
+}
+
+function renderTrends() {
+  const pf = (x, d = 1) => x == null ? "–" : pctf(x, d);
+  store.trendX ??= "round";
+  seg("trendX", [["round", "league round"], ["days", "days"]], "trendX", renderTrends);
+  const rows = trendRows(), t0 = rows.length ? rows[0].p.t : 0, runs = leagueRuns().sort((a, b) => (a.points[0]?.t || 0) - (b.points[0]?.t || 0));
+  const X = x => store.trendX === "days" ? (x.p.t - t0) / 86400 : x.i, xLabel = store.trendX === "days" ? "days since the first round" : "league round (all runs, in order)";
+  const val = (x, k, f) => { const v = k === "round_seconds" ? (x.p[k] != null ? x.p[k] / 60 : null) : k === "reader_vs_steady" ? x.p[k] : f(x.p, k); return typeof v === "number" ? v : null; };
+  const vlines = runs.map(r => { const first = rows.find(x => x.r === r); return first && {x: X(first), label: short(r.id).replace(/^full\//, "")}; }).filter(Boolean);
+  $("trendSub").textContent = `${rows.length} rounds across ${runs.length} league runs, ${rows.length ? new Date(t0 * 1000).toLocaleDateString() + " to " + new Date(rows.at(-1).p.t * 1000).toLocaleDateString() : ""}. Vertical lines mark where each run starts.`;
+  const charts = TREND_CHARTS.filter(([k]) => rows.some(x => TREND_POPS.some(([, , f]) => val(x, k, f) != null)));
+  $("trendGrid").innerHTML = charts.map(([k, title, sub]) => `<div><div style="font-weight:600;margin-top:6px">${esc(title)}</div><div class="sub">${esc(sub)}</div><div class="chart" data-k="${k}"><div class="tip"></div></div></div>`).join("");
+  $("trendGrid").querySelectorAll(".chart").forEach(el => {
+    const [k, , , ref] = charts.find(c => c[0] === el.dataset.k);
+    const pops = k === "reader_vs_steady" || k === "round_seconds" ? [["all", 0, null]] : TREND_POPS;
+    const series = pops.map(([name, slot, f]) => ({run: {id: k === "reader_vs_steady" ? "reader vs steady" : k === "round_seconds" ? "round" : name}, key: k, style: "solid", slot,
+      pts: rows.map(x => [X(x), val(x, k, f)]).filter(q => q[1] != null)})).filter(s => s.pts.length);
+    lineChart(el, series, {xLabel, linear: true, H: 220, vlines, refs: ref != null ? [{y: ref, label: String(ref), dash: "6 4", always: true}] : []});
+  });
+  const last = (r, k) => r.lastv?.[k] ?? r.lastv?.["steady_" + k];
+  $("trendTable").innerHTML = `<table><thead><tr><th>run</th><th>status</th><th class="num">rounds</th><th>started</th><th class="num">exploit best (main / reader)</th><th class="num">field mean</th><th class="num">vs Hard</th><th class="num">reader vs steady</th></tr></thead><tbody>` +
+    runs.slice().reverse().map(r => `<tr><td>${esc(short(r.id))}</td><td>${r.live ? '<span class="badge">live</span>' : `<span class="badge old">${ago(data.now - r.mtime)}</span>`}</td><td class="num">${r.points.length}</td>` +
+      `<td>${r.points[0]?.t ? new Date(r.points[0].t * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "–"}</td>` +
+      `<td class="num">${pf(last(r, "exploit_best"), 1)}${r.lastv?.reader_exploit_best != null ? " / " + pf(r.lastv.reader_exploit_best, 1) : ""}</td>` +
+      `<td class="num">${pf(last(r, "field_mean"), 1)}</td><td class="num">${pf(last(r, "vs_hard"), 1)}</td><td class="num">${r.lastv?.reader_vs_steady != null ? pf(r.lastv.reader_vs_steady, 1) : "–"}</td></tr>`).join("") + `</tbody></table>`;
+  const lr = rows.at(-1), first = rows[0], f0 = first && TREND_POPS[0][2](first.p, "exploit_best"), f1 = lr && TREND_POPS[0][2](lr.p, "exploit_best");
+  $("tiles").innerHTML = [
+    ["League rounds", String(rows.length), `${runs.length} runs`],
+    ["Exploiter's best vs main", f1 != null ? pf(f1, 1) : "–", f0 != null ? `latest round; was ${pf(f0, 1)} in round 1` : ""],
+    ["Main vs Hard AI", lr && TREND_POPS[0][2](lr.p, "vs_hard") != null ? pf(TREND_POPS[0][2](lr.p, "vs_hard"), 1) : "–", "latest round"],
+    ["Latest round", lr ? short(lr.r.id) : "–", lr ? ago(Date.now() / 1000 - lr.p.t) : ""],
+  ].map(([k, v, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("");
+}
+// Redraw without moving the page: while sections are rebuilt the page is briefly shorter, and a phone browser
+// clamps or re-anchors the scroll position. Hold the old height, redraw, then put the scroll position back.
+function steady(fn) {
+  const b = document.body, y = window.scrollY, x = window.scrollX;
+  const boxes = () => [...document.querySelectorAll(".runs")], pos = boxes().map(e => [e.scrollTop, e.scrollLeft]);
+  b.style.minHeight = b.scrollHeight + "px";
+  try { fn(); } finally {
+    boxes().forEach((e, i) => { if (pos[i]) [e.scrollTop, e.scrollLeft] = pos[i]; });
+    window.scrollTo(x, y);
+    requestAnimationFrame(() => { b.style.minHeight = ""; window.scrollTo(x, y); });
+  }
+}
+
+function render() {
+  updateStatus();
+  const vs = variants(), batches = data.batches || [];
+  const lr = leagueRuns();
+  if (!store.v2) { store.v2 = 1; store.islAgg = "ewma"; if (hasIslands()) store.variant = ISL; save(); }
+  if (!store.variant || !(vs.some(x => x.v === store.variant) || store.variant === GAMES && batches.length || store.variant === TRENDS && lr.length || store.variant === EXPS && hasExps() || (store.variant === ISL || store.variant === ISD) && hasIslands())) {
+    const best = [...vs].sort((a, b) => (b.r[0] - a.r[0]) || (b.r[1] - a.r[1]))[0];
+    store.variant = best ? best.v : batches.length ? GAMES : null;
+  }
+  // Overview (how is training doing) and Experiments up front; the detail views are under "More".
+  const btn = (v, label, live) => `<button data-v="${esc(v)}" class="${v === store.variant ? "on" : ""}">${label}${live ? ' <span class="badge">live</span>' : ""}</button>`;
+  const primary = (hasIslands() ? btn(ISL, "Overview", lr.some(r => r.live)) + btn(ISD, "Island", false) : "") +
+    (hasExps() ? btn(EXPS, "Experiments", expData().jobs.some(j => jobStatus(j)[0] === "running")) : "");
+  const secondary = vs.map(({v, r}) => btn(v, v === "full" ? "Training runs" : esc(v), r[0])).join("") +
+    (lr.length ? btn(TRENDS, "League trends", lr.some(r => r.live)) : "") + (batches.length ? btn(GAMES, "Game data", batches.some(b => b.live)) : "");
+  const inSecondary = ![ISL, ISD, EXPS].includes(store.variant), openMore = store.more || inSecondary || !primary;
+  $("tabs").innerHTML = primary + (primary ? `<button data-more="1" class="${openMore ? "on" : ""}">More ${openMore ? "▴" : "▾"}</button>` : "") +
+    (openMore ? (primary ? `<div style="flex-basis:100%;height:0"></div>` : "") + secondary : "");
+  $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (b.dataset.more) { store.more = !openMore; save(); render(); return; }
+    store.variant = b.dataset.v; save(); render(); refetchIfNeeded(); });
+  $("showPre").checked = !!store.pre;
+  $("foot").textContent = `Reading ${data.root}. Runs touched in the last 3 minutes are marked live.`;
+  const g = store.variant === GAMES, tr = store.variant === TRENDS, ex = store.variant === EXPS, il = store.variant === ISL, isd = store.variant === ISD;
+  for (const id of ["trainCard", "searchCard"]) $(id).style.display = g || tr || ex || il || isd ? "none" : "";
+  $("islView").style.display = il ? "" : "none";
+  $("isdView").style.display = isd ? "" : "none";
+  $("expsView").style.display = ex ? "" : "none";
+  $("gamesView").style.display = g ? "" : "none";
+  $("trendsView").style.display = tr ? "" : "none";
+  if (g) renderGames(); else if (tr) { renderTrends(); renderLadder(); } else if (ex) renderExperiments(); else if (il) renderIslands(); else if (isd) renderIslandDetail(); else { renderTiles(); renderTrain(); renderSearch(); }
+}
+
+function runsOf(v) { return data.runs.filter(r => r.variant === v); }
+
+function renderTiles() {
+  const v = store.variant, ref = data.refs[v];
+  if (isMetricMode(v)) {
+    const rs = runsOf(v), cur = rs.find(r => r.live) || rs[0];
+    const vals = (r, k) => r.points.filter(p => p[k] != null).map(p => [p.step, p[k]]);
+    const vh = vals(cur, "vs_hard"), bestR = rs.map(r => [r, r.maxv?.vs_hard ?? -1]).sort((a, b) => b[1] - a[1])[0];
+    const lp = cur.points.at(-1), dps = vals(cur, "decisions_per_s").at(-1);
+    $("tiles").innerHTML = [
+      [`${cur.live ? "Live" : "Latest"} run`, short(cur.id), `iteration ${lp.step} · ${lp.seconds != null ? (lp.seconds / 60).toFixed(1) + " min" : ""}`],
+      ...(vals(cur, "field_mean").length ? [(() => { const f = vals(cur, "field_mean").at(-1), lastP = [...cur.points].reverse().find(p => typeof p.field_min === "number");
+        return ["Field score (mean / worst)", `${pctf(f[1], 1)} / ${lastP ? pctf(lastP.field_min, 0) : "–"}`, `iteration ${f[0]}${lastP && lastP.field_worst ? ` · weakest vs ${lastP.field_worst}` : ""}`]; })()] : []),
+      ["Win rate vs Hard AI", vh.length ? pctf(vh.at(-1)[1], 1) : "–", vh.length ? `at iteration ${vh.at(-1)[0]}${vh.length > 1 ? `, was ${pctf(vh[0][1], 1)} at ${vh[0][0]}` : ""}` : "not measured yet"],
+      ...(vals(cur, "field_mean").length ? [] : [["Best vs Hard AI", bestR && bestR[1] >= 0 ? pctf(bestR[1], 1) : "–", bestR && bestR[1] >= 0 ? short(bestR[0].id) : ""]]),
+      ["Self-play speed", dps ? big(Math.round(dps[1])) + "/s" : "–", "decisions per second"],
+    ].map(([k, val, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(val)}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("");
+    return;
+  }
+  const train = runsOf(v).filter(r => r.kind === "train" && r.best != null).sort((a, b) => a.best - b.best);
+  const sr = data.results.filter(r => r.variant === v && (store.pre || !r.pre_fix)).sort((a, b) => a.exploitability - b.exploitability);
+  const live = runsOf(v).filter(r => r.live && r.kind === "train");
+  const tiles = [
+    ["Exact CFR+ reference", ref ? fmt(ref.exploitability) : "–", ref ? pct(ref.exploitability) + " of range" : "no summary.json"],
+    ["Best trained policy", train[0] ? fmt(train[0].best) : "–", train[0] ? `${pct(train[0].best)} · ${short(train[0].id)}` : "no training runs yet"],
+    ["Best after search", sr[0] ? fmt(sr[0].exploitability) : "–", sr[0] ? `${pct(sr[0].exploitability)} · ${shortPol(sr[0].policy)} d${sr[0].depth}` : "no search results"],
+    live.length ? ["Live now", live.length + (live.length > 1 ? " runs" : " run"), live.map(r => `${short(r.id)} @ ${r.points.at(-1).step}`).join(", ")]
+                : ["1% gate", fmt(GATE), "exploitability 0.02 = 1% of payoff range"],
+  ];
+  $("tiles").innerHTML = tiles.map(([k, val, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${val}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("");
+}
+
+// ---------- training chart ----------
+function selection(v) {
+  const runs = runsOf(v);
+  if (!store.sel[v] || store.selMode !== "picked") {  // default: always the latest runs (live first, then most recently written), up to 5
+    store.sel[v] = runs.filter(r => r.kind === "train").sort((a, b) => (b.live - a.live) || (b.mtime - a.mtime)).slice(0, 5).map(r => r.id);
+  }
+  for (const r of runs) if (r.live && r.kind === "train" && !store.sel[v].includes(r.id) && !(store.seenLive ||= {})[r.id]) {
+    store.seenLive[r.id] = 1; if (store.sel[v].length < SLOTS) store.sel[v].push(r.id);  // auto-show new live runs once
+  }
+  store.sel[v] = store.sel[v].filter(id => runs.some(r => r.id === id));
+  // colors follow the run: keep a run's slot while selected, give new ones the lowest free slot
+  const used = new Set(), todo = [];
+  for (const id of store.sel[v]) { const c = store.color[id]; if (c == null || c >= SLOTS || used.has(c)) todo.push(id); else used.add(c); }
+  for (const id of todo) { let c = 0; while (used.has(c)) c++; store.color[id] = c; used.add(c); }
+  save();
+  return store.sel[v];
+}
+
+function seg(el, opts, key, cb) {
+  $(el).innerHTML = opts.map(([k, label]) => `<button data-k="${k}" class="${store[key] === k ? "on" : ""}">${label}</button>`).join("");
+  $(el).querySelectorAll("button").forEach(b => b.onclick = () => { store[key] = b.dataset.k; save(); cb(); });
+}
+
+const METRICS = {field_mean: ["Field score (mean win rate)", "mean win rate over the evaluation field; best.pt is picked by this", 0.5],
+  field_min: ["Field worst case", "win rate against the hardest opponent in the field (named in the tooltip)", 0.5],
+  vs_hard: ["Win rate vs Hard AI", "higher is better; both seats", 0.5],
+  vs_imit: ["vs imitation net", "", 0.5], vs_aggro: ["vs aggro bot", "", 0.5], vs_block: ["vs block bot", "", 0.5], vs_throw: ["vs throw bot", "", 0.5],
+  vs_greedy: ["vs greedy bot", "", 0.5], vs_speed: ["vs speed bot", "", 0.5], vs_sp1: ["vs sp1", "", 0.5], vs_sp2peak: ["vs sp2 (peak)", "", 0.5], vs_sp2last: ["vs sp2 (last)", "", 0.5], vs_hard_p0: ["vs Hard AI as P0", "", 0.5], vs_hard_p1: ["vs Hard AI as P1", "", 0.5],
+  exploit_best: ["League: exploiter's best win rate vs the frozen main", "one point per round; should fall round by round if the league loop is working", 0.5],
+  exploit_last: ["League: exploiter's last win rate vs the frozen main", "one point per round", 0.5],
+  vs_target: ["Exploiter win rate vs its target", "the frozen main this exploiter is trained against", 0.5],
+  league_wr_hard: ["Main's win rate vs the hardest league opponents", "", 0.5], league_hard_share: ["Share of league games vs the hardest opponents", "", null],
+  round_seconds: ["League round time (s)", "", null],
+  p0_win: ["Self-play first-seat win rate", "should hover near 0.5", 0.5], entropy: ["Policy entropy", "nats per decision", null], kl: ["KL to magnet", "", null],
+  decisions_per_s: ["Decisions per second", "self-play throughput", null], draws: ["Draw rate", "", null]};
+const isMetricMode = v => runsOf(v).length && !runsOf(v).some(r => r.metrics.includes("exploitability") || r.metrics.includes("avg_exploitability"));
+
+function renderMetrics(v, runs, sel) {
+  const xs = p => store.x === "min" ? (p.seconds ?? 0) / 60 : p.step;
+  const chosen = sel.map(id => runs.find(r => r.id === id)).filter(Boolean);
+  const ESSENTIAL = ["field_mean", "field_min", "vs_hard", "exploit_best", "steady_exploit_best", "reader_exploit_best", "p0_win"];
+  const keys0 = Object.keys(METRICS).filter(k => chosen.some(r => r.metrics.includes(k)));
+  const other0 = [...new Set(chosen.flatMap(r => r.metrics))].filter(k => !METRICS[k] && !["seconds", "t", "play_seconds", "decisions", "field_games"].includes(k));
+  const all0 = [...keys0, ...other0], shown0 = store.allMetrics ? all0 : all0.filter(k => ESSENTIAL.includes(k)), hidden = all0.length - shown0.length;
+  const keys = shown0.filter(k => METRICS[k]), other = shown0.filter(k => !METRICS[k]);
+  $("metricsGrid").innerHTML = (hidden > 0 || store.allMetrics ? `<div style="grid-column:1/-1"><span class="seg"><button id="allMetricsBtn">${store.allMetrics ? "Show only the key metrics" : `Show ${hidden} more metrics`}</button></span></div>` : "") +
+    [...keys, ...other].map(k => `<div><div style="font-weight:600;margin-top:6px">${esc(METRICS[k] ? METRICS[k][0] : k)}</div><div class="sub">${esc(METRICS[k] ? METRICS[k][1] : "")}</div><div class="chart" data-k="${k}"><div class="tip"></div></div></div>`).join("");
+  const am = $("allMetricsBtn"); if (am) am.onclick = () => { store.allMetrics = !store.allMetrics; save(); renderTrain(); };
+  $("metricsGrid").querySelectorAll(".chart").forEach(el => {
+    const k = el.dataset.k, ref = METRICS[k] && METRICS[k][2];
+    const series = chosen.map(r => ({run: r, key: k, style: "solid", slot: store.color[r.id], pts: r.points.filter(p => typeof p[k] === "number" && (store.x !== "min" || p.seconds != null)).map(p => [xs(p), p[k], k === "field_min" ? p.field_worst : null])}));
+    const perRound = ["exploit_best", "exploit_last", "round_seconds"].includes(k);
+    lineChart(el, series, {xLabel: store.x === "min" ? "minutes" : perRound ? "league round" : "iteration", linear: true, H: 200, refs: ref != null ? [{y: ref, label: String(ref), dash: "6 4", always: true}] : []});
+  });
+  const xl = store.x === "min" ? "minutes" : "iteration";
+  for (const L of leagueCharts(chosen, xs)) {
+    const legend = `<div class="legend" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:4px 0">` + L.names.map((n, i) => `<span><i class="sw" style="height:10px;background:${n === "other" ? "var(--text-muted)" : col(i)}"></i>${esc(n)}</span>`).join("") + `</div>`;
+    const slegend = `<div class="legend" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin:4px 0">` + L.lins.map(l => { const m = L.linMeta[l];
+      return `<span><i class="sw" style="height:10px;width:34px;background:linear-gradient(90deg,hsl(${m.hue} ${m.sat}% 82%),hsl(${m.hue} ${m.sat}% 36%))"></i>${esc(l)}</span>`; }).join("") + `<span class="sub">light = oldest round of the lineage, dark = newest</span></div>`;
+    $("metricsGrid").insertAdjacentHTML("beforeend",
+      `<div><div style="font-weight:600;margin-top:6px">League opponents: share of games · ${esc(short(L.r.id))}</div><div class="sub">${store.lgMode === "iter" ? "Each iteration's league games by opponent (noisy: one iteration plays only a few hundred league games)." : "Running total of the league games by opponent, from the start of the stage to each iteration: where the stage's games went."} <span class="seg"><button class="lgmode">${store.lgMode === "iter" ? "Show cumulative" : "Show per iteration"}</button></span></div>${slegend}<div class="chart lg-stack"><div class="tip"></div></div></div>` +
+      `<div><div style="font-weight:600;margin-top:6px">League opponents: learner's win rate · ${esc(short(L.r.id))}</div><div class="sub">Running estimate the sampler balances on, one line per opponent.</div>${legend.replace(/<span><i[^>]*var\(--text-muted\)[^>]*><\/i>other<\/span>/, "")}<div class="chart lg-wr"><div class="tip"></div></div></div>`);
+    $("metricsGrid").querySelectorAll(".lgmode").forEach(b => b.onclick = () => { store.lgMode = store.lgMode === "iter" ? "cum" : "iter"; save(); renderTrain(); });
+    const els = $("metricsGrid").querySelectorAll(".lg-stack"), elw = $("metricsGrid").querySelectorAll(".lg-wr");
+    stackChart(els[els.length - 1], L, xl);
+    lineChart(elw[elw.length - 1], L.names.filter(n => n !== "other").map((n, i) => ({run: {id: n}, key: n, style: "solid", slot: i,
+      pts: L.rows.filter(q => q.wr[i] != null).map(q => [q.x, q.wr[i]])})), {xLabel: xl, linear: true, H: 220, refs: [{y: 0.5, label: "0.5", dash: "6 4", always: true}]});
+  }
+}
+
+// League opponent mix: per run, the share of each iteration's league games against each opponent (stacked),
+// and the learner's running win rate against each. The 7 most-played opponents get their own color.
+function leagueCharts(chosen, xs) {
+  return chosen.filter(r => r.points.some(p => p.league)).map(r => {
+    const pts = r.points.filter(p => p.league && (store.x !== "min" || p.seconds != null)), tot = {};
+    for (const p of pts) for (const [k, v] of Object.entries(p.league)) tot[k] = (tot[k] || 0) + (v[0] || 0);
+    const opps = Object.keys(tot).sort((a, b) => tot[b] - tot[a]), top = opps.slice(0, 7), other = opps.length > 7;
+    const names = other ? [...top, "other"] : top;
+    const rows = pts.map(p => { const g = names.map(n => n === "other" ? opps.slice(7).reduce((s, k) => s + (p.league[k]?.[0] || 0), 0) : p.league[n]?.[0] || 0);
+      const s = g.reduce((a, b) => a + b, 0); return {x: xs(p), g, s, wr: names.map(n => n === "other" ? null : p.league[n]?.[2])}; }).filter(q => q.s > 0);
+    // The stacked chart: one band per opponent net, grouped by lineage (the island its folder belongs to; exploiters and the fixed base nets are lineages of their own),
+    // each lineage a hue, its nets shaded from light (oldest round) to dark (newest).
+    const LIN = {twopop2: "A", twopop: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N"}, HUE = {A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160};
+    const info = k => { const m = k.match(/^([^/]+)\/r(\d+)-([^/]*)\//); if (!m || !LIN[m[1]]) return {lin: "base nets, Hard AI", rnd: 0, hue: 220, sat: 0};
+      const ex = /exploiter/.test(m[3]); return {lin: LIN[m[1]] + (ex ? " exploiters" : ""), rnd: +m[2], hue: (HUE[LIN[m[1]]] + (ex ? 18 : 0)) % 360, sat: 65}; };
+    const meta = {}; for (const k of opps) meta[k] = info(k);
+    const byLin = {}; for (const k of opps) (byLin[meta[k].lin] = byLin[meta[k].lin] || []).push(k);
+    const linTot = l => byLin[l].reduce((a, k) => a + tot[k], 0), lins = Object.keys(byLin).sort((a, b) => linTot(b) - linTot(a));
+    const bands = [];
+    for (const l of lins) { const ks = byLin[l].sort((a, b) => meta[a].rnd - meta[b].rnd || (a < b ? -1 : 1)); const rs = [...new Set(ks.map(k => meta[k].rnd))].sort((a, b) => a - b);
+      for (const k of ks) { const t = rs.length > 1 ? rs.indexOf(meta[k].rnd) / (rs.length - 1) : 1, m = meta[k];
+        bands.push({k, lin: l, t, color: `hsl(${m.hue} ${m.sat}% ${Math.round(82 - 46 * t)}%)`}); } }
+    const linCol = Object.fromEntries(lins.map(l => [l, byLin[l].length ? meta[byLin[l][0]] : null]));
+    const sRows = pts.map(p => { const g = bands.map(b => p.league[b.k]?.[0] || 0); return {x: xs(p), g, s: g.reduce((a, b) => a + b, 0), wr: names.map(() => null)}; }).filter(q => q.s > 0);
+    const sRun = bands.map(() => 0), sCum = sRows.map(q => { q.g.forEach((v, i) => sRun[i] += v); const g = sRun.slice(); return {x: q.x, g, s: g.reduce((a, b) => a + b, 0), wr: q.wr}; });
+    const run = names.map(() => 0);   // running total of each opponent's league games: the cumulative view (the default)
+    const cum = rows.map(q => { q.g.forEach((v, i) => run[i] += v); const g = run.slice(); return {x: q.x, g, s: g.reduce((a, b) => a + b, 0), wr: q.wr}; });
+    return {r, names, rows, cum, bands, sRows, sCum, lins, linMeta: Object.fromEntries(lins.map(l => [l, meta[byLin[l][0]]]))};
+  });
+}
+
+function stackChart(el, L, xLabel) {
+  const tip = el.querySelector(".tip"); el.querySelectorAll("svg").forEach(s => s.remove());
+  const names = L.bands, rows = store.lgMode === "iter" ? L.sRows : L.sCum; if (!rows.length) return;   // cumulative unless the button says per iteration
+  const W = el.clientWidth, H = 220, m = {l: 54, r: 40, t: 12, b: 34}, xmin = rows[0].x, xmax = rows.at(-1).x;
+  const X = x => m.l + (xmax > xmin ? (x - xmin) / (xmax - xmin) : 0.5) * (W - m.l - m.r), Y = y => m.t + (1 - y) * (H - m.t - m.b);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(t) + 4}" text-anchor="end">${t * 100}%</text>`;
+  for (const t of niceLin(xmax)) if (t >= xmin) s += `<text x="${X(t)}" y="${H - m.b + 16}" text-anchor="middle">${t}</text>`;
+  s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">${xLabel}</text>`;
+  const cum = rows.map(() => 0);
+  names.forEach((n, i) => {
+    const lo = cum.slice(); rows.forEach((q, j) => cum[j] += q.g[i] / q.s);
+    const d = rows.map((q, j) => `${j ? "L" : "M"}${X(q.x).toFixed(1)},${Y(cum[j]).toFixed(1)}`).join("") +
+      rows.map((q, j) => j).reverse().map(j => `L${X(rows[j].x).toFixed(1)},${Y(lo[j]).toFixed(1)}`).join("") + "Z";
+    s += `<path d="${d}" fill="${n.color}"/>`;
+  });
+  s += `<line class="xh" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-primary)" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/></svg>`;
+  el.insertAdjacentHTML("afterbegin", s);
+  const svg = el.querySelector("svg"), xh = svg.querySelector(".xh");
+  svg.querySelector("rect").onmousemove = ev => {
+    const bx = svg.getBoundingClientRect(), mx = ev.clientX - bx.left;
+    const q = rows.reduce((b, r) => Math.abs(X(r.x) - mx) < Math.abs(X(b.x) - mx) ? r : b, rows[0]);
+    xh.setAttribute("x1", X(q.x)); xh.setAttribute("x2", X(q.x)); xh.setAttribute("visibility", "visible");
+    const byL = {}; names.forEach((n, i) => byL[n.lin] = (byL[n.lin] || 0) + q.g[i]);
+    tip.innerHTML = `<div class="sub">${xLabel} ${+q.x.toFixed(2)} · ${big(q.s)} league games${store.lgMode === "iter" ? "" : " so far"}</div>` + L.lins.map(l => [l, byL[l] || 0]).filter(([, g]) => g > 0).sort((x, y) => y[1] - x[1]).map(([l, g]) =>
+      `<div class="row"><i class="sw" style="background:hsl(${L.linMeta[l].hue} ${L.linMeta[l].sat}% 55%)"></i>${esc(l)}<b>${Math.round(100 * g / q.s)}%</b></div>`).join("");
+    tip.style.display = "block"; const tw = tip.offsetWidth; tip.style.left = (mx + 14 + tw > W ? mx - tw - 14 : mx + 14) + "px"; tip.style.top = "14px";
+  };
+  svg.querySelector("rect").onmouseleave = () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); };
+}
+
+function renderTrain() {
+  const v = store.variant, runs = runsOf(v), sel = selection(v), mm = isMetricMode(v);
+  $("trainTitle").textContent = mm ? "Full-game training" : "Exploitability during training";
+  $("trainSub").textContent = mm ? "Metrics each run logged. Win rate vs the built-in Hard AI is measured every few iterations." : "Lower is better. Payoff range is 2, so 0.02 is the 1% gate. Log scale.";
+  $("metricSeg").parentElement.style.display = mm ? "none" : "";
+  $("trainChart").style.display = mm ? "none" : "";
+  $("metricsGrid").style.display = mm ? "" : "none";
+  seg("metricSeg", [["both", "both"], ["avg", "average policy"], ["last", "last iterate"]], "metric", renderTrain);
+  seg("xSeg", [["step", "iteration"], ["min", "wall time"]], "x", renderTrain);
+  store.selMode ??= "latest";
+  seg("selSeg", [["latest", "latest 5"], ["picked", "my picks"]], "selMode", () => { renderTrain(); refetchIfNeeded(); });
+  const xs = p => store.x === "min" ? (p.seconds ?? 0) / 60 : p.step;
+  const series = [];
+  for (const id of sel) {
+    const r = runs.find(r => r.id === id); if (!r) continue;
+    const hasAvg = r.points.some(p => p.avg_exploitability != null);
+    const keys = r.kind === "cfr" ? [["exploitability", "solid"]] :
+      store.metric === "avg" ? [[hasAvg ? "avg_exploitability" : "exploitability", "solid"]] :
+      store.metric === "last" ? [["exploitability", hasAvg ? "dash" : "solid"]] :
+      hasAvg ? [["avg_exploitability", "solid"], ["exploitability", "dash"]] : [["exploitability", "solid"]];
+    for (const [k, style] of keys) series.push({run: r, key: k, style, slot: store.color[id],
+      pts: r.points.filter(p => p[k] > 0 && (store.x !== "min" || p.seconds != null)).map(p => [xs(p), p[k]])});
+  }
+  $("trainLegend").innerHTML = series.length ? [...new Set(series.map(s => s.run.id))].map(id => {
+      const s = series.find(s => s.run.id === id);
+      return `<span><i class="sw" style="background:${col(s.slot)}"></i>${esc(short(id))}</span>`; }).join("") +
+    (series.some(s => s.style === "dash") ? `<span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--text-secondary)" stroke-width="2"/></svg>average policy</span><span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--text-secondary)" stroke-width="2" stroke-dasharray="4 3"/></svg>last iterate</span>` : "") +
+    (data.refs[v] ? `<span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="1 3"/></svg>exact CFR+</span>` : "") : "";
+  if (mm) { $("trainLegend").innerHTML = sel.map(id => `<span><i class="sw" style="background:${col(store.color[id])}"></i>${esc(short(id))}</span>`).join(""); renderMetrics(v, runs, sel); }
+  else lineChart($("trainChart"), series, {xLabel: store.x === "min" ? "minutes" : "iteration", refs: [
+    data.refs[v] && {y: data.refs[v].exploitability, label: "exact CFR+", dash: "1 3"},
+    {y: GATE, label: "1% gate", dash: "6 4", always: true}].filter(Boolean)});
+  // run table, doubles as the chart's table view
+  const rows = runs.slice().sort((a, b) => (b.live - a.live) || (a.kind === "cfr") - (b.kind === "cfr") || (b.mtime - a.mtime));
+  const lastOf = (r, k) => r.lastv?.[k] ?? null, bestOf = (r, k) => r.maxv?.[k] ?? null;
+  const c1 = mm ? ["vs Hard (latest)", r => fmt(lastOf(r, "vs_hard"))] : ["last iterate", r => fmt(r.last)];
+  const c2 = mm ? ["vs Hard (best)", r => fmt(bestOf(r, "vs_hard"))] : ["average", r => fmt(r.last_avg)];
+  const c3 = mm ? ["decisions/s", r => { const x = lastOf(r, "decisions_per_s"); return x == null ? "–" : big(Math.round(x)); }] : ["best", r => fmt(r.best)];
+  $("runTable").innerHTML = rows.length ? `<table><thead><tr><th></th><th>run</th><th>status</th><th class="num">iter</th><th class="num">${c1[0]}</th><th class="num">${c2[0]}</th><th class="num">${c3[0]}</th><th class="num">wall time</th><th>source</th></tr></thead><tbody>` +
+    rows.map(r => { const on = sel.includes(r.id), lp = r.points.at(-1);
+      return `<tr class="${on ? "sel" : ""}"><td><label><input type="checkbox" data-id="${esc(r.id)}" ${on ? "checked" : ""} ${!on && sel.length >= SLOTS ? "disabled title='8 runs at most; untick one first'" : ""}></label> ${on ? `<i class="sw" style="background:${col(store.color[r.id])}"></i>` : ""}</td>` +
+        `<td title="${esc(r.game || "")}">${esc(short(r.id))}</td><td>${r.live ? '<span class="badge">live</span>' : `<span class="badge old">${ago(data.now - r.mtime)}</span>`}</td>` +
+        `<td class="num">${lp.step}</td><td class="num">${c1[1](r)}</td><td class="num">${c2[1](r)}</td><td class="num"><b>${c3[1](r)}</b></td>` +
+        `<td class="num">${lp.seconds != null ? (lp.seconds / 60).toFixed(1) + " min" : "–"}</td><td class="sub mono">${esc(r.source)}</td></tr>`; }).join("") + "</tbody></table>"
+    : `<div class="empty">No runs for ${esc(v)}.</div>`;
+  $("runTable").querySelectorAll("input").forEach(c => c.onchange = () => {
+    store.selMode = "picked";  // ticking by hand stops following the latest runs until "latest 5" is chosen again
+    const s = store.sel[v]; if (c.checked) s.push(c.dataset.id); else s.splice(s.indexOf(c.dataset.id), 1);
+    if (!c.checked) delete store.color[c.dataset.id];
+    save(); renderTrain(); refetchIfNeeded();
+  });
+}
+
+function niceLin(max) { const e = Math.pow(10, Math.floor(Math.log10(max || 1))); const m = max / e; const step = (m > 5 ? 2 : m > 2 ? 1 : 0.5) * e; const t = []; for (let x = 0; x <= max + 1e-9; x += step) t.push(+x.toPrecision(6)); return t; }
+function niceTicks(lo, hi, n = 5) { const raw = (hi - lo) / n, e = 10 ** Math.floor(Math.log10(raw)), f = raw / e, st = (f > 5 ? 10 : f > 2 ? 5 : f > 1 ? 2 : 1) * e;
+  const t = []; for (let x = Math.floor(lo / st) * st; x <= hi + st * 0.999; x += st) t.push(+x.toPrecision(10)); return t; }
+const tickFmt = t => Math.abs(t) >= 1000 ? big(Math.round(t)) : +t.toPrecision(3);
+function logTicks(lo, hi) { const t = []; for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const m of [1, 2, 5]) { const x = m * 10 ** e; if (x >= lo * 0.999 && x <= hi * 1.001) t.push(x); } return t; }
+
+function lineChart(el, series, o) {
+  const tip = el.querySelector(".tip"); el.querySelectorAll("svg").forEach(s => s.remove());
+  if (!series.length || series.every(s => !s.pts.length)) { tip.style.display = "none"; el.insertAdjacentHTML("afterbegin", `<svg height="60"><text x="0" y="30">Tick a run below to chart it.</text></svg>`); return; }
+  const W = el.clientWidth, H = o.H || 340, m = {l: 54, r: o.linear ? 40 : 82, t: 12, b: 34};
+  const all = series.flatMap(s => s.pts), ys = [...all.map(p => p[1]), ...o.refs.filter(r => r.always).map(r => r.y)];
+  const xmax = Math.max(...all.map(p => p[0])) || 1;
+  let ylo, yhi, Y, ticks;
+  if (o.linear) {
+    const mn = Math.min(...ys), mx = Math.max(...ys), pad = (mx - mn) * 0.08 || Math.abs(mx) * 0.1 || 1;
+    ticks = niceTicks(mn - pad, mx + pad); ylo = ticks[0]; yhi = ticks.at(-1);
+    Y = y => m.t + (1 - (y - ylo) / (yhi - ylo || 1)) * (H - m.t - m.b);
+  } else {
+    ylo = Math.pow(10, Math.floor(Math.log10(Math.min(...ys) * 0.8))); yhi = Math.pow(10, Math.ceil(Math.log10(Math.max(...ys)) + 0.02));
+    Y = y => m.t + (1 - (Math.log10(y) - Math.log10(ylo)) / (Math.log10(yhi) - Math.log10(ylo))) * (H - m.t - m.b);
+    ticks = logTicks(ylo, yhi);
+  }
+  const X = x => m.l + (x / xmax) * (W - m.l - m.r);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  for (const t of ticks) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(t) + 4}" text-anchor="end">${o.linear ? tickFmt(t) : t >= 0.001 ? +t.toPrecision(2) : t.toExponential(0)}</text>`;
+  for (const t of niceLin(xmax)) s += `<text x="${X(t)}" y="${H - m.b + 16}" text-anchor="middle">${t}</text>`;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="var(--border)"/><text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">${o.xLabel}</text>`;
+  (o.vlines || []).forEach((v, i) => s += `<line x1="${X(v.x)}" x2="${X(v.x)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--border)" stroke-dasharray="2 3"/><text x="${X(v.x) + 3}" y="${m.t + 10 + 11 * (i % 3)}" font-size="10" fill="var(--text-muted)">${esc(v.label)}</text>`);
+  for (const r of o.refs) if (r.y >= ylo && r.y <= yhi) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(r.y)}" y2="${Y(r.y)}" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="${r.dash}"/><text x="${W - m.r + 4}" y="${Y(r.y) + 4}">${r.label}</text>`;
+  for (const se of series) {
+    if (!se.pts.length) continue;
+    const d = se.pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+    s += `<path d="${d}" fill="none" stroke="${col(se.slot)}" stroke-width="${se.faint ? 1 : 2}" stroke-linejoin="round" ${se.faint ? 'opacity=".5"' : se.style === "dash" ? 'stroke-dasharray="5 4" opacity=".75"' : se.style === "dot" ? 'stroke-dasharray="1 4" stroke-linecap="round"' : ""}/>`;
+    const lp = se.pts.at(-1);
+    if ((se.run.live || se.pts.length === 1) && se.style === "solid") s += `<circle cx="${X(lp[0])}" cy="${Y(lp[1])}" r="4.5" fill="${col(se.slot)}" stroke="var(--surface-1)" stroke-width="2"/>`;
+  }
+  s += `<line class="xh" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-muted)" stroke-width="1" visibility="hidden"/><g class="dots"></g><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/></svg>`;
+  el.insertAdjacentHTML("afterbegin", s);
+  const svg = el.querySelector("svg"), xh = svg.querySelector(".xh"), dots = svg.querySelector(".dots");
+  svg.querySelector("rect").onmousemove = ev => {
+    const bx = svg.getBoundingClientRect(), mx = ev.clientX - bx.left;
+    const xv = (mx - m.l) / (W - m.l - m.r) * xmax;
+    let best = null; for (const p of all) if (best == null || Math.abs(p[0] - xv) < Math.abs(best - xv)) best = p[0];
+    const near = series.map(se => { let q = null; for (const p of se.pts) if (q == null || Math.abs(p[0] - best) < Math.abs(q[0] - best)) q = p; return q && Math.abs(q[0] - best) <= xmax * 0.03 ? {se, q} : null; }).filter(Boolean);
+    xh.setAttribute("x1", X(best)); xh.setAttribute("x2", X(best)); xh.setAttribute("visibility", "visible");
+    dots.innerHTML = near.map(({se, q}) => `<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4" fill="${col(se.slot)}" stroke="var(--surface-1)" stroke-width="2"/>`).join("");
+    tip.innerHTML = `<div class="sub">${o.xLabel} ${+best.toFixed(2)}</div>` + near.sort((a, b) => a.q[1] - b.q[1]).map(({se, q}) =>
+      `<div class="row"><i class="sw" style="background:${col(se.slot)}"></i>${esc(short(se.run.id))}${se.key === "avg_exploitability" ? " avg" : se.style === "dash" ? " last" : ""}${q[2] ? ` <span class="sub">(${esc(q[2])})</span>` : ""}<b>${o.linear && Math.abs(q[1]) >= 1000 ? big(Math.round(q[1])) : fmt(q[1])}</b></div>`).join("");
+    tip.style.display = "block";
+    const tw = tip.offsetWidth; tip.style.left = (mx + 14 + tw > W ? mx - tw - 14 : mx + 14) + "px"; tip.style.top = "14px";
+  };
+  svg.querySelector("rect").onmouseleave = () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); dots.innerHTML = ""; };
+}
+
+// ---------- search dumbbells ----------
+const shortPol = p => p.replace(/^data\/mini\/[^/]+\//, "").replace(/\/?policy(_avg)?\.tsv$/, m => m.includes("avg") ? " (avg)" : "") || "exact";
+const methodSlot = m => /unsafe/.test(m) ? 1 : /multi/.test(m) ? 2 : /safe/.test(m) ? 0 : 6;
+const methodName = ["safe", "unsafe", "safe + multi-valued leaves"];
+
+function renderSearch() {
+  const v = store.variant;
+  const all = data.results.filter(r => r.variant === v), rows = all.filter(r => store.pre || !r.pre_fix);
+  $("searchCard").style.display = all.length ? "" : "none";
+  if (!all.length) return;
+  rows.sort((a, b) => a.policy.localeCompare(b.policy) || a.depth - b.depth || methodSlot(a.method) - methodSlot(b.method) || a.pre_fix - b.pre_fix || b.mtime - a.mtime);
+  const slots = [...new Set(rows.map(r => methodSlot(r.method)))].sort();
+  $("searchLegend").innerHTML = `<span><i class="sw dot" style="background:var(--text-muted)"></i>blueprint</span>` +
+    slots.map(s => `<span><i class="sw dot" style="background:${col(s)}"></i>${methodName[s] || "other"}</span>`).join("") +
+    (store.pre ? `<span>hollow = pre-fix</span>` : "");
+  const el = $("searchChart"), tip = el.querySelector(".tip"); el.querySelectorAll("svg").forEach(s => s.remove());
+  if (!rows.length) { el.insertAdjacentHTML("afterbegin", `<svg height="40"><text x="0" y="24">Only pre-fix results so far; tick the box above to show them.</text></svg>`); $("searchTable").innerHTML = ""; return; }
+  const W = el.clientWidth, RH = 22, gap = 14, m = {l: 230, r: 20, t: 6, b: 30};
+  let y = m.t, prev = null; const pos = [];
+  for (const r of rows) { const g = r.policy + "|" + r.depth; if (prev && g !== prev) y += gap; pos.push(y + RH / 2); y += RH; prev = g; }
+  const H = y + m.b;
+  const ys = rows.flatMap(r => [r.exploitability, r.blueprint_exploitability]).filter(x => x > 0);
+  const lo = 10 ** Math.floor(Math.log10(Math.min(...ys)) - 0.05), hi = 10 ** Math.ceil(Math.log10(Math.max(...ys)) + 0.02);
+  const X = x => m.l + (Math.log10(x) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) * (W - m.l - m.r);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  for (const t of logTicks(lo, hi)) s += `<line x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--grid)"/><text x="${X(t)}" y="${H - m.b + 15}" text-anchor="middle">${t >= 0.001 ? +t.toPrecision(2) : t.toExponential(0)}</text>`;
+  if (GATE > lo && GATE < hi) s += `<line x1="${X(GATE)}" x2="${X(GATE)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ref)" stroke-dasharray="6 4"/><text x="${X(GATE) + 4}" y="${m.t + 10}">1% gate</text>`;
+  prev = null;
+  rows.forEach((r, i) => {
+    const g = r.policy + "|" + r.depth, cy = pos[i], c = col(methodSlot(r.method));
+    if (g !== prev) s += `<text x="${m.l - 10}" y="${cy + 4}" text-anchor="end" style="fill:var(--text-primary)">${esc(shortPol(r.policy))} · depth ${r.depth}</text>`;
+    prev = g;
+    const bp = r.blueprint_exploitability;
+    if (bp > 0) s += `<line x1="${X(bp)}" x2="${X(r.exploitability)}" y1="${cy}" y2="${cy}" stroke="${c}" stroke-width="2" opacity=".45"/><circle cx="${X(bp)}" cy="${cy}" r="4.5" fill="var(--text-muted)" stroke="var(--surface-1)" stroke-width="2"/>`;
+    s += `<circle cx="${X(r.exploitability)}" cy="${cy}" r="5.5" fill="${r.pre_fix ? "var(--surface-1)" : c}" stroke="${r.pre_fix ? c : "var(--surface-1)"}" stroke-width="2"/>`;
+    s += `<rect data-i="${i}" x="0" y="${cy - RH / 2}" width="${W}" height="${RH}" fill="transparent"/>`;
+  });
+  s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle">exploitability (log)</text></svg>`;
+  el.insertAdjacentHTML("afterbegin", s);
+  el.querySelectorAll("rect[data-i]").forEach(rc => {
+    rc.onmousemove = ev => { const r = rows[+rc.dataset.i], bx = el.getBoundingClientRect();
+      tip.innerHTML = `<div><b>${esc(shortPol(r.policy))}</b> · depth ${r.depth} · ${esc(r.method)}${r.pre_fix ? " · pre-fix" : ""}</div>` +
+        `<div class="row">blueprint<b>${fmt(r.blueprint_exploitability)}</b></div><div class="row">after search<b>${fmt(r.exploitability)} (${pct(r.exploitability)})</b></div>` +
+        (r.seconds ? `<div class="row">time<b>${r.seconds.toFixed(1)} s</b></div>` : "") + `<div class="sub mono">${esc(r.file)}</div>`;
+      tip.style.display = "block"; const mx = ev.clientX - bx.left, tw = tip.offsetWidth;
+      tip.style.left = (mx + 14 + tw > W ? mx - tw - 14 : mx + 14) + "px"; tip.style.top = (+rc.getAttribute("y") + 24) + "px"; };
+    rc.onmouseleave = () => tip.style.display = "none";
+  });
+  $("searchTable").innerHTML = `<table><thead><tr><th>blueprint</th><th class="num">depth</th><th>method</th><th class="num">iters</th><th class="num">blueprint expl.</th><th class="num">after search</th><th class="num">% of range</th><th class="num">time</th><th>log</th></tr></thead><tbody>` +
+    rows.map(r => `<tr class="${r.pre_fix ? "dim" : ""}"><td>${esc(shortPol(r.policy))}</td><td class="num">${r.depth}</td><td><i class="sw dot" style="background:${col(methodSlot(r.method))}"></i> ${esc(r.method)}${r.pre_fix ? " (pre-fix)" : ""}</td>` +
+      `<td class="num">${r.iterations ?? "–"}</td><td class="num">${fmt(r.blueprint_exploitability)}</td><td class="num"><b>${fmt(r.exploitability)}</b></td><td class="num">${pct(r.exploitability)}</td>` +
+      `<td class="num">${r.seconds ? r.seconds.toFixed(0) + " s" : "–"}</td><td class="sub mono">${esc(r.file.replace(/^mini\/search\//, ""))}${r.live ? ' <span class="badge">live</span>' : ""}</td></tr>`).join("") + "</tbody></table>";
+}
+
+// ---------- game data (Yomi.Headless batch shards) ----------
+function mergeBatches(bs) {
+  const t = {games: 0, turns: 0, decisions: 0, errors: 0, unfinished: 0, bytes: 0, shards: 0, matchups: {}, agents: {}, gems: {}, chargems: {}, gempairs: {}, chargemopp: {}};
+  for (const b of bs) {
+    for (const k of ["games", "turns", "decisions", "errors", "unfinished", "bytes", "shards"]) t[k] += b[k] || 0;
+    for (const [k, v] of Object.entries(b.matchups || {})) { const c = t.matchups[k] ||= [0, 0, 0, 0]; v.forEach((x, i) => c[i] += x); }
+    for (const f of ["chargems", "gempairs", "chargemopp"]) for (const [k, v] of Object.entries(b[f] || {})) { const c = t[f][k] ||= v.map(() => 0); v.forEach((x, i) => c[i] += x); }
+    for (const f of ["agents", "gems"]) for (const [k, v] of Object.entries(b[f] || {})) t[f][k] = (t[f][k] || 0) + v;
+  }
+  return t;
+}
+const mix = (a, b, f) => `color-mix(in oklab, ${b} ${(100 * Math.max(0, Math.min(1, f))).toFixed(1)}%, ${a})`;
+const pctf = (x, d = 0) => (100 * x).toFixed(d) + "%";
+const big = n => n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e4 ? (n / 1e3).toFixed(1) + "k" : String(n);
+
+function renderGames() {
+  const bs = data.batches || [];
+  const sel = $("batchSel");
+  const KINDS = [["training", "Self-play training"], ["imitation", "Imitation data (Hard vs Hard)"], ["validation", "Engine validation runs (not training data)"]];
+  const kv = b => b.kind + ":" + b.id;
+  const opts = KINDS.map(([k, label]) => { const g = bs.filter(b => b.kind === k); if (!g.length) return "";
+    return `<optgroup label="${label}">` + (g.length > 1 ? `<option value="${k}:*">All ${label.replace(/ \(.*\)$/, "").toLowerCase()} (${g.length})</option>` : "") +
+      g.map(b => `<option value="${esc(kv(b))}">${esc(b.id)}${b.live ? " (live)" : ""}</option>`).join("") + "</optgroup>"; }).join("");
+  const valid = x => x && (x.endsWith(":*") ? bs.some(b => b.kind + ":*" === x) : bs.some(b => kv(b) === x));
+  if (!valid(store.batch)) {  // default: training, then imitation, then validation; prefer a live run
+    const k = KINDS.map(x => x[0]).find(k => bs.some(b => b.kind === k)), g = bs.filter(b => b.kind === k);
+    store.batch = g.length > 1 ? (g.find(b => b.live) ? kv(g.find(b => b.live)) : k + ":*") : g[0] ? kv(g[0]) : "";
+  }
+  sel.innerHTML = opts;
+  sel.value = store.batch;
+  sel.onchange = () => { store.batch = sel.value; save(); renderGames(); };
+  const chosen = store.batch.endsWith(":*") ? bs.filter(b => b.kind + ":*" === store.batch) : bs.filter(b => kv(b) === store.batch), t = mergeBatches(chosen);
+  const kind = chosen[0] ? chosen[0].kind : "";
+  const noMix = data.runs.filter(r => r.variant === "full" && r.source === "metrics.jsonl" && r.metrics.includes("p0_win") && !bs.some(b => b.kind === "training" && b.id === r.id));
+  $("batchNote").innerHTML = (kind === "validation"
+      ? "<b>Not training data.</b> These are Yomi.Headless batch runs used to check the engine and the scripted bots (built-in AI, random and scripted agents). "
+      : kind === "imitation" ? "Built-in Hard AI vs Hard AI games recorded for imitation learning. "
+      : kind === "training" ? "Games the self-play trainer generated, summed over iterations. Setups follow a balanced round robin over ordered character pairs and gem pairs, so the mix should stay flat. " : "") +
+    (noMix.length ? `${noMix.map(r => esc(short(r.id))).join(", ")} ${noMix.length > 1 ? "were" : "was"} started before per-game logging, so ${noMix.length > 1 ? "they don't" : "it doesn't"} appear here; ${noMix.length > 1 ? "their" : "its"} games also follow the balanced round robin. Training curves are on the full tab.` : "");
+  const live = chosen.filter(b => b.live), rate = live.reduce((a, b) => a + (b.games_per_s || 0), 0);
+  $("batchInfo").innerHTML = live.length ? `<span class="badge">live</span> ${live.length > 1 ? live.length + " runs writing" : "writing"}${rate ? `, ${rate.toFixed(0)} games/s` : ""}` :
+    chosen.length ? `last written ${ago(data.now - Math.max(...chosen.map(b => b.mtime)))}` : "";
+
+  let dec = 0, w0 = 0, draws = 0;
+  for (const v of Object.values(t.matchups)) { w0 += v[1]; dec += v[1] + v[2]; draws += v[3]; }
+  $("tiles").innerHTML = [
+    ["Games", big(t.games), `${t.shards} shards · ${(t.bytes / 1048576).toFixed(1)} MB on disk`],
+    ["Per game", t.decisions ? (t.decisions / Math.max(1, t.games)).toFixed(1) + " decisions" : (t.turns / Math.max(1, t.games)).toFixed(1) + " turns", `${(t.turns / Math.max(1, t.games)).toFixed(1)} turns`],
+    ["First seat (P0) wins", dec ? pctf(w0 / dec, 1) : "–", `of ${big(dec)} decisive games`],
+    ["Draws / unfinished / errors", `${big(draws)} / ${big(t.unfinished)} / ${big(t.errors)}`, t.games ? pctf((draws + t.unfinished + t.errors) / t.games, 2) + " of games" : ""],
+  ].map(([k, val, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${val}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("");
+
+  // per character (seats merged) and per unordered pair, from each side's point of view
+  const ch = {}, pair = {};
+  const C = name => ch[name] ||= {seats: 0, wins: 0, dec: 0};
+  const P = (p, q) => pair[p + "|" + q] ||= {g: 0, w: 0, d: 0};
+  for (const [k, v] of Object.entries(t.matchups)) {
+    const [a, b] = k.split("|"), [g, x0, x1] = v;
+    C(a).seats += g; C(b).seats += g;
+    C(a).wins += x0; C(a).dec += x0 + x1; C(b).wins += x1; C(b).dec += x0 + x1;
+    if (a === b) { const c = P(a, a); c.g += g; c.w += x0; c.d += x0 + x1; continue; }
+    let c = P(a, b); c.g += g; c.w += x0; c.d += x0 + x1;
+    c = P(b, a); c.g += g; c.w += x1; c.d += x0 + x1;
+  }
+  // one ordering for the table and both axes of the grid; name order never moves while a run is live
+  store.csort ??= "name";
+  seg("sortSeg", [["name", "name"], ["games", "games"], ["win", "win rate"]], "csort", renderGames);
+  const wr = n => ch[n].dec ? ch[n].wins / ch[n].dec : -1;
+  const names = Object.keys(ch).sort((a, b) => (store.csort === "games" ? ch[b].seats - ch[a].seats : store.csort === "win" ? wr(b) - wr(a) : 0) || a.localeCompare(b));
+  const maxSeats = Math.max(1, ...names.map(n => ch[n].seats)), totalSeats = 2 * t.games;
+  $("charTable").innerHTML = names.length ? `<table><thead><tr><th>character</th><th class="num">seats</th><th style="width:34%"></th><th class="num">share</th><th class="num">win rate</th></tr></thead><tbody>` +
+    names.map(n => { const c = ch[n]; return `<tr><td>${esc(n)}</td><td class="num">${big(c.seats)}</td><td><span class="bar" style="width:${(100 * c.seats / maxSeats).toFixed(1)}%"></span></td>` +
+      `<td class="num">${pctf(c.seats / totalSeats, 1)}</td><td class="num">${c.dec ? pctf(c.wins / c.dec, 1) : "–"}</td></tr>`; }).join("") + "</tbody></table>" : `<div class="empty">No games.</div>`;
+
+  // matchup matrix
+  store.mx ??= "games";
+  seg("mxSeg", [["games", "games played"], ["win", "row's win rate"]], "mx", renderGames);
+  const alpha = names;
+  const pairs = alpha.length * (alpha.length + 1) / 2;
+  let seen = 0; alpha.forEach((x, i) => alpha.slice(i).forEach(y => { if ((pair[x + "|" + y] || {}).g > 0) seen++; }));
+  $("mxSub").textContent = alpha.length ? `${seen} of ${pairs} possible matchups played (either seat). Hover a cell for counts.` : "";
+  const maxG = Math.max(1, ...Object.values(pair).map(c => c.g));
+  $("mxLegend").innerHTML = store.mx === "games"
+    ? `<span>few</span><span style="width:120px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--seq-lo),var(--seq-hi))"></span><span>${big(maxG)} games</span><span>· blank = never played</span>`
+    : `<span>row loses more</span><span style="width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--div-neg),var(--div-mid),var(--div-pos))"></span><span>row wins more</span><span>· paler = fewer games</span>`;
+  const el = $("mxChart"), tip = el.querySelector(".tip"); el.querySelectorAll("svg").forEach(x => x.remove());
+  if (alpha.length) {
+    const L = 92, T = 84, W = el.clientWidth, cell = Math.max(12, Math.min(30, Math.floor((W - L - 10) / alpha.length))), H = T + cell * alpha.length + 6;
+    let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+    alpha.forEach((n, i) => {
+      s += `<text x="${L - 6}" y="${T + i * cell + cell / 2 + 4}" text-anchor="end">${esc(n)}</text>`;
+      s += `<text transform="translate(${L + i * cell + cell / 2 + 4},${T - 6}) rotate(-60)">${esc(n)}</text>`;
+    });
+    alpha.forEach((a, i) => alpha.forEach((b, j) => {
+      const c = pair[a + "|" + b]; if (!c || !c.g) return;
+      let fill;
+      if (store.mx === "games" || a === b) fill = store.mx === "games" ? mix("var(--seq-lo)", "var(--seq-hi)", Math.sqrt(c.g / maxG)) : "var(--div-mid)";
+      else { const wr = c.d ? c.w / c.d : 0.5, conf = Math.min(1, c.d / 40);  // fade toward neutral when there are few games
+        fill = wr >= 0.5 ? mix("var(--div-mid)", "var(--div-pos)", (wr - 0.5) * 2.5 * conf) : mix("var(--div-mid)", "var(--div-neg)", (0.5 - wr) * 2.5 * conf); }
+      s += `<rect data-a="${esc(a)}" data-b="${esc(b)}" x="${L + j * cell + 1}" y="${T + i * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" fill="${fill}"/>`;
+    }));
+    el.insertAdjacentHTML("afterbegin", s + `</svg>`);
+    el.querySelectorAll("rect[data-a]").forEach(r => {
+      r.onmousemove = ev => { const a = r.dataset.a, b = r.dataset.b, c = pair[a + "|" + b], bx = el.getBoundingClientRect();
+        tip.innerHTML = `<div><b>${esc(a)}</b> vs <b>${esc(b)}</b></div><div class="row">games<b>${c.g}</b></div><div class="row">share of games<b>${pctf(c.g / Math.max(1, t.games), 2)}</b></div>` +
+          (a !== b ? `<div class="row">${esc(a)} wins<b>${c.d ? pctf(c.w / c.d, 1) : "–"} of ${c.d}</b></div>` : "");
+        tip.style.display = "block"; const mx = ev.clientX - bx.left, my = ev.clientY - bx.top, tw = tip.offsetWidth;
+        tip.style.left = (mx + 14 + tw > W ? mx - tw - 14 : mx + 14) + "px"; tip.style.top = (my + 14) + "px"; };
+      r.onmouseleave = () => tip.style.display = "none";
+    });
+  }
+  const tbl = (title, obj, total) => { const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...rows.map(r => r[1]));
+    return `<div><table><thead><tr><th>${title}</th><th class="num">count</th><th style="width:40%"></th><th class="num">share</th></tr></thead><tbody>` +
+      rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${big(v)}</td><td><span class="bar" style="width:${(100 * v / mx).toFixed(1)}%"></span></td><td class="num">${pctf(v / Math.max(1, total), 1)}</td></tr>`).join("") + "</tbody></table></div>"; };
+  renderGems(t, names, ch);
+  renderMeta(t, names, ch);
+  $("agentTables").innerHTML = tbl("agents (P0 vs P1)", t.agents, t.games) + tbl("gem (per seat)", t.gems, 2 * t.games);
+}
+
+// ---------- gem effects ----------
+const divFill = (delta, n, full = 0.10, nFull = 40) => { const f = Math.min(1, Math.abs(delta) / full) * Math.min(1, n / nFull);
+  return delta >= 0 ? mix("var(--div-mid)", "var(--div-pos)", f) : mix("var(--div-mid)", "var(--div-neg)", f); };
+const GEM_ORDER = ["Red", "Green", "Blue", "Black", "White", "Purple"];
+
+function hoverTips(el, sel, html) {
+  const tip = el.querySelector(".tip");
+  el.querySelectorAll(sel).forEach(r => {
+    r.onmousemove = ev => { const bx = el.getBoundingClientRect(); tip.innerHTML = html(r); tip.style.display = "block";
+      const mx = ev.clientX - bx.left, my = ev.clientY - bx.top, tw = tip.offsetWidth;
+      tip.style.left = (mx + 14 + tw > bx.width ? mx - tw - 14 : mx + 14) + "px"; tip.style.top = (my + 14) + "px"; };
+    r.onmouseleave = () => tip.style.display = "none";
+  });
+}
+
+function renderGems(t, names, ch) {
+  const cg = t.chargems, gp = t.gempairs, have = Object.keys(cg).length > 0;
+  const gemNames = [...new Set([...GEM_ORDER.filter(g => t.gems[g]), ...Object.keys(t.gems)])];
+  const missing = t.games && !have;
+  $("gemSub").textContent = missing ? "These games were logged without per-gem results, so only seat counts are available (see the table at the bottom). Runs started after this update record them."
+    : "Decisive games only. Mirror gem pairs count both seats.";
+  // per gem
+  const G = {}; for (const [k, v] of Object.entries(cg)) { const g = k.split("|")[1], x = G[g] ||= [0, 0, 0]; v.forEach((y, i) => x[i] += y); }
+  const overall = Object.values(G).reduce((a, v) => [a[0] + v[1], a[1] + v[2]], [0, 0]);
+  const base = overall[1] ? overall[0] / overall[1] : 0.5;
+  $("gemTable").innerHTML = have ? `<table><thead><tr><th>gem</th><th class="num">seats</th><th class="num">win rate</th><th class="num">± (95%)</th></tr></thead><tbody>` +
+    gemNames.filter(g => G[g]).map(g => { const [n, w, d] = G[g], wr = d ? w / d : null, ci = d ? 1.96 * Math.sqrt(wr * (1 - wr) / d) : null;
+      return `<tr><td><i class="sw dot" style="background:${divFill((wr ?? base) - base, d, 0.05, 200)}"></i> ${esc(g)}</td><td class="num">${big(n)}</td><td class="num"><b>${wr == null ? "–" : pctf(wr, 1)}</b></td><td class="num">${ci == null ? "" : "±" + (100 * ci).toFixed(1)}</td></tr>`; }).join("") + "</tbody></table>"
+    : `<div class="empty">No per-gem results for this selection.</div>`;
+  // gem vs gem, seat-merged from the row gem's point of view
+  const P = {};
+  for (const [k, [g, w0, w1]] of Object.entries(gp)) { const [a, b] = k.split("|");
+    const x = P[a + "|" + b] ||= {w: 0, d: 0}; x.w += w0; x.d += w0 + w1;
+    if (a !== b) { const y = P[b + "|" + a] ||= {w: 0, d: 0}; y.w += w1; y.d += w0 + w1; } }
+  const gl = gemNames.filter(g => gemNames.some(h => P[g + "|" + h]));
+  let el = $("gemPairChart"); el.querySelectorAll("svg").forEach(x => x.remove());
+  if (gl.length) {
+    const L = 58, T = 26, cell = Math.min(44, Math.floor((el.clientWidth - L - 4) / gl.length)), H = T + cell * gl.length + 4;
+    let sv = `<svg viewBox="0 0 ${el.clientWidth} ${H}" height="${H}">`;
+    gl.forEach((g, i) => { sv += `<text x="${L - 6}" y="${T + i * cell + cell / 2 + 4}" text-anchor="end">${esc(g)}</text><text x="${L + i * cell + cell / 2}" y="${T - 8}" text-anchor="middle">${esc(g)}</text>`; });
+    gl.forEach((a, i) => gl.forEach((b, j) => { const x = P[a + "|" + b]; if (!x || !x.d) return;
+      const wr = a === b ? 0.5 : x.w / x.d;
+      sv += `<rect data-a="${a}" data-b="${b}" x="${L + j * cell + 1}" y="${T + i * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="3" fill="${a === b ? "var(--div-mid)" : divFill(wr - 0.5, x.d, 0.08, 200)}"/>` +
+        (cell >= 34 && a !== b ? `<text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}</text>` : ""); }));
+    el.insertAdjacentHTML("afterbegin", sv + "</svg>");
+    hoverTips(el, "rect[data-a]", r => { const x = P[r.dataset.a + "|" + r.dataset.b];
+      return `<div><b>${esc(r.dataset.a)}</b> vs <b>${esc(r.dataset.b)}</b></div>` + (r.dataset.a === r.dataset.b ? `<div class="row">mirror<b>${x.d} games</b></div>` : `<div class="row">${esc(r.dataset.a)} wins<b>${pctf(x.w / x.d, 1)} of ${x.d}</b></div>`); });
+  }
+  // character x gem: delta vs the character's own overall win rate
+  renderCounter(t, names, gemNames);
+  el = $("charGemChart"); el.querySelectorAll("svg").forEach(x => x.remove());
+  const rows = names.filter(n => gemNames.some(g => cg[n + "|" + g]));
+  if (rows.length) {
+    const L = 92, T = 22, W = el.clientWidth, cw = Math.min(70, Math.floor((W - L - 4) / Math.max(1, gemNames.length))), rh = 20, H = T + rh * rows.length + 4;
+    let sv = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+    gemNames.forEach((g, j) => sv += `<text x="${L + j * cw + cw / 2}" y="${T - 7}" text-anchor="middle">${esc(g)}</text>`);
+    rows.forEach((n, i) => {
+      const own = ch[n] && ch[n].dec ? ch[n].wins / ch[n].dec : 0.5;
+      sv += `<text x="${L - 6}" y="${T + i * rh + rh / 2 + 4}" text-anchor="end">${esc(n)}</text>`;
+      gemNames.forEach((g, j) => { const x = cg[n + "|" + g]; if (!x || !x[2]) return;
+        const wr = x[1] / x[2];
+        sv += `<rect data-c="${esc(n)}" data-g="${esc(g)}" x="${L + j * cw + 1}" y="${T + i * rh + 1}" width="${cw - 2}" height="${rh - 2}" rx="2" fill="${divFill(wr - own, x[2])}"/>` +
+          `<text x="${L + j * cw + cw / 2}" y="${T + i * rh + rh / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}</text>`; });
+    });
+    el.insertAdjacentHTML("afterbegin", sv + "</svg>");
+    hoverTips(el, "rect[data-c]", r => { const n = r.dataset.c, g = r.dataset.g, x = cg[n + "|" + g], own = ch[n].dec ? ch[n].wins / ch[n].dec : 0.5;
+      return `<div><b>${esc(n)}</b> with <b>${esc(g)}</b></div><div class="row">win rate<b>${pctf(x[1] / x[2], 1)} of ${x[2]}</b></div><div class="row">${esc(n)} overall<b>${pctf(own, 1)}</b></div><div class="row">difference<b>${((x[1] / x[2] - own) * 100 >= 0 ? "+" : "") + ((x[1] / x[2] - own) * 100).toFixed(1)} pts</b></div>`; });
+  }
+}
+
+function renderCounter(t, names, gemNames) {
+  const co = t.chargemopp || {}, el = $("charOppChart");
+  el.querySelectorAll("svg, .empty").forEach(x => x.remove());
+  store.ownGem ??= "any";
+  if (store.ownGem !== "any" && !gemNames.includes(store.ownGem)) store.ownGem = "any";
+  seg("ownGemSeg", [["any", "any"], ...gemNames.map(g => [g, g])], "ownGem", renderGames);
+  // sum over the character's own gem unless one is chosen
+  const cell = {}, row = {};
+  for (const [k, v] of Object.entries(co)) {
+    const [c, own, opp] = k.split("|");
+    if (store.ownGem !== "any" && own !== store.ownGem) continue;
+    const x = cell[c + "|" + opp] ||= [0, 0, 0], r = row[c] ||= [0, 0, 0];
+    v.forEach((y, i) => { x[i] += y; r[i] += y; });
+  }
+  const rows = names.filter(n => row[n] && row[n][2]);
+  if (!rows.length) { el.insertAdjacentHTML("afterbegin", `<div class="empty">${Object.keys(co).length ? "No games with that gem." : "These games were logged without opponent-gem results; runs started after this update record them."}</div>`); return; }
+  const L = 92, T = 22, W = el.clientWidth, cw = Math.min(70, Math.floor((W - L - 80) / Math.max(1, gemNames.length))), rh = 20, H = T + rh * rows.length + 4;
+  let sv = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  gemNames.forEach((g, j) => sv += `<text x="${L + j * cw + cw / 2}" y="${T - 7}" text-anchor="middle">vs ${esc(g)}</text>`);
+  sv += `<text x="${L + gemNames.length * cw + 10}" y="${T - 7}">overall</text>`;
+  rows.forEach((n, i) => {
+    const own = row[n][1] / row[n][2], y = T + i * rh;
+    sv += `<text x="${L - 6}" y="${y + rh / 2 + 4}" text-anchor="end">${esc(n)}</text><text x="${L + gemNames.length * cw + 10}" y="${y + rh / 2 + 4}">${Math.round(100 * own)}% <tspan style="fill:var(--text-muted)">(${row[n][2]})</tspan></text>`;
+    gemNames.forEach((g, j) => { const x = cell[n + "|" + g]; if (!x || !x[2]) return;
+      const wr = x[1] / x[2];
+      sv += `<rect data-c="${esc(n)}" data-g="${esc(g)}" x="${L + j * cw + 1}" y="${y + 1}" width="${cw - 2}" height="${rh - 2}" rx="2" fill="${divFill(wr - own, x[2])}"/>` +
+        `<text x="${L + j * cw + cw / 2}" y="${y + rh / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}</text>`; });
+  });
+  el.insertAdjacentHTML("afterbegin", sv + "</svg>");
+  hoverTips(el, "rect[data-c]", r => { const n = r.dataset.c, g = r.dataset.g, x = cell[n + "|" + g], own = row[n][1] / row[n][2], wr = x[1] / x[2], ci = 1.96 * Math.sqrt(wr * (1 - wr) / x[2]);
+    return `<div><b>${esc(n)}</b>${store.ownGem !== "any" ? ` (${esc(store.ownGem)})` : ""} vs a <b>${esc(g)}</b> opponent</div>` +
+      `<div class="row">win rate<b>${pctf(wr, 1)} ± ${(100 * ci).toFixed(1)} of ${x[2]}</b></div><div class="row">${esc(n)} overall<b>${pctf(own, 1)}</b></div>` +
+      `<div class="row">difference<b>${((wr - own) * 100 >= 0 ? "+" : "") + ((wr - own) * 100).toFixed(1)} pts</b></div>`; });
+}
+
+// ---------- tournament meta: fitted game model -> best-of-N sets with gem counter-picks -> equilibrium character picks ----------
+const sig = x => 1 / (1 + Math.exp(-x));
+const logit = p => { p = Math.min(0.995, Math.max(0.005, p)); return Math.log(p / (1 - p)); };
+
+// Zero-sum matrix game (row maximizes A[i][j]) by regret matching; returns the average strategies and value.
+function solveGame(A, iters = 400) {
+  const n = A.length, m = A[0].length, rx = new Float64Array(n), ry = new Float64Array(m), sx = new Float64Array(n), sy = new Float64Array(m);
+  const norm = r => { let t = 0; for (const v of r) t += Math.max(0, v); return Array.from(r, v => t > 0 ? Math.max(0, v) / t : 1 / r.length); };
+  for (let it = 1; it <= iters; it++) {
+    const x = norm(rx), y = norm(ry), w = it;  // linear averaging
+    const u = new Float64Array(n), v = new Float64Array(m);
+    let val = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { u[i] += A[i][j] * y[j]; v[j] += A[i][j] * x[i]; }
+    for (let i = 0; i < n; i++) val += x[i] * u[i];
+    for (let i = 0; i < n; i++) { rx[i] = Math.max(0, rx[i] + u[i] - val); sx[i] += w * x[i]; }  // regret matching+
+    for (let j = 0; j < m; j++) { ry[j] = Math.max(0, ry[j] + val - v[j]); sy[j] += w * y[j]; }
+  }
+  const X = norm(sx), Y = norm(sy);
+  let value = 0; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) value += X[i] * A[i][j] * Y[j];
+  return {x: X, y: Y, value};
+}
+
+// P(character c with gem g beats character d with gem h), additive in logit space with shrinkage toward 50% / the character's own rate.
+function fitModel(t, names, gems, K) {
+  const pairW = {}, rate = {};
+  for (const [k, [, x0, x1]] of Object.entries(t.matchups)) {
+    const [a, b] = k.split("|");
+    for (const [p, q, w, l] of [[a, b, x0, x1], [b, a, x1, x0]]) { const c = pairW[p + "|" + q] ||= [0, 0]; c[0] += w; c[1] += w + l; }
+  }
+  for (const n of names) { let w = 0, d = 0; for (const g of gems) { const x = t.chargems[n + "|" + g]; if (x) { w += x[1]; d += x[2]; } } rate[n] = d ? (w + K * 0.5) / (d + K) : 0.5; }
+  const A = {}, O = {}, C = {};
+  for (const a of names) for (const b of names) {
+    const c = pairW[a + "|" + b] || [0, 0];
+    A[a + "|" + b] = a === b ? 0 : logit((c[0] + K * 0.5) / (c[1] + K));
+  }
+  const opp = {};
+  for (const [k, v] of Object.entries(t.chargemopp || {})) { const [c, , h] = k.split("|"); const x = opp[c + "|" + h] ||= [0, 0]; x[0] += v[1]; x[1] += v[2]; }
+  for (const c of names) for (const g of gems) {
+    const own = t.chargems[c + "|" + g] || [0, 0, 0], vs = opp[c + "|" + g] || [0, 0];
+    O[c + "|" + g] = logit((own[1] + K * rate[c]) / (own[2] + K)) - logit(rate[c]);   // playing gem g
+    C[c + "|" + g] = logit((vs[0] + K * rate[c]) / (vs[1] + K)) - logit(rate[c]);     // facing gem g
+  }
+  // Gem-vs-gem interaction (what makes counter-picking matter): first across all characters, then per character,
+  // each shrunk toward the level above. Without it each player's best gem wouldn't depend on the opponent's.
+  const cell = {}, gsum = {}, gown = {}, gopp = {};
+  for (const [k, v] of Object.entries(t.chargemopp || {})) {
+    const [c, g, h] = k.split("|");
+    cell[k] = v;
+    for (const [m, kk] of [[gsum, g + "|" + h], [gown, g], [gopp, h]]) { const x = m[kk] ||= [0, 0]; x[0] += v[1]; x[1] += v[2]; }
+  }
+  const lg = x => logit(((x || [0, 0])[0] + K * 0.5) / ((x || [0, 0])[1] + K));
+  const GI = {};
+  for (const g of gems) for (const h of gems) { const e = lg(gown[g]) + lg(gopp[h]); GI[g + "|" + h] = logit((((gsum[g + "|" + h] || [0, 0])[0]) + K * sig(e)) / (((gsum[g + "|" + h] || [0, 0])[1]) + K)) - e; }
+  const U = {};  // U[c|g|h]: c's logit advantage from playing g against h
+  for (const c of names) for (const g of gems) for (const h of gems) {
+    const v = cell[c + "|" + g + "|" + h] || [0, 0, 0], e = logit(rate[c]) + O[c + "|" + g] + C[c + "|" + h] + GI[g + "|" + h];
+    U[c + "|" + g + "|" + h] = logit((v[1] + K * sig(e)) / (v[2] + K)) - logit(rate[c]);
+  }
+  // c's and d's records each measure the same gem-vs-gem effect from opposite sides, so average the two views.
+  return (c, g, d, h) => sig(A[c + "|" + d] + (U[c + "|" + g + "|" + h] - U[d + "|" + h + "|" + g]) / 2);
+}
+
+// P(A wins a best-of-N set) for a fixed character pair, by gem rule, from the blind game-1 gem pick.
+function setValue(P, c, d, gems, need, rule) {
+  const G = gems.length, memo = new Map();
+  // f(a, b, i, j): A has a wins, B has b, and the next game is played with gems i (A) and j (B)
+  const f = (a, b, i, j) => {
+    if (a === need) return 1; if (b === need) return 0;
+    const key = a * 1e4 + b * 1e2 + i * 10 + j; if (memo.has(key)) return memo.get(key);
+    const p = P(c, gems[i], d, gems[j]);
+    const v = p * next(a + 1, b, i, j, "A") + (1 - p) * next(a, b + 1, i, j, "B");
+    memo.set(key, v); return v;
+  };
+  const next = (a, b, i, j, winner) => {
+    if (a === need) return 1; if (b === need) return 0;
+    if (rule === "locked") return f(a, b, i, j);
+    if (rule === "loser") {  // winner keeps the gem; loser re-picks seeing it
+      if (winner === "A") { let best = 1; for (let h = 0; h < G; h++) best = Math.min(best, f(a, b, i, h)); return best; }
+      let best = 0; for (let g = 0; g < G; g++) best = Math.max(best, f(a, b, g, j)); return best;
+    }
+    const bk = "blind" + a + "," + b;  // the blind re-pick doesn't depend on the previous gems
+    if (!memo.has(bk)) memo.set(bk, solveGame(gems.map((_, g) => gems.map((_, h) => f(a, b, g, h))), 150).value);
+    return memo.get(bk);
+  };
+  const M = gems.map((_, g) => gems.map((_, h) => f(0, 0, g, h)));
+  const s = solveGame(M, 300);
+  return {value: s.value, gemMix: s.x};
+}
+
+// Loser may switch character and gem after each game (winner keeps both). Options are (character, gem) pairs;
+// F[a][b][i*S+j] = P(A wins the set) at score a-b with A on option i and B on option j for the next game.
+function counterPickSets(P, chars, gems, need) {
+  const G = gems.length, S = chars.length * G, opt = i => [chars[Math.floor(i / G)], gems[i % G]];
+  const p = new Float64Array(S * S);
+  for (let i = 0; i < S; i++) { const [c, g] = opt(i); for (let j = 0; j < S; j++) { const [d, h] = opt(j); p[i * S + j] = c === d && g === h ? 0.5 : P(c, g, d, h); } }
+  const F = {}, rowMin = {}, colMax = {};  // rowMin[i]: B (just lost) picks the j that minimizes A's chance; colMax[j]: A (just lost) picks the best i
+  const key = (a, b) => a * 16 + b;
+  for (let a = need - 1; a >= 0; a--) for (let b = need - 1; b >= 0; b--) {
+    const f = new Float64Array(S * S), up = key(a + 1, b), right = key(a, b + 1);
+    for (let i = 0; i < S; i++) {
+      const winA = a + 1 === need ? 1 : rowMin[up][i];
+      for (let j = 0; j < S; j++) {
+        const winB = b + 1 === need ? 0 : colMax[right][j], q = p[i * S + j];
+        f[i * S + j] = q * winA + (1 - q) * winB;
+      }
+    }
+    const rm = new Float64Array(S).fill(1), cm = new Float64Array(S).fill(0);
+    for (let i = 0; i < S; i++) for (let j = 0; j < S; j++) { const v = f[i * S + j]; if (v < rm[i]) rm[i] = v; if (v > cm[j]) cm[j] = v; }
+    F[key(a, b)] = f; rowMin[key(a, b)] = rm; colMax[key(a, b)] = cm;
+  }
+  const root = F[key(0, 0)], A = Array.from({length: S}, (_, i) => Array.from(root.subarray(i * S, i * S + S)));
+  const sol = solveGame(A, 3000);
+  // after A wins game 1 on option i, the option B counter-picks
+  const counter = i => { const f = F[key(1, 0)]; let best = 0; for (let j = 1; j < S; j++) if (f[i * S + j] < f[i * S + best]) best = j; return [opt(best), f[i * S + best]]; };
+  return {S, G, opt, A, sol, counter};
+}
+
+// One full meta solve for the current settings: per-character pick rate, set win rates, game-1 gems and counter.
+function metaRows(t, chars, gems) {
+  const P = fitModel(t, chars, gems, +store.prior), need = (+store.bo + 1) / 2, rows = {};
+  if (store.charRule === "loser") {
+    const r = counterPickSets(P, chars, gems, need), {S, G, A, sol} = r;
+    const metaVs = i => A[i].reduce((s, v, j) => s + v * sol.y[j], 0), fieldVs = i => A[i].reduce((s, v, j) => s + (Math.floor(j / G) === Math.floor(i / G) ? 0 : v), 0) / (S - G);
+    for (const [ci, c] of chars.entries()) {
+      const idx = gems.map((_, k) => ci * G + k), bestI = idx.reduce((b, i) => metaVs(i) > metaVs(b) ? i : b, idx[0]);
+      const pk = gems.reduce((s, g, k) => s + sol.x[ci * G + k], 0), mix = gems.map((_, k) => pk > 1e-6 ? sol.x[ci * G + k] / pk : (idx[k] === bestI ? 1 : 0));
+      const [[cd, cg], cv] = r.counter(bestI);
+      rows[c] = {pick: pk, vsMeta: metaVs(bestI), vsField: Math.max(...idx.map(fieldVs)), mix, counter: `${cd} (${cg})`, counterVal: 1 - cv};
+    }
+    return {rows, value: sol.value};
+  }
+  const M = {}, gm = {};
+  for (const a of chars) for (const b of chars) {
+    if (a === b) { M[a + "|" + b] = 0.5; continue; }
+    if (M[a + "|" + b] != null) continue;
+    const r = setValue(P, a, b, gems, need, store.gemRule);
+    M[a + "|" + b] = r.value; M[b + "|" + a] = 1 - r.value; gm[a + "|" + b] = r.gemMix;
+    gm[b + "|" + a] = setValue(P, b, a, gems, need, store.gemRule).gemMix;
+  }
+  const meta = solveGame(chars.map(a => chars.map(b => M[a + "|" + b])), 20000), pick = {};
+  chars.forEach((c, i) => pick[c] = meta.x[i]);
+  for (const c of chars) {
+    const m = gems.map(() => 0); let tot = 0;
+    chars.forEach(d => { if (d === c) return; const w = pick[d] || 1e-3; gm[c + "|" + d].forEach((x, i) => m[i] += w * x); tot += w; });
+    const hard = chars.filter(d => d !== c).sort((a, b) => M[c + "|" + a] - M[c + "|" + b])[0];
+    rows[c] = {pick: pick[c], vsMeta: chars.reduce((s, d) => s + pick[d] * M[c + "|" + d], 0),
+               vsField: chars.reduce((s, d) => s + (d === c ? 0 : M[c + "|" + d]), 0) / (chars.length - 1),
+               mix: m.map(x => x / tot), counter: hard, counterVal: 1 - M[c + "|" + hard]};
+  }
+  return {rows, value: meta.value};
+}
+
+// Parametric bootstrap: redraw every win count from its observed rate (same game counts), so a re-solve shows
+// how much the meta would move with a different draw of games.
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function binom(n, p, rnd) {
+  if (n <= 0 || p <= 0) return 0; if (p >= 1) return n;
+  if (n < 40) { let k = 0; for (let i = 0; i < n; i++) if (rnd() < p) k++; return k; }
+  const z = Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  return Math.max(0, Math.min(n, Math.round(n * p + z * Math.sqrt(n * p * (1 - p)))));
+}
+function resampleCounts(t, rnd) {
+  const r = {...t, matchups: {}, chargems: {}, chargemopp: {}};
+  for (const [k, [g, x0, x1, d]] of Object.entries(t.matchups)) { const n = x0 + x1, a = binom(n, n ? x0 / n : 0.5, rnd); r.matchups[k] = [g, a, n - a, d]; }
+  for (const f of ["chargems", "chargemopp"]) for (const [k, [s, w, d]] of Object.entries(t[f] || {})) r[f][k] = [s, binom(d, d ? w / d : 0.5, rnd), d];
+  return r;
+}
+const quant = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.round(q * (s.length - 1))))]; };
+const BOOT = 40;
+
+function renderMeta(t, names, ch) {
+  const gems = [...new Set([...GEM_ORDER.filter(g => t.gems[g]), ...Object.keys(t.gems)])];
+  store.bo ??= "5"; store.gemRule ??= "loser"; store.prior ??= "20"; store.charRule ??= "locked";
+  const again = () => renderMeta(t, names, ch);
+  seg("boSeg", [["3", "3"], ["5", "5"], ["7", "7"]], "bo", again);
+  seg("charRuleSeg", [["locked", "locked for the set"], ["loser", "loser may switch"]], "charRule", again);
+  seg("gemRuleSeg", [["loser", "loser counter-picks"], ["blind", "both re-pick blind"], ["locked", "gems locked"]], "gemRule", again);
+  $("gemRuleSeg").parentElement.style.display = store.charRule === "loser" ? "none" : "";
+  seg("priorSeg", [["5", "light"], ["20", "medium"], ["80", "heavy"]], "prior", again);
+  const out = $("metaOut");
+  const chars = names.filter(n => ch[n] && ch[n].dec);
+  if (chars.length < 2 || !Object.keys(t.chargems).length) { out.innerHTML = `<div class="empty">Needs games with per-gem results (batch, imitation or new self-play runs).</div>`; return; }
+  const key = [store.batch, store.bo, store.charRule, store.charRule === "loser" ? "" : store.gemRule, store.prior, t.games].join("/");
+  if (renderMeta.cache?.key !== key) renderMeta.cache = {key, ...metaRows(t, chars, gems)};
+  // resample in the background, a few solves per frame, then redraw with ranges
+  // (a live run adds games every few seconds: keep the ranges until the data has grown by 5%)
+  const bootKey = key.slice(0, key.lastIndexOf("/")), boot = renderMeta.boot;
+  if (!boot || boot.key !== bootKey || t.games > boot.games * 1.05) {
+    const job = renderMeta.boot = {key: bootKey, games: t.games, samples: boot && boot.key === bootKey ? boot.samples : [], done: false}, rnd = mulberry32(12345);
+    const fresh = [];
+    const step = () => {
+      if (renderMeta.boot !== job) return;  // settings changed: abandon
+      const t0 = performance.now();
+      while (fresh.length < BOOT && performance.now() - t0 < 120) fresh.push(metaRows(resampleCounts(t, rnd), chars, gems));
+      if (fresh.length >= BOOT) { job.samples = fresh; job.done = true; }
+      if (store.variant === GAMES) steady(again);
+      if (!job.done) setTimeout(step, 30);
+    };
+    setTimeout(step, 50);
+  }
+  const {rows, value} = renderMeta.cache, cp = store.charRule === "loser", bs = renderMeta.boot.samples, done = bs.length >= BOOT;
+  const range = c => { if (!done) return null; const xs = bs.map(s => (s.rows[c]?.pick ?? 0)); return {lo: quant(xs, 0.05), hi: quant(xs, 0.95), inMeta: xs.filter(x => x > 0.005).length / xs.length}; };
+  const topCounts = {}; if (done) for (const s of bs) { const top = chars.reduce((b, c) => (s.rows[c]?.pick ?? 0) > (s.rows[b]?.pick ?? 0) ? c : b, chars[0]); topCounts[top] = (topCounts[top] || 0) + 1; }
+  const order = [...chars].sort((a, b) => rows[b].pick - rows[a].pick || (done ? range(b).inMeta - range(a).inMeta : 0) || rows[b].vsField - rows[a].vsField);
+  const maxPick = Math.max(...order.map(c => rows[c].pick)), bestField = [...chars].sort((a, b) => rows[b].vsField - rows[a].vsField)[0];
+  const perPair = t.games / Math.max(1, chars.length * (chars.length - 1) / 2 + chars.length);
+  $("metaNote").innerHTML = `Model: per-game win chance = character matchup + each side's gem-vs-gem record (logit scale), smoothed toward even with a ${store.prior}-game prior, fitted to ${big(t.games)} games (about ${Math.round(perPair)} per character pair). ` +
+    (cp ? `Sets: game-1 character and gem picked blind; after each game the winner keeps both and the loser may switch character and gem after seeing them. `
+        : `Sets: characters locked for the set, game-1 gems picked blind, then ${store.gemRule === "loser" ? "the winner keeps their gem and the loser may switch after seeing it" : store.gemRule === "blind" ? "both players re-pick gems blind every game" : "gems stay the same all set"}. `) +
+    `Pick rates are the equilibrium of the blind ${cp ? "game-1 pick" : "character pick"} (no player can gain by changing). ` +
+    `Ranges: the meta re-solved on ${BOOT} resamples of the win counts (same number of games, wins redrawn at the observed rates); the 90% range and how often a character makes the meta show what the data can and can't tell apart. ` +
+    `This predicts a meta for play like the games selected above, not human tournaments.`;
+  const topTxt = done ? Object.entries(topCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, n]) => `${c} ${Math.round(100 * n / bs.length)}%`).join(", ") : `resampling ${bs.length}/${BOOT}…`;
+  out.innerHTML = `<div class="tiles" style="margin:8px 0">` + [
+      ["Most picked", order[0], `${pctf(rows[order[0]].pick, 1)} of picks${done ? ` (90% range ${pctf(range(order[0]).lo, 0)}–${pctf(range(order[0]).hi, 0)})` : ""}`],
+      ["Top pick across resamples", done ? Object.entries(topCounts).sort((a, b) => b[1] - a[1])[0][0] : "…", topTxt],
+      [cp ? "Characters picked for game 1" : "Characters in the meta", done ? `${chars.filter(c => range(c).inMeta >= 0.5).length}` : String(order.filter(c => rows[c].pick > 0.005).length), done ? `in the meta in at least half the resamples; ${chars.filter(c => range(c).inMeta > 0).length} ever` : `of ${chars.length} with at least 0.5% picks`],
+      ["Best vs the field", bestField, pctf(rows[bestField].vsField, 1) + " set wins vs everyone"],
+    ].map(([k, v, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("") + `</div>` +
+    `<table><thead><tr><th>character</th><th class="num">${cp ? "game-1 pick rate" : "meta pick rate"}</th><th style="width:18%"></th><th class="num">90% range</th><th class="num">in meta</th><th class="num">set win vs meta</th><th class="num">set win vs field</th><th>game-1 gems</th><th>${cp ? "loser's counter-pick (their set win from 0-1)" : "hardest counter"}</th></tr></thead><tbody>` +
+    order.map(c => { const r = rows[c], rg = range(c);
+      const gemTxt = gems.map((g, i) => [g, r.mix[i]]).filter(x => x[1] > 0.1).sort((a, b) => b[1] - a[1]).map(([g, x]) => `${g} ${Math.round(100 * x)}%`).join(", ");
+      // bar: the point estimate, with the 90% range as a faint band behind it
+      const band = rg ? `<span style="position:absolute;left:${(100 * rg.lo / Math.max(maxPick, ...chars.map(d => range(d).hi))).toFixed(1)}%;width:${(100 * Math.max(0.004, rg.hi - rg.lo) / Math.max(maxPick, ...chars.map(d => range(d).hi))).toFixed(1)}%;top:2px;height:12px;border-radius:3px;background:var(--s1);opacity:.18"></span>` : "";
+      const scale = rg ? Math.max(maxPick, ...chars.map(d => range(d).hi)) : maxPick;
+      return `<tr class="${r.pick > 0.005 || (rg && rg.inMeta >= 0.25) ? "" : "dim"}"><td>${esc(c)}</td><td class="num"><b>${r.pick > 0.0005 ? pctf(r.pick, 1) : "–"}</b></td>` +
+        `<td><span style="position:relative;display:block;height:16px">${band}<span class="bar" style="position:absolute;top:4px;width:${(100 * r.pick / scale).toFixed(1)}%"></span></span></td>` +
+        `<td class="num">${rg ? (rg.hi < 0.0005 ? "–" : `${pctf(rg.lo, 0)}–${pctf(rg.hi, 0)}`) : "…"}</td><td class="num">${rg ? pctf(rg.inMeta, 0) : "…"}</td>` +
+        `<td class="num">${pctf(r.vsMeta, 1)}</td><td class="num">${pctf(r.vsField, 1)}</td><td>${esc(gemTxt)}</td><td>${esc(r.counter)} <span class="sub">(${pctf(r.counterVal, 0)})</span></td></tr>`; }).join("") + `</tbody></table>`;
+}
+
+ggLoad(); $("ggMode").onchange = ggDraw; $("ggNet").onchange = e => ggLoad(e.target.value); setInterval(() => ggLoad($("ggNet").value), 60000);
+poll();
+</script>
+</body>
+</html>

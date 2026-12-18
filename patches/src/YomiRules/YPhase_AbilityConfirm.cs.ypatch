@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_AbilityConfirm.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_AbilityConfirm.cs 04498acb5b0539db57b91f73e05e3745b22a0b7dd06cb06dd2799d600f0b7450
+ops
+= YPhase_AbilityConfirm.cs 1 149

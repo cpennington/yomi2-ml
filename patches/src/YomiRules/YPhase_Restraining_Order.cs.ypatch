@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_Restraining_Order.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Restraining_Order.cs 841706b481596abfb5420ceef8d151a0f16b9f007b10e6d0efe7facff5aa4bb9
+ops
+= YPhase_Restraining_Order.cs 1 75

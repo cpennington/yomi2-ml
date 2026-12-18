@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialHandTooltips.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialHandTooltips.cs b8d75435c0bc5e16763ea80a162ed026cd895d7d781f8373c97e86a1ae10444a
+ops
+= TutorialHandTooltips.cs 1 35

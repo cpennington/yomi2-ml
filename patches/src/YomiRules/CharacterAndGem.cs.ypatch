@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CharacterAndGem.cs
+final-newline 1
+bom 0
+eol crlf
+base CharacterAndGem.cs 60ef0f1626c3d550d8390fcdfc03e99e90530f5d90a3ff73da78d7a5c3b6ee2a
+ops
+= CharacterAndGem.cs 1 64

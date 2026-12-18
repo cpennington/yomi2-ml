@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/ComboProperty.cs
+final-newline 1
+bom 0
+eol crlf
+base ComboProperty.cs 86a40dba761a124640484c91f00dff9254c8e2391aca9552284c813f9499d38b
+ops
+= ComboProperty.cs 1 9

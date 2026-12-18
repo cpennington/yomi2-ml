@@ -1,0 +1,44 @@
+# ypatch 1
+target src/YomiRules/YPhase_Into_Oblivion.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_Ability.cs 8ad652badb564de27d1961d9b39463a5657606073cf92c499234e66bfcd9afdf
+base YPhase_Alternative_Facts.cs 52a7c3d8de4127d5222f15fd847cc2750fe6cefe756bb66657869360244ca6ef
+base YPhase_Into_Oblivion.cs 4d935f511077146dc86cbb73970e3820b28d84ea1dd5f5be06e5060c7ad7d584
+ops
+= YPhase_Into_Oblivion.cs 1 81
+~ YPhase_Into_Oblivion.cs 82 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 72], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Into_Oblivion.cs 84 18
+~ YPhase_Into_Oblivion.cs 102 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 99], " }"]
+= YPhase_Ability.cs 356 2
+~ YPhase_Alternative_Facts.cs 88 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 5], "commandsToClient.Append(\"|logpriv ", [84, 25], " ERROR: Can't choose card ", [110, 6], "mmandInfo.rank.ToCharacter() + commandInfo.suit + \" from \" + out_fromZone); }"]
+= YPhase_Alternative_Facts.cs 99 3
+~ YPhase_Into_Oblivion.cs 109 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 67], " }"]
+= YPhase_Into_Oblivion.cs 110 83
+~ YPhase_Into_Oblivion.cs 193 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 213], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Into_Oblivion.cs 195 8
+~ YPhase_Into_Oblivion.cs 203 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 83], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Into_Oblivion.cs 206 5
+~ YPhase_Into_Oblivion.cs 211 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 90], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Into_Oblivion.cs 214 5
+~ YPhase_Into_Oblivion.cs 219 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 78], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Into_Oblivion.cs 222 5
+~ YPhase_Into_Oblivion.cs 227 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 71], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Into_Oblivion.cs 230 5
+~ YPhase_Into_Oblivion.cs 235 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 71], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Into_Oblivion.cs 238 102

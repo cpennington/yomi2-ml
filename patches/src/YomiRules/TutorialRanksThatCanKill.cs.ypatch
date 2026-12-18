@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialRanksThatCanKill.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialRanksThatCanKill.cs c07f5d95ade9515a0fe3d581322592411e58f1ea6bb6acc6658151d0f5d7573e
+ops
+= TutorialRanksThatCanKill.cs 1 20

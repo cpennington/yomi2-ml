@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/LumPageCurlType.cs
+final-newline 1
+bom 0
+eol crlf
+base LumPageCurlType.cs 479bd8584660824afabe797eb190070a0ff49586ab14ed42150d739df53f1e1d
+ops
+= LumPageCurlType.cs 1 9

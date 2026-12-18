@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Ghostly_Doctrine.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Ghostly_Doctrine.cs ef87ab7ea4a90e45a0d5ca4d305631b91560f9124053b17514074fb2c444d414
+ops
+= YPhase_Ghostly_Doctrine.cs 1 52
+~ YPhase_Ghostly_Doctrine.cs 53 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Ghostly_Doctrine.cs 54 69

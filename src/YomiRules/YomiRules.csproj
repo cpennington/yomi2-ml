@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The rules engine built from source (decompiled YomiRulesAssembly, then optimized), as a drop-in for the
+       game's DLL: same assembly name and types. Yomi.Headless uses it with -p:RulesSrc=true; every change must
+       give the same game states move by move as the real DLL (enginebench digest). -->
+  <PropertyGroup>
+    <AssemblyName>YomiRulesAssembly</AssemblyName>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoWarn>$(NoWarn);CS0162;CS0168;CS0169;CS0219;CS0414;CS0649;CS0618;CS8981;CS0108;CS0114;CS1717</NoWarn>
+    <DefineConstants Condition="'$(RulesProf)' == 'true'">$(DefineConstants);PROF</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(YomiManagedDir)\UnityEngine.CoreModule.dll" />
+    <Reference Include="LumenWorks.Framework.IO" HintPath="$(YomiManagedDir)\LumenWorks.Framework.IO.dll" />
+    <Reference Include="SerializableDictionaryAssembly" HintPath="$(YomiManagedDir)\SerializableDictionaryAssembly.dll" />
+    <Reference Include="GenericUtilAssembly" HintPath="$(YomiManagedDir)\GenericUtilAssembly.dll" />
+    <Reference Include="PcgRandom" HintPath="$(YomiManagedDir)\PcgRandom.dll" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,165 @@
+"""Python side of selfplay-hub (src/Yomi.Headless/SelfPlayHub.cs): the games' network calls run on the GPU inside
+the C# process, and Python gets back the results and the learner's decisions for the update.
+
+    hub = Hub()                                   # starts the process (and its game workers on first use)
+    res, rows = hub.play(net, specs, lseat, opp, k=64, record=True)
+"""
+import json, os, struct, subprocess, sys, tempfile
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import engine
+
+RESULT_FIELDS = ["worker"] + engine.RESULT_FIELDS
+
+
+from nets import save_weights   # the hub weights format lives in python/nets.py
+
+
+class Hub:
+    def __init__(self, workdir=None, exe=None):
+        self.dir = workdir or tempfile.mkdtemp(prefix="yomi-hub-")
+        os.makedirs(self.dir, exist_ok=True)
+        self.p = subprocess.Popen([exe or engine.exe_path(), "selfplay-hub"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  text=True, bufsize=1)
+        hello = json.loads(self.p.stdout.readline())
+        self.F, self.A = hello["features"], hello["actions"]
+        self.opp_files = {}
+        self.version = 0
+        self.prof = {}
+
+    def _call(self, msg):
+        self.p.stdin.write(json.dumps(msg) + "\n"); self.p.stdin.flush()
+        line = self.p.stdout.readline()
+        if not line:
+            raise EOFError("selfplay-hub exited")
+        r = json.loads(line)
+        if "error" in r:
+            raise RuntimeError("selfplay-hub: " + r["error"])
+        return r
+
+    def _opp(self, path):
+        """A checkpoint (.pt) in the hub's format, converted once (widened to the current encoder). "ens:a.pt|b.pt|c.pt" (2026-12-17): an ensemble of those checkpoints,
+        the members' logits averaged at every decision (needs a hub built with it)."""
+        if path.startswith("ens:"):
+            return "ens:" + "|".join(self._opp(p) for p in path[4:].split("|"))
+        if path not in self.opp_files:
+            import torch
+            from nets import load_sd
+            out = os.path.join(self.dir, f"opp{len(self.opp_files)}.bin")
+            save_weights(load_sd(path, self.F, "cpu"), out)
+            self.opp_files[path] = out
+        return self.opp_files[path]
+
+    def forward(self, sd, csr_path, out_path):
+        w = os.path.join(self.dir, "fwd.bin"); save_weights(sd, w)
+        return self._call({"cmd": "forward", "weights": w, "input": csr_path, "out": out_path})
+
+    def play(self, net, specs, lseat, opp, k=64, record=True, feature_limit=0, greedy=False, seed=1,
+             gather=(float(os.environ.get("HUB_GATHER_FRAC", "0.5")), float(os.environ.get("HUB_GATHER_MS", "0.5"))), chunk=int(os.environ.get("HUB_CHUNK", "64")), dense=True, record_limit=None, learner_ens=None):
+        """specs [(agent0, agent1, games, first seed)], with per spec the learner's seat (-1: every net seat) and the
+        checkpoint playing the other net seat (or None). Returns (result rows, RESULT_FIELDS, worker = spec index;
+        rows = dict like play_pool: GPU tensors f (fp16), m, a, lp, v and NumPy key, actor; None if not recorded).
+        chunk: games per job, so a worker that is done takes more of the remaining games (0: one job per spec;
+        hubs before chunking ignore it). The same games are played either way. dense=False: rows carry sparse
+        features "fs" instead of "f" (see decode_rows)."""
+        import torch
+        dev = next(net.parameters()).device
+        self.version += 1
+        lw = os.path.join(self.dir, "learner.bin"); save_weights(net.state_dict(), lw)
+        if learner_ens:   # the learner seat plays an ensemble of these checkpoints (net still names the device and, with record, is the one trained)
+            lw = "ens:" + "|".join(self._opp(p) for p in learner_ens)
+        nets = {"learner": [lw, str(self.version)]}
+        keys = []
+        for o in opp:
+            if o is None:
+                keys.append(None); continue
+            f = self._opp(o); nets[f] = [f, f]; keys.append(f)
+        rows_path = os.path.join(self.dir, "rows.bin")
+        r = self._call({"cmd": "play", "nets": nets, "k": k, "record": record, "feature_limit": feature_limit,
+                        "greedy": greedy, "seed": int(seed), "rows": rows_path, "gather_frac": gather[0],
+                        "gather_ms": gather[1], "profile": bool(os.environ.get("HUB_PROF")), "rows_shm": True, "chunk": int(chunk),
+                        "specs": [[s[0], s[1], int(s[2]), int(s[3]), int(ls), kk] + ([float(s[4]), int(s[5])] if len(s) > 5 else [0.0, 0] if len(s) > 6 else [])   # optional: augmented-start fraction and turns
+                                  + ([str(s[6])] if len(s) > 6 else [])   # and (2026-12-15) the engine options fixing a seat's character/gem for the job: "--c1 5 --g1 2"
+                                  for s, ls, kk in zip(specs, lseat, keys)],
+                        **({} if record_limit is None else {"record_feature_limit": int(record_limit)})})
+        self.prof = r["prof"]; self.worker_profiles = r.get("worker_profiles", [])
+        res = [dict(zip(RESULT_FIELDS, x)) for x in r["results"]]
+        if not record or r["rows"] == 0:
+            return res, None
+        if r.get("rows_shm"):   # a hub that passes rows through shared memory (older ones write rows_path)
+            import mmap
+            m = mmap.mmap(-1, int(r["rows_bytes"]), tagname=r["rows_shm"], access=mmap.ACCESS_READ)
+            try:
+                return res, decode_rows(m, dev, dense)
+            finally:
+                m.close()
+        return res, read_rows(rows_path, dev, dense)
+
+    def close(self):
+        try:
+            self._call({"cmd": "quit"})
+        except Exception:
+            pass
+        try:
+            self.p.wait(timeout=30)
+        except Exception:
+            self.p.kill()
+
+
+def read_rows(path, dev, dense=True):
+    with open(path, "rb") as f:
+        b = f.read()
+    return decode_rows(b, dev, dense)
+
+
+def densify(fs, i, nf):
+    """Dense float32 features of rows i (a GPU index tensor) from sparse rows fs = (rowptr, col, val fp16): the same
+    values as indexing the dense float16 matrix decode_rows builds and converting to float32."""
+    import torch
+    rowptr, col, val = fs
+    start = rowptr[i]; cnt = rowptr[i + 1] - start
+    tot = int(cnt.sum())
+    x = torch.zeros(len(i), nf, dtype=torch.float32, device=val.device)
+    if tot:
+        r = torch.repeat_interleave(torch.arange(len(i), device=val.device), cnt, output_size=tot)
+        first = torch.cumsum(cnt, 0) - cnt
+        src = torch.arange(tot, device=val.device) - first[r] + start[r]
+        x[r, col[src].long()] = val[src].float()
+    return x
+
+
+def decode_rows(b, dev, dense=True):
+    """The rows file's bytes (or a buffer with the same layout) -> GPU tensors; every array returned is a copy.
+    dense=False: features stay sparse ("fs": rowptr, col, val as float16; densify() rebuilds any rows) instead of
+    the dense float16 "f", which for a big iteration is gigabytes of GPU memory."""
+    import torch
+    n, nf, na = struct.unpack_from("<3i", b, 0); o = 12
+
+    def take(dtype, cnt):
+        nonlocal o
+        a = np.frombuffer(b, dtype=dtype, count=cnt, offset=o); o += a.nbytes
+        return a
+    key = take("<i8", n); actor = take("<i4", n); act = take("<i4", n); lp = take("<f4", n); v = take("<f4", n)
+    nnz = take("<i4", n); tot = int(nnz.sum())
+    col = take("<u2", tot); val = take("<f4", tot)
+    mask = take("u1", n * ((na + 7) // 8)).reshape(n, -1)
+    t = lambda a: torch.from_numpy(a.copy()).to(dev)
+    shifts = torch.arange(7, -1, -1, device=dev, dtype=torch.uint8)
+    M = ((t(mask).unsqueeze(-1) >> shifts) & 1).view(n, -1)[:, :na].bool()
+    rest = {"m": M, "a": t(act.astype(np.int64)), "lp": t(lp), "v": t(v), "key": key.copy(), "actor": actor.copy()}
+    if not dense:
+        # Columns as int32 and values made float16 on the CPU (the same rounding as .half()), so no int64 or float32
+        # copy of every nonzero lands on the GPU: about 10 bytes less per nonzero, held through the whole update.
+        rowptr = torch.zeros(n + 1, dtype=torch.int64, device=dev); rowptr[1:] = torch.cumsum(t(nnz).long(), 0)
+        colt = torch.from_numpy(col.astype(np.int32)).to(dev)
+        with np.errstate(over="ignore"):   # out-of-range values become inf, as .half() makes them
+            val16 = val.astype(np.float16)
+        return {"fs": (rowptr, colt, torch.from_numpy(val16).to(dev)), "nf": nf, **rest}
+    # Dense features and unpacked masks are built on the GPU (the same tensors as building the scatter index and
+    # unpacking the bits with NumPy, which took most of this function's time).
+    rowstart = torch.repeat_interleave(torch.arange(n, device=dev, dtype=torch.int64) * nf, t(nnz).long(), output_size=tot)
+    idx = rowstart + t(col.view(np.int16)).long().bitwise_and_(0xFFFF)
+    X = torch.zeros(n * nf, dtype=torch.float16, device=dev)
+    X[idx] = t(val).half()
+    return {"f": X.view(n, nf), **rest}

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/LogEventTypeEx.cs
+final-newline 1
+bom 0
+eol crlf
+base LogEventTypeEx.cs 61b64f5f32023b8f6abb9634b30bdf7cea985b6f66602f2066cec54f725f4501
+ops
+= LogEventTypeEx.cs 1 53

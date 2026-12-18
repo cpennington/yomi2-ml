@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/BuildType.cs
+final-newline 1
+bom 0
+eol crlf
+base BuildType.cs 1bc66ca06cc1ed3dbbcdf56b68c9fb00f0b7cc8a73119b1960d96dde61cb047e
+ops
+= BuildType.cs 1 7

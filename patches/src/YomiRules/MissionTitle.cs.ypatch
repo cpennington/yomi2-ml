@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/MissionTitle.cs
+final-newline 1
+bom 0
+eol crlf
+base MissionTitle.cs 14188826e3d85f0bb6e74c3701c7a3adf3d7ec05ca6bd66055fcd3de3c974ad5
+ops
+= MissionTitle.cs 1 15

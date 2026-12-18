@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_CombatEnd.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_CombatEnd.cs 5c07d0f1e169edc7fff3934984d097231f5797e12dba7afff16c7b5a01eebb0b
+ops
+= YPhase_CombatEnd.cs 1 45

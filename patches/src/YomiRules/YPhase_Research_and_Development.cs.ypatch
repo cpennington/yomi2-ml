@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Research_and_Development.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Research_and_Development.cs 1764f4309848ebec1d5541bbbfcb78ab048ada051e85923ce017ab21bba9bc96
+ops
+= YPhase_Research_and_Development.cs 1 49
+~ YPhase_Research_and_Development.cs 50 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Research_and_Development.cs 51 2
+~ YPhase_Research_and_Development.cs 53 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 143], " }"]
+= YPhase_Research_and_Development.cs 54 19

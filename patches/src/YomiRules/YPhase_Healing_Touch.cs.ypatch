@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Healing_Touch.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Healing_Touch.cs b01aaebc57421254259f90d9d11d47703247df61147cfac72fac8c46852178bd
+ops
+= YPhase_Healing_Touch.cs 1 59
+~ YPhase_Healing_Touch.cs 60 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 69], " }"]
+= YPhase_Healing_Touch.cs 61 192
+~ YPhase_Healing_Touch.cs 253 ["\t\t\t{ if (YRulesGame.allowLog) ", [3, 127], " }"]
+= YPhase_Healing_Touch.cs 254 8

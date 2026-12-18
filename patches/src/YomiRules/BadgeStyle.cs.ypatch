@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/BadgeStyle.cs
+final-newline 1
+bom 0
+eol crlf
+base BadgeStyle.cs 30758163e0c667ff041e07363c8f76d66995da5808be3d78835ed33863a934fd
+ops
+= BadgeStyle.cs 1 11

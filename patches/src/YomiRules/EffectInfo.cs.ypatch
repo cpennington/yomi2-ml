@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/EffectInfo.cs
+final-newline 1
+bom 0
+eol crlf
+base EffectInfo.cs 3467a2c7f8b16c26ed0ae54ec68e609a6f6a2f98c607d2b99f2c25f43de240ee
+ops
+= EffectInfo.cs 1 33

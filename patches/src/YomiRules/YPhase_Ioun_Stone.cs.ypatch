@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Ioun_Stone.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Ioun_Stone.cs e5050e4bb225848236bb1fdec7e913188343cd01250cda7384f6b7a64a88d01d
+ops
+= YPhase_Ioun_Stone.cs 1 105
+~ YPhase_Ioun_Stone.cs 106 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 126], " }"]
+= YPhase_Ioun_Stone.cs 107 13
+~ YPhase_Ioun_Stone.cs 120 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 110], " }"]
+= YPhase_Ioun_Stone.cs 121 137

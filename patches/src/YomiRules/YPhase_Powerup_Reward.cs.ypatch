@@ -1,0 +1,27 @@
+# ypatch 1
+target src/YomiRules/YPhase_Powerup_Reward.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_Ability.cs 8ad652badb564de27d1961d9b39463a5657606073cf92c499234e66bfcd9afdf
+base YPhase_Powerup_Reward.cs cf80d9b1843c8bf08ea2155f777c87527c1d6f04824e562c9182c5654f3b94a4
+ops
+= YPhase_Powerup_Reward.cs 1 72
+~ YPhase_Powerup_Reward.cs 73 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 86], " }"]
+= YPhase_Powerup_Reward.cs 74 56
+~ YPhase_Powerup_Reward.cs 130 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 117], " }"]
+= YPhase_Powerup_Reward.cs 131 5
+~ YPhase_Powerup_Reward.cs 136 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 85], " }"]
+= YPhase_Powerup_Reward.cs 137 206
+~ YPhase_Powerup_Reward.cs 343 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 101], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Powerup_Reward.cs 345 4
+~ YPhase_Powerup_Reward.cs 349 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 93], " }"]
+= CardData.cs 434 1
+= YPhase_Powerup_Reward.cs 351 9
+~ YPhase_Powerup_Reward.cs 360 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 106], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Ability.cs 361 3

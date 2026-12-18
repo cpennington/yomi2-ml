@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialActionDrawNormalAttacks.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialActionDrawNormalAttacks.cs d316838da9684c11cecb48dc9d05c1bac3a902262fa2ebc6d949ed0dd5082963
+ops
+= TutorialActionDrawNormalAttacks.cs 1 36

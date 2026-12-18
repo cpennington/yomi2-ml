@@ -1,0 +1,15 @@
+# ypatch 1
+target src/YomiRules/YPhase_TurnStartFirst.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_TurnStartFirst.cs 95e7bd86f1cd3458a9d18edc0fd2ef8da0c9e369d7a149fe792614269c1c2f7b
+ops
+= YPhase_TurnStartFirst.cs 1 58
+~ YPhase_TurnStartFirst.cs 59 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 57], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 1
+= AICardPlay.cs 37 1

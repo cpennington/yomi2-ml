@@ -1,0 +1,10 @@
+<Project>
+  <!-- Written by python/setup_game.py (git-ignored): YomiGameDir for this machine's install. -->
+  <Import Project="$(MSBuildThisFileDirectory)game.local.props" Condition="Exists('$(MSBuildThisFileDirectory)game.local.props')" />
+  <PropertyGroup>
+    <!-- Game install. DLLs are referenced in place and never committed. python/setup_game.py writes this machine's
+         folder to game.local.props; else Steam's default folder, or dotnet build -p:YomiGameDir=... -->
+    <YomiGameDir Condition="'$(YomiGameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Yomi 2</YomiGameDir>
+    <YomiManagedDir Condition="'$(YomiManagedDir)' == ''">$(YomiGameDir)\Yomi2_Data\Managed</YomiManagedDir>
+  </PropertyGroup>
+</Project>

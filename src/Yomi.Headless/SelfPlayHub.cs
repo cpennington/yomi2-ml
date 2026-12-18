@@ -1,0 +1,981 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Runtime.InteropServices;
+
+namespace Yomi.Headless;
+
+/// <summary>
+/// selfplay-hub: plays batches of games with the policy networks on the GPU in this process, instead of in Python
+/// (python/hub.py drives it). It runs the selfplay-serve worker processes the old Python driver (full_bridge.py run_mixed, removed) ran,
+/// with the same frames, seeds and gathering, but a round trip from a worker's frame to its actions costs well
+/// under a millisecond here instead of several in the Python loop, and games are mostly waiting on that.
+///
+/// Control: one JSON object per line on stdin, one JSON reply per line on stdout.
+///   {"cmd": "play", "nets": {"learner": ["w.bin", "token"], ...}, "specs": [[agent0, agent1, games, seed,
+///    learner seat (-1: every net seat), other net key or null], ...], "k": 64, "record": true,
+///    "feature_limit": 0, "greedy": false, "seed": 1, "rows": "out.bin"}
+///   -> {"results": [[spec, game, seed, winner, turns, c0, c1, g0, g1], ...], "rows": n, "prof": {...}}
+///   {"cmd": "forward", "weights": "w.bin", "input": "x.bin", "out": "y.bin"}   (test: logits and raw value)
+///   {"cmd": "quit"}
+/// Weights files: see GpuMlp.ReadWeights. A net is reloaded when its token changes.
+/// Remote workers: with YOMI_HUB_LISTEN (or data/remote-workers.txt) the hub also takes game workers on other PCs
+/// (remote-workers, see docs/remote-workers.md), with local backup copies of their last jobs.
+/// Learner rows file (record): int32 n, nf, na; int64 key[n] (spec * 1e6 + game); int32 actor[n], action[n];
+/// float32 logp[n], value[n]; int32 nnz[n]; uint16 col[sum]; float32 val[sum]; uint8 mask[n, ceil(na / 8)]
+/// (bits most significant first, as numpy.packbits).
+/// </summary>
+public static unsafe partial class SelfPlayHub
+{
+    sealed class Frame
+    {
+        public int N, NRes; public bool Done;
+        public int[] Meta, Nnz, Off; public ushort[] Col; public float[] Val; public byte[] Mask; public int[] Res;
+        public List<int[]> HostRes; public Rows HostRows;   // a GPU host's finished job (no rows to run; see GpuHosts)
+    }
+
+    sealed class W
+    {
+        public Process P; public Stream In, Out; public int Spec, Off;   // the job it plays: spec, first game index
+        public readonly AutoResetEvent Go = new(false); public volatile bool Stop;
+        // a worker on another PC (remote-workers): no process here (P is null), frames over TCP
+        public bool Remote, Dead; public string Name; public System.Net.Sockets.TcpClient Tcp;
+        public Att A;        // the job copy it plays
+        public bool Abort;   // that copy lost (another finished the job first): abandon it at its next frame
+        public bool Draining;   // the call is over but it still owes the end of an abandoned job (its reader handles it)
+        public bool HasReader; public int Gen;   // a reader thread in this call; which one is current
+        // a slot of a GPU host (another PC that plays whole jobs on its own GPU, see SelfPlayHub.GpuHosts.cs): its
+        // jobs go out as messages and come back finished, as one Done frame each through Inbox
+        public HostConn Host; public int HostSlot, Seq;
+        public BlockingCollection<(Frame f, Exception e)> Inbox;
+    }
+
+    /// <summary>Games [Off, Off + N) of spec Spec. Played once, or by a remote worker and a local backup copy.</summary>
+    sealed class Job(int spec, int off, int n)
+    {
+        public readonly int Spec = spec, Off = off, N = n; public bool Done; public readonly List<Att> Live = new();
+    }
+
+    /// <summary>One copy of a job on a worker. A local worker's only copy writes straight into the call's results and
+    /// rows (as before remote workers); a remote copy or a backup copy keeps its own until it is the first to finish.</summary>
+    sealed class Att
+    {
+        public Job J; public W W; public bool Backup, Buffered; public long Start;
+        public List<int[]> Results; public Rows Rows;
+    }
+
+    /// <summary>Recorded learner rows (see the rows file).</summary>
+    sealed class Rows
+    {
+        public readonly List<long> Key = new(); public readonly List<int> Actor = new(), Act = new(), Nnz = new();
+        public readonly List<float> Lp = new(), V = new(), Val = new(); public readonly List<ushort> Col = new();
+        public readonly List<byte> Mask = new();
+        public void AddTo(Rows o)
+        {
+            o.Key.AddRange(Key); o.Actor.AddRange(Actor); o.Act.AddRange(Act); o.Nnz.AddRange(Nnz); o.Lp.AddRange(Lp);
+            o.V.AddRange(V); o.Val.AddRange(Val); o.Col.AddRange(Col); o.Mask.AddRange(Mask);
+        }
+    }
+
+    /// <summary>A batch in flight: its frames, rows per net, GPU buffers and the event that marks it done.</summary>
+    sealed class Slot(HubBatch hb)
+    {
+        public readonly HubBatch Hb = hb; public readonly IntPtr Ev = Cuda.Event();
+        // timing events of a sampled batch (every 16th): before the upload, after it, after the download
+        public readonly IntPtr T0 = Cuda.TimedEvent(), T1 = Cuda.TimedEvent(), T2 = Cuda.TimedEvent(); public bool Timed;
+        public readonly List<(W w, Frame f, Exception e)> Batch = new(); public readonly List<int> FBase = new();
+        public List<(int fi, int r)>[] RowsOf; public int[] NetOff; public int NLearn; public readonly List<Rows> Dst = new();
+        public void Reset(int nn)
+        {
+            if (RowsOf?.Length != nn) { RowsOf = Enumerable.Range(0, nn).Select(_ => new List<(int, int)>()).ToArray(); NetOff = new int[nn]; }
+        }
+    }
+
+    static int NF, NA;
+    static readonly ConcurrentQueue<string> workerProfiles = new();
+    static readonly List<W> idle = new();
+    static string exe;
+    static System.IO.MemoryMappedFiles.MemoryMappedFile rowsMap; static long rowsMapCap; static string rowsMapName; static int rowsMapGen;
+
+    public static int Run(IReadOnlyDictionary<string, string> opts, string repoRoot)
+    {
+        exe = Environment.ProcessPath;
+        var stdout = Console.Out; Console.SetOut(Console.Error);
+        Cuda.Load(opts.GetValueOrDefault("cuda", Cuda.DefaultDir(repoRoot)));
+        var stream = Cuda.Stream(); var blas = Cuda.Blas(stream);
+        // the NVRTC target: --arch, YOMI_CUDA_ARCH, else from the device (compute_120 on an RTX 50xx, compute_75 on a GTX 16xx)
+        string arch = opts.GetValueOrDefault("arch", Environment.GetEnvironmentVariable("YOMI_CUDA_ARCH") ?? "auto");
+        if (arch == "auto") arch = Cuda.DeviceArch();
+        Log($"GPU target {arch}");
+        var nets = new Dictionary<string, (string token, GpuMlp net)>();
+        { var w = Spawn(); NF = w.nf; NA = w.na; idle.Add(w.w); }   // learn the encoder's sizes
+        StartListener(repoRoot);
+        var slots = new[] { new Slot(new HubBatch(NA, stream, arch)), new Slot(new HubBatch(NA, stream, arch)) };
+        stdout.WriteLine(JsonSerializer.Serialize(new { ready = true, features = NF, actions = NA })); stdout.Flush();
+        string line;
+        while ((line = Console.In.ReadLine()) != null)
+        {
+            using var doc = JsonDocument.Parse(line); var c = doc.RootElement;
+            string cmd = c.GetProperty("cmd").GetString();
+            if (cmd == "quit") break;
+            object reply;
+            try
+            {
+                if (cmd == "forward") reply = Forward(c, stream, blas, arch);
+                else if (cmd == "play") reply = Play(c, nets, slots, stream, blas, arch);
+                else reply = new { error = "unknown command " + cmd };
+            }
+            catch (Exception e) { reply = new { error = e.ToString() }; }
+            stdout.WriteLine(JsonSerializer.Serialize(reply)); stdout.Flush();
+        }
+        foreach (var w in idle) { try { w.In.Close(); w.P.WaitForExit(10000); } catch { } }
+        lock (remoteIdle) foreach (var w in remoteIdle) { try { w.Tcp.Close(); } catch { } }
+        return 0;
+    }
+
+    // ---- remote workers (remote-workers on another PC; see RemoteWorkers and docs/remote-workers.md)
+    static readonly List<W> remoteIdle = new();   // connected and between calls (lock it)
+    static int remoteRefused;
+
+    static void Log(string s) => Console.Error.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} selfplay-hub: {s}");
+
+    /// <summary>With YOMI_HUB_LISTEN=host:port (e.g. 0.0.0.0:7788), accepts remote workers; YOMI_HUB_TOKEN is their
+    /// password (required unless the address is a loopback one). Without them, data/remote-workers.txt (LISTEN=... and
+    /// TOKEN=... lines) sets both, so a running league's next stage picks remote workers up. A hub that cannot listen
+    /// (bad setting, or the port taken by another hub) plays on with its own workers. Workers that join during a call
+    /// play from the next. WORKERS=off (or YOMI_HUB_WORKERS=off) makes the hub serve only: it answers the HTTP
+    /// downloads and /report (HubHttp) but refuses every worker and GPU host with a reason that starts "serve-only",
+    /// which makes remote-workers exit with code 5 so the launcher waits long before asking again.</summary>
+    static void StartListener(string repoRoot)
+    {
+        try { Listen(repoRoot); }
+        catch (Exception e) { Log($"not listening for remote workers: {e.GetType().Name}: {e.Message}"); }
+    }
+
+    static void Listen(string repoRoot)
+    {
+        var listen = Environment.GetEnvironmentVariable("YOMI_HUB_LISTEN");
+        string token = Environment.GetEnvironmentVariable("YOMI_HUB_TOKEN") ?? "";
+        string workers = Environment.GetEnvironmentVariable("YOMI_HUB_WORKERS") ?? "";
+        var cfg = Path.Combine(repoRoot, "data", "remote-workers.txt");
+        if (string.IsNullOrEmpty(listen) && File.Exists(cfg))
+            foreach (var line in File.ReadAllLines(cfg))
+            {
+                int eq = line.IndexOf('='); if (eq <= 0 || line.TrimStart().StartsWith('#')) continue;
+                string key = line[..eq].Trim().ToUpperInvariant(), val = line[(eq + 1)..].Trim();
+                if (key == "LISTEN") listen = val; else if (key == "TOKEN" && token == "") token = val;
+                else if (key == "WORKERS" && workers == "") workers = val;
+            }
+        if (string.IsNullOrEmpty(listen) || listen == "off") return;
+        int colon = listen.LastIndexOf(':');
+        var addr = colon > 0 ? System.Net.IPAddress.Parse(listen[..colon].Trim('[', ']')) : System.Net.IPAddress.Any;
+        int port = int.Parse(colon >= 0 ? listen[(colon + 1)..] : listen);
+        if (token == "" && !System.Net.IPAddress.IsLoopback(addr))
+        {
+            Log($"not listening on {listen}: set a token (YOMI_HUB_TOKEN or TOKEN= in {cfg}) to listen beyond this PC");
+            return;
+        }
+        string reason = null;
+        bool serveOnly = workers.Trim().ToLowerInvariant() is "off" or "0" or "no" or "false";
+        if (serveOnly) reason = RemoteWorkers.ServeOnly + ": this hub serves downloads and reports only and takes no remote workers or GPU hosts (WORKERS=off)";
+        else if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YOMI_BELIEF"))) reason = "the hub's workers use YOMI_BELIEF (a local file)";
+        var id = RemoteWorkers.BuildId(repoRoot);
+        var env = string.Concat(RemoteWorkers.WorkerEnv.Select(v => Environment.GetEnvironmentVariable(v) is string x ? $"{v}={x}\n" : ""));
+        var l = new System.Net.Sockets.TcpListener(addr, port);
+        l.Start();
+        Log(serveOnly ? $"serving downloads and reports only (WORKERS=off) on {addr}:{port}, build {Convert.ToHexString(id)[..16]}"
+                      : $"listening for remote workers on {addr}:{port}, build {Convert.ToHexString(id)[..16]}");
+        new Thread(() =>
+        {
+            while (true)
+            {
+                System.Net.Sockets.TcpClient c;
+                try { c = l.AcceptTcpClient(); } catch (Exception e) { Log("listener stopped: " + e.Message); return; }
+                new Thread(() => Join(c, id, token, env, reason, repoRoot)) { IsBackground = true }.Start();
+            }
+        }) { IsBackground = true }.Start();
+    }
+
+    static void Join(System.Net.Sockets.TcpClient c, byte[] id, string token, string env, string reason, string repoRoot)
+    {
+        string who = c.Client.RemoteEndPoint?.ToString() ?? "?";
+        try
+        {
+            c.NoDelay = true;
+            c.Client.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.KeepAlive, true);
+            var ns = c.GetStream(); ns.ReadTimeout = 15_000; ns.WriteTimeout = 15_000;
+            var br = new BinaryReader(ns); var bw = new BinaryWriter(ns);
+            var first = br.ReadBytes(4);
+            if (first.Length == 4 && (first.AsSpan().SequenceEqual("GET "u8) || first.AsSpan().SequenceEqual("POST"u8)))
+            {   // the laptop's launcher (docs/remote-workers.md): this build's id, its worker zip, the launcher, reports
+                HubHttp.Serve(c, ns, who, id, token, repoRoot, Log, first[0] == (byte)'P');
+                return;
+            }
+            if (first.Length < 4) throw new EndOfStreamException();
+            int magic = BitConverter.ToInt32(first);
+            if (magic != RemoteWorkers.Magic) throw new InvalidDataException($"not a remote worker (magic {magic:X})");
+            int ver = br.ReadInt32(); var theirs = br.ReadBytes(32); int flags = br.ReadInt32();
+            string tok = RemoteWorkers.ReadString(br, 4096), name = RemoteWorkers.ReadString(br, 256);
+            int slots = (flags & RemoteWorkers.FlagGpuHost) != 0 ? br.ReadInt32() : 0;
+            if (slots < 0 || slots > 256) throw new InvalidDataException($"{slots} host slots");
+            who = $"{name} ({who})";
+            string no = reason;
+            if (no == null && ver != RemoteWorkers.Version) no = $"protocol version {ver}, the hub speaks {RemoteWorkers.Version}";
+            if (no == null && !theirs.AsSpan().SequenceEqual(id))
+                no = $"different build: worker {Convert.ToHexString(theirs)[..16]}, hub {Convert.ToHexString(id)[..16]} (copy the hub's build to that PC)";
+            if (no == null && !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(TokenHash(tok), TokenHash(token)))
+                no = "wrong token";
+            if (no != null)
+            {
+                bw.Write(1); RemoteWorkers.WriteString(bw, no); bw.Flush();
+                // a refused remote retries every minute: log the first refusals, then every 100th
+                int k = Interlocked.Increment(ref remoteRefused);
+                if (k <= 20 || k % 100 == 0) Log($"refused remote worker {who}: {no}");
+                c.Close(); return;
+            }
+            if (slots > 0)
+            {
+                // a GPU host's own hub reads these from its environment (a worker gets them as arguments)
+                string henv = env + string.Concat(new[] { "YOMI_MAX_MOVES", "YOMI_TRACE_AT" }.Select(v => Environment.GetEnvironmentVariable(v) is string x ? $"{v}={x}\n" : ""));
+                bw.Write(0); RemoteWorkers.WriteString(bw, henv); bw.Flush();
+                JoinHost(c, ns, name, who, slots);
+                return;
+            }
+            bw.Write(0); RemoteWorkers.WriteString(bw, env); bw.Flush();
+            Stream from = (flags & 1) != 0 ? new System.IO.Compression.DeflateStream(ns, System.IO.Compression.CompressionMode.Decompress) : ns;
+            var w = new W { Remote = true, Name = name, Tcp = c, In = ns, Out = new BufferedStream(from, 1 << 20) };
+            ns.ReadTimeout = 300_000;   // the worker starts first (engine, encoder, JIT): slow on a small laptop
+            var h = ReadInts(w.Out, 3);
+            if (h[0] != 0x59324E56 || h[1] != NF || h[2] != NA)
+                throw new InvalidDataException($"worker header {h[0]:X} {h[1]} features {h[2]} actions, the hub has {NF} and {NA}");
+            ReadFrame(w.Out);   // the empty first batch
+            ns.ReadTimeout = Timeout.Infinite; ns.WriteTimeout = 60_000;
+            int count;
+            lock (remoteIdle) { remoteIdle.Add(w); count = remoteIdle.Count; }
+            Log($"remote worker {who} joined ({count} waiting for the next call)");
+        }
+        catch (Exception e)
+        {
+            Log($"remote worker {who} not added: {e.GetType().Name}: {e.Message}");
+            try { c.Close(); } catch { }
+        }
+        static byte[] TokenHash(string s) => System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s));
+    }
+
+    static object Forward(JsonElement c, IntPtr stream, IntPtr blas, string arch)
+    {
+        var sd = GpuMlp.Widen(GpuMlp.ReadWeights(c.GetProperty("weights").GetString()), NF);
+        using var r = new BinaryReader(File.OpenRead(c.GetProperty("input").GetString()));
+        int n = r.ReadInt32(), nf = r.ReadInt32();
+        var rowptr = new int[n + 1]; for (int i = 0; i <= n; i++) rowptr[i] = r.ReadInt32();
+        var col = new int[rowptr[n]]; for (int i = 0; i < col.Length; i++) col[i] = r.ReadInt32();
+        var val = new float[rowptr[n]]; for (int i = 0; i < val.Length; i++) val[i] = r.ReadSingle();
+        using var net = new GpuMlp(sd, n, stream, blas, arch);
+        var o = net.Forward(n, rowptr, col, val);
+        var sw = Stopwatch.StartNew(); for (int i = 0; i < 20; i++) net.Forward(n, rowptr, col, val);
+        using var f = File.Create(c.GetProperty("out").GetString());
+        f.Write(new ReadOnlySpan<byte>(o, n * (net.Actions + 1) * 4));
+        return new { rows = n, ms_per_forward = sw.Elapsed.TotalMilliseconds / 20 };
+    }
+
+    // ---- workers (selfplay-serve --persistent)
+    static (W w, int nf, int na) Spawn()
+    {
+        var psi = new ProcessStartInfo(exe, "selfplay-serve --persistent --games 0")
+        { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        // The hub's workers live a whole stage (around 100+ plays), so tiered compilation with dynamic PGO pays for its
+        // slow first plays (about 35 CPU-s per worker set) with code about 5-8% faster after; YOMI_WORKER_PGO=0 turns
+        // it off (the csproj's no-tiering default, chosen for one-iteration workers, still applies everywhere else).
+        if (Environment.GetEnvironmentVariable("YOMI_WORKER_PGO") != "0" && Environment.GetEnvironmentVariable("DOTNET_TieredCompilation") == null)
+            psi.Environment["DOTNET_TieredCompilation"] = "1";
+        var p = Process.Start(psi);
+        p.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data != null && e.Data.StartsWith("profile:")) workerProfiles.Enqueue(e.Data);
+            else if (e.Data != null && (e.Data.StartsWith("trace ") || e.Data.StartsWith("capped "))) Console.Error.WriteLine(e.Data);   // YOMI_TRACE_AT, games at the move cap
+        };
+        p.BeginErrorReadLine();
+        var w = new W { P = p, In = p.StandardInput.BaseStream, Out = new BufferedStream(p.StandardOutput.BaseStream, 1 << 20) };
+        var h = ReadInts(w.Out, 3);
+        if (h[0] != 0x59324E56) throw new InvalidDataException("worker header " + h[0].ToString("X"));
+        NF = h[1]; NA = h[2];
+        ReadFrame(w.Out);   // the empty first batch
+        return (w, h[1], h[2]);
+    }
+
+    static void ReadExact(Stream s, Span<byte> b) => s.ReadExactly(b);
+
+    static int[] ReadInts(Stream s, int n)
+    {
+        var a = new int[n]; ReadExact(s, MemoryMarshal.AsBytes(a.AsSpan())); return a;
+    }
+
+    static Frame ReadFrame(Stream s)
+    {
+        var h = ReadInts(s, 3);
+        var f = new Frame { N = Math.Max(0, h[0]), NRes = h[1], Done = h[0] < 0 };
+        if (f.N > 1 << 16 || f.NRes < 0 || f.NRes > 1 << 16) throw new InvalidDataException($"frame of {h[0]} rows, {h[1]} results");
+        if (h[2] != 0) throw new InvalidDataException("search frames are not supported by the hub");
+        f.Meta = ReadInts(s, 3 * f.N); f.Nnz = ReadInts(s, f.N);
+        f.Off = new int[f.N + 1];
+        for (int i = 0; i < f.N; i++) { if (f.Nnz[i] < 0) throw new InvalidDataException("negative row length"); f.Off[i + 1] = f.Off[i] + f.Nnz[i]; }
+        int tot = f.Off[f.N];
+        if (tot < 0 || tot > f.N * Math.Max(NF, 1)) throw new InvalidDataException($"frame with {tot} features in {f.N} rows");
+        f.Col = new ushort[tot]; ReadExact(s, MemoryMarshal.AsBytes(f.Col.AsSpan()));
+        f.Val = new float[tot]; ReadExact(s, MemoryMarshal.AsBytes(f.Val.AsSpan()));
+        f.Mask = new byte[f.N * NA]; ReadExact(s, f.Mask);
+        f.Res = ReadInts(s, 8 * f.NRes);
+        return f;
+    }
+
+    static void StartJob(W w, string args)
+    {
+        var b = System.Text.Encoding.UTF8.GetBytes(args);
+        w.In.Write(BitConverter.GetBytes(b.Length)); w.In.Write(b); w.In.Flush();
+    }
+
+    static void Send(W w, ReadOnlySpan<int> actions)
+    {
+        int n = actions.Length;
+        var buf = new byte[8 + 4 * n];
+        BitConverter.TryWriteBytes(buf.AsSpan(0, 4), n);
+        MemoryMarshal.AsBytes(actions).CopyTo(buf.AsSpan(4));
+        BitConverter.TryWriteBytes(buf.AsSpan(4 + 4 * n, 4), 0);   // no search values
+        w.In.Write(buf); w.In.Flush();
+    }
+
+    static GpuMlp Net(Dictionary<string, (string token, GpuMlp net)> nets, string key, JsonElement spec, int maxRows,
+                      IntPtr stream, IntPtr blas, string arch)
+    {
+        string path = spec[0].GetString(), token = spec[1].GetString();
+        if (path.StartsWith("ens:"))   // an ensemble (2026-12-17): "ens:<weights file>|<weights file>|...", the members' logits averaged at every decision
+        {
+            if (nets.TryGetValue(key, out var old) && old.token == token && old.net.MaxRows >= maxRows) return old.net;
+            if (old.net != null) { DropGraphs(old.net); old.net.Dispose(); }
+            var files = path.Substring(4).Split('|');
+            var first = new GpuMlp(GpuMlp.Widen(GpuMlp.ReadWeights(files[0]), NF), maxRows, stream, blas, arch);
+            first.Extra = files.Skip(1).Select(f => new GpuMlp(GpuMlp.Widen(GpuMlp.ReadWeights(f), NF), maxRows, stream, blas, arch)).ToList();
+            nets[key] = (token, first);
+            return first;
+        }
+        bool have = nets.TryGetValue(key, out var e) && e.net.MaxRows >= maxRows && e.net.Extra == null;
+        if (have && e.token == token) return e.net;
+        var sd = GpuMlp.Widen(GpuMlp.ReadWeights(path), NF);
+        if (have && e.net.TryLoad(sd)) { nets[key] = (token, e.net); return e.net; }   // same buffers: its graphs still hold
+        if (e.net != null) { DropGraphs(e.net); e.net.Dispose(); }
+        var net = new GpuMlp(sd, maxRows, stream, blas, arch);
+        nets[key] = (token, net);
+        return net;
+    }
+
+    // A league stage picks a few of dozens of past checkpoints each call, and every net kept stays on the GPU with its
+    // recorded graphs (about 100 MB each): kept forever they grew the hub past 5 GB. Nets this call does not use go,
+    // least recently used first, once more than YOMI_HUB_KEEP_NETS (default 8) are loaded; one picked again is
+    // loaded again (the same weights, so the same games).
+    static readonly Dictionary<string, long> netUsed = new();
+    static long netClock;
+
+    static void EvictNets(Dictionary<string, (string token, GpuMlp net)> nets, List<string> use)
+    {
+        foreach (var key in use) netUsed[key] = ++netClock;
+        int keep = KeepNets();
+        foreach (var key in nets.Keys.Where(key => !use.Contains(key)).OrderBy(key => netUsed.GetValueOrDefault(key))
+                                     .Take(Math.Max(0, nets.Count - Math.Max(keep, use.Count))).ToList())
+        {
+            DropGraphs(nets[key].net); nets[key].net.Dispose(); nets.Remove(key); netUsed.Remove(key);
+        }
+    }
+
+    // Recorded graphs: per net slot, net, padded row count, feature limit and greedy flag, one net's gather, layers,
+    // head and sampling. They hold buffer addresses, so they go when a net or the batch buffers are replaced.
+    static readonly Dictionary<(HubBatch hb, GpuMlp net, int ni, int rows, int limit, bool greedy), IntPtr> graphs = new();
+    static readonly Dictionary<HubBatch, int> graphsGen = new();
+
+    static void DropGraphs(GpuMlp net = null, HubBatch hb = null)
+    {
+        foreach (var k in graphs.Keys.Where(k => (net == null || k.net == net) && (hb == null || k.hb == hb)).ToList())
+        { Cuda.GraphExecDestroy(graphs[k]); graphs.Remove(k); }
+    }
+
+    /// <summary>Rows a graph runs for n rows: multiples of 32 up to 256, then of 128 (at most max).</summary>
+    static int Bucket(int n, int max) => Math.Min(max, n <= 256 ? (n + 31) / 32 * 32 : (n + 127) / 128 * 128);
+
+    static void Append<T>(List<T> l, ReadOnlySpan<T> s)
+    {
+        int n = l.Count; CollectionsMarshal.SetCount(l, n + s.Length); s.CopyTo(CollectionsMarshal.AsSpan(l)[n..]);
+    }
+
+    /// <summary>A row's features, without those at or past limit (0: keep all).</summary>
+    static void AppendFeatures(List<ushort> col, List<float> val, ReadOnlySpan<ushort> c, ReadOnlySpan<float> v, int limit)
+    {
+        if (limit <= 0 || limit > ushort.MaxValue) { Append(col, c); Append(val, v); return; }
+        // One pass into room for the whole row, then trimmed: a search and two list appends per dropped column (rows
+        // carry dozens past the limit) made this about a third of the hub thread's time.
+        int n0 = col.Count, m = 0;
+        CollectionsMarshal.SetCount(col, n0 + c.Length); CollectionsMarshal.SetCount(val, n0 + c.Length);
+        var dc = CollectionsMarshal.AsSpan(col).Slice(n0, c.Length); var dv = CollectionsMarshal.AsSpan(val).Slice(n0, c.Length);
+        for (int i = 0; i < c.Length; i++)
+        {
+            ushort ci = c[i];
+            if (ci < limit) { dc[m] = ci; dv[m] = v[i]; m++; }
+        }
+        CollectionsMarshal.SetCount(col, n0 + m); CollectionsMarshal.SetCount(val, n0 + m);
+    }
+
+    static object Play(JsonElement c, Dictionary<string, (string token, GpuMlp net)> nets, Slot[] slots, IntPtr stream, IntPtr blas, string arch)
+    {
+        var t0 = Stopwatch.StartNew();
+        int k = c.GetProperty("k").GetInt32();
+        bool record = c.GetProperty("record").GetBoolean(), greedy = c.TryGetProperty("greedy", out var g) && g.GetBoolean();
+        int limit = c.TryGetProperty("feature_limit", out var fl) ? fl.GetInt32() : 0;
+        // the recorded rows keep features up to record_feature_limit (default: the learner's limit); e.g. 0 keeps the
+        // oracle columns for a training-only critic while the learner plays without them
+        int recLimit = c.TryGetProperty("record_feature_limit", out var rfl) ? rfl.GetInt32() : limit;
+        ulong seed = (ulong)(c.TryGetProperty("seed", out var sd) ? sd.GetInt64() : 1), drawn = 0;
+        double gatherFrac = c.TryGetProperty("gather_frac", out var gf) ? gf.GetDouble() : 0.5;
+        double gatherMs = c.TryGetProperty("gather_ms", out var gm) ? gm.GetDouble() : 0.5;
+        bool wprof = c.TryGetProperty("profile", out var pf) && pf.GetBoolean();
+        workerProfiles.Clear();
+        var specs = c.GetProperty("specs").EnumerateArray().ToList();
+        int S = specs.Count;
+        var lseat = specs.Select(s => s[4].GetInt32()).ToArray();
+        var oppKey = specs.Select(s => s[5].ValueKind == JsonValueKind.Null ? null : s[5].GetString()).ToArray();
+        // Remote workers connected now play in this call too (those joining during it, from the next).
+        List<W> remotes;
+        lock (remoteIdle) { remotes = remoteIdle.ToList(); remoteIdle.Clear(); }
+        int maxRows = (S + remotes.Count(w => w.Host == null)) * k;   // a GPU host's slots send no rows here
+        var netSpecs = c.GetProperty("nets");
+        var netKeys = new List<string> { "learner" }; netKeys.AddRange(oppKey.Where(o => o != null).Distinct());
+        EvictNets(nets, netKeys);
+        var mlp = netKeys.Select(key => Net(nets, key, netSpecs.GetProperty(key), maxRows, stream, blas, arch)).ToArray();
+        var specNet = oppKey.Select(o => o == null ? -1 : netKeys.IndexOf(o)).ToArray();
+        double tNets = t0.Elapsed.TotalSeconds;
+
+        // Workers: as many as specs, reused between calls. With "chunk" > 0 each spec's games are split into jobs of
+        // that many games, and a worker that finishes a job takes the next one, so no worker idles while another still
+        // has many games. A game is the same game wherever it is played (its setup and play follow from its seed), and
+        // results and rows keep the spec and game index they have with one job per spec.
+        int chunk = c.TryGetProperty("chunk", out var ch) ? ch.GetInt32() : 0;
+        var jobs = new LinkedList<Job>();
+        var allJobs = new List<Job>();
+        {
+            var per = new List<Queue<Job>>();
+            for (int i = 0; i < S; i++)
+            {
+                int n = specs[i][2].GetInt32(), step = chunk > 0 ? chunk : Math.Max(1, n);
+                var qi = new Queue<Job>();
+                for (int o = 0; o < n; o += step) qi.Enqueue(new Job(i, o, Math.Min(step, n - o)));
+                per.Add(qi);
+            }
+            // each spec's first job (one per worker), then the rest round-robin over specs
+            foreach (var qi in per) if (qi.Count > 0) jobs.AddLast(qi.Dequeue());
+            for (bool any = true; any;)
+            {
+                any = false;
+                foreach (var qi in per) if (qi.Count > 0) { jobs.AddLast(qi.Dequeue()); any = true; }
+            }
+            allJobs.AddRange(jobs);
+        }
+        // A remote worker takes at most YOMI_REMOTE_CHUNK games of a job (default 32; the rest stays queued), so a slow
+        // PC never holds a big piece at the end of a call.
+        // YOMI_MAX_MOVES: moves before a game is cut off with no winner (the worker's default is 1000); YOMI_TRACE_AT=N: workers
+        // print 40 moves of any game reaching N moves (to stderr)
+        string extraArgs = (Environment.GetEnvironmentVariable("YOMI_MAX_MOVES") is string mm ? $" --max-moves {int.Parse(mm)}" : "") +
+                           (Environment.GetEnvironmentVariable("YOMI_TRACE_AT") is string ta ? $" --trace-at {int.Parse(ta)}" : "") +
+                           (Environment.GetEnvironmentVariable("YOMI_TURN_BUDGET") is string tb ? $" --turn-budget {int.Parse(tb)}" : "") +
+                           (Environment.GetEnvironmentVariable("YOMI_NO_BACKOUT") == "1" ? " --no-backout 1" : "");
+        int remoteChunk = int.TryParse(Environment.GetEnvironmentVariable("YOMI_REMOTE_CHUNK"), out var rcv) ? rcv : 32;
+        int nW = Math.Min(S, jobs.Count);
+        while (idle.Count < nW) idle.Add(Spawn().w);
+        var ws = new List<W>();
+        var results = new List<int[]>();
+        var rows = new Rows();   // recorded learner rows
+        int active = 0, abortingRemote = 0;
+        int nRemote = 0, remoteGames = 0, backups = 0, backupWins = 0, remoteDropped = 0, aborted = 0;
+        var parked = new List<W>();   // workers of this call with nothing to do (their readers wait on Go)
+        var q = new BlockingCollection<(W w, Frame f, Exception e)>();
+
+        Job Take(bool remote)
+        {
+            var j = jobs.First.Value; jobs.RemoveFirst();
+            if (remote && remoteChunk > 0 && j.N > remoteChunk)
+            {
+                var rest = new Job(j.Spec, j.Off + remoteChunk, j.N - remoteChunk);
+                var piece = new Job(j.Spec, j.Off, remoteChunk);
+                allJobs.Remove(j); allJobs.Add(piece); allJobs.Add(rest); jobs.AddFirst(rest);
+                j = piece;
+            }
+            return j;
+        }
+        // Starts a copy of job j on w; false if w is a remote worker that has gone (then it is dropped).
+        bool Begin(W w, Job j, bool backup)
+        {
+            var a = new Att { J = j, W = w, Backup = backup, Buffered = w.Remote || backup, Start = Stopwatch.GetTimestamp() };
+            if (a.Buffered) { a.Results = new(); a.Rows = new(); } else { a.Results = results; a.Rows = rows; }
+            w.Spec = j.Spec; w.Off = j.Off; w.A = a; w.Abort = false;
+            j.Live.Add(a);
+            var sp = specs[j.Spec];
+            if (w.Host != null)
+            {
+                if (w.Host.Dead) { Drop(w, "host connection lost"); return false; }
+                HostJob(w, j, sp);
+                if (backup) backups++;
+                return true;
+            }
+            try
+            {
+                StartJob(w, $"--k {k} --games {j.N} --seed {sp[3].GetInt32() + j.Off} --schedule balanced --schedule-base 1 " +
+                            $"--agent0 {sp[0].GetString()} --agent1 {sp[1].GetString()} --search0 0 --search1 0" + (wprof ? " --profile" : "") + extraArgs +
+                            (sp.GetArrayLength() > 7 && sp[6].GetDouble() > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $" --aug-frac {sp[6].GetDouble()} --aug-turns {sp[7].GetInt32()}") : "") +
+                            ForceArgs(sp));
+            }
+            catch (Exception e) when (w.Remote) { Drop(w, "send failed: " + e.Message); return false; }
+            if (backup) backups++;
+            return true;
+        }
+        // A job for a GPU host's slot: the nets it needs (sent once per connection, by content hash), then the job.
+        var netHash = new Dictionary<string, string>();
+        string HashOf(string key)
+        {
+            if (!netHash.TryGetValue(key, out var h))
+                netHash[key] = h = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(netSpecs.GetProperty(key)[0].GetString())));
+            return h;
+        }
+        // Optional 9th element of a spec (2026-12-15): "--c1 5 --g1 2" fixes the character and gem of a seat for the whole job (the engine's own c0/g0/c1/g1 options),
+        // so a job can be "the opponent plays character 5". Only those four options with a number each are accepted; anything else is ignored.
+        static string ForceArgs(JsonElement sp)
+        {
+            if (sp.GetArrayLength() <= 8 || sp[8].ValueKind != JsonValueKind.String) return "";
+            var f = sp[8].GetString() ?? "";
+            return System.Text.RegularExpressions.Regex.IsMatch(f, @"^(--[cg][01] \d{1,3})( --[cg][01] \d{1,3}){0,3}$") ? " " + f : "";
+        }
+        void HostJob(W w, Job j, JsonElement sp)
+        {
+            string learner = HashOf("learner"), opp = oppKey[j.Spec] == null ? null : HashOf(oppKey[j.Spec]);
+            w.Host.SendNet(learner, netSpecs.GetProperty("learner")[0].GetString());
+            if (opp != null) w.Host.SendNet(opp, netSpecs.GetProperty(oppKey[j.Spec])[0].GetString());
+            w.Seq++;
+            var msg = new
+            {
+                slot = w.HostSlot, seq = w.Seq, agent0 = sp[0].GetString(), agent1 = sp[1].GetString(), games = j.N,
+                game_seed = sp[3].GetInt32() + j.Off, lseat = lseat[j.Spec], learner, opp, k, record, feature_limit = limit,
+                record_feature_limit = recLimit, greedy, seed = (long)(seed * 1_000_003UL + (ulong)j.Spec * 7919UL + (ulong)j.Off),
+                gather_frac = gatherFrac, gather_ms = gatherMs, force = ForceArgs(sp).Trim(),
+            };
+            w.Host.Send(HostConn.Job, JsonSerializer.SerializeToUtf8Bytes(msg));
+        }
+        // A remote worker that failed: its copy is dropped and, if no other copy is running, the job goes back to the
+        // front of the queue. The call never fails because of a remote worker.
+        void Drop(W w, string why)
+        {
+            if (w.Dead) return;
+            w.Dead = true; remoteDropped++;
+            Log($"remote worker {w.Name} dropped: {why}");
+            try { w.Tcp.Close(); } catch { }
+            if (parked.Remove(w)) { }
+            else { active--; if (w.Abort) abortingRemote--; }
+            var a = w.A; w.A = null; w.Abort = false;
+            if (a != null)
+            {
+                a.J.Live.Remove(a);
+                if (!a.J.Done && a.J.Live.Count == 0) jobs.AddFirst(a.J);
+            }
+            Rebalance();
+        }
+        void SendAbort(W w)
+        {
+            if (w.Host != null) return;   // a GPU host's job cannot be stopped: its result is dropped when it comes
+            try { w.In.Write(BitConverter.GetBytes(-1)); w.In.Flush(); }
+            catch (Exception e) when (w.Remote) { Drop(w, "send failed: " + e.Message); }
+        }
+        // The oldest running remote copy with no backup yet.
+        Job BackupCandidate()
+        {
+            Job best = null; long t = long.MaxValue;
+            foreach (var j in allJobs)
+                if (!j.Done && j.Live.Count == 1 && j.Live[0].W.Remote && !j.Live[0].W.Abort && j.Live[0].Start < t) { best = j; t = j.Live[0].Start; }
+            return best;
+        }
+        // Gives w (between jobs, its reader waiting on Go or parked) its next job: a queued one, else for a local worker
+        // a backup copy of a remote job, else it parks.
+        void Assign(W w, bool wasParked)
+        {
+            while (!w.Dead)
+            {
+                Job j = jobs.Count > 0 ? Take(w.Remote) : !w.Remote ? BackupCandidate() : null;
+                if (j == null) break;
+                if (!Begin(w, j, j.Live.Count > 0)) return;
+                if (wasParked) { parked.Remove(w); active++; }
+                if (w.HasReader) w.Go.Set(); else Reader(w);
+                return;
+            }
+            if (!wasParked && !w.Dead) { parked.Add(w); active--; }
+        }
+        // Parked local workers take queued jobs (one a remote worker dropped) or back up remote ones.
+        void Rebalance()
+        {
+            foreach (var w in parked.Where(w => !w.Remote).ToList())
+            {
+                if (!parked.Contains(w)) continue;
+                if (jobs.Count == 0 && BackupCandidate() == null) break;
+                Assign(w, true);
+            }
+        }
+        // The end of w's current copy (its final frame, or the end it was asked for): the first copy to finish a job
+        // counts, any other copy of it is abandoned; then w takes its next job.
+        void JobEnd(W w)
+        {
+            var a = w.A; w.A = null;
+            if (w.Abort) { w.Abort = false; aborted++; if (w.Remote) abortingRemote--; }
+            else if (!a.J.Done)
+            {
+                a.J.Done = true;
+                if (a.Buffered) { results.AddRange(a.Results); a.Rows.AddTo(rows); }
+                if (w.Remote) remoteGames += a.J.N;
+                if (a.Backup) backupWins++;
+                foreach (var o in a.J.Live)
+                    if (o != a && !o.W.Abort) { o.W.Abort = true; if (o.W.Remote) abortingRemote++; }
+            }
+            a.J.Live.Remove(a);
+            Assign(w, false);
+            Rebalance();
+        }
+        // Frames and errors that are not for the GPU: a remote worker's failure, the frames of an abandoned copy.
+        bool Handled((W w, Frame f, Exception e) x)
+        {
+            var w = x.w;
+            if (w.Dead) return true;
+            if (x.e != null)
+            {
+                if (!w.Remote) return false;   // a local worker's failure fails the call, as before
+                Drop(w, x.e.GetType().Name + ": " + x.e.Message); return true;
+            }
+            if (!w.Abort) return false;
+            if (x.f.Done) JobEnd(w); else SendAbort(w);
+            return true;
+        }
+        bool TryNext(out (W w, Frame f, Exception e) x, TimeSpan wait)
+        {
+            while (q.TryTake(out x, wait)) if (!Handled(x)) return true;
+            return false;
+        }
+        void Reader(W w)
+        {
+            int my = ++w.Gen; w.HasReader = true;
+            new Thread(() => ReadLoop(w, my)) { IsBackground = true }.Start();
+        }
+        void ReadLoop(W w, int my)
+        {
+            try
+            {
+                while (true)
+                {
+                    var f = w.Host != null ? HostFrame(w) : ReadFrame(w.Out);
+                    bool drain;
+                    lock (w) { drain = w.Draining; if (!drain) q.Add((w, f, null)); }
+                    if (drain) { DrainItem(w, f, null, true); if (f.Done) return; continue; }
+                    if (f.Done) { w.Go.WaitOne(); if (w.Stop || w.Gen != my) return; }
+                }
+            }
+            catch (Exception e)
+            {
+                bool drain;
+                lock (w) { drain = w.Draining; if (!drain) q.Add((w, null, e)); }
+                if (drain) DrainItem(w, null, e, true);
+            }
+        }
+
+        for (int i = 0; i < nW; i++)
+        {
+            var w = idle[^1]; idle.RemoveAt(idle.Count - 1); w.Stop = false; w.HasReader = false;
+            ws.Add(w); Begin(w, jobs.First.Value, false); jobs.RemoveFirst(); active++;
+        }
+        foreach (var w in remotes)
+        {
+            w.Stop = false; w.Draining = false; w.A = null; w.Abort = false; w.HasReader = false;
+            ws.Add(w); nRemote++;
+            if (jobs.Count == 0) { parked.Add(w); continue; }
+            active++; Begin(w, Take(true), false);   // a send that fails drops it (and counts it out again)
+        }
+        var localWs = ws.Where(w => !w.Remote).ToList();
+        TimeSpan Cpu() { var t = TimeSpan.Zero; foreach (var w in localWs) { w.P.Refresh(); t += w.P.TotalProcessorTime; } return t; }
+        var cpu0 = Cpu(); var me = Process.GetCurrentProcess(); var hubCpu0 = me.TotalProcessorTime;
+        foreach (var w in ws) if (!w.Dead && w.A != null) Reader(w);
+
+        int mb = (NA + 7) / 8;
+        // per-net rows of the batch
+        // Batches in flight: with the pipeline on, the next batch is gathered and queued while the GPU works on the
+        // last one (its workers wait for their actions; the others go on sending frames).
+        int nn = mlp.Length;
+        bool pipe = Environment.GetEnvironmentVariable("YOMI_HUB_PIPE") == "1";   // timed no faster: off unless asked
+        bool useGraphs = Environment.GetEnvironmentVariable("YOMI_HUB_GRAPHS") != "0";
+        foreach (var s in slots) s.Reset(nn);
+        Slot pend = null; int cur = 0;
+        int batches = 0, decisions = 0;
+        int nTimed = 0; double gIn = 0, gRun = 0, gWall = 0;   // sampled batches: GPU timeline of the upload and of nets + download, and the hub's wall time from upload to sync
+        long tSubmit = 0;
+        double tWait = 0, tGpu = 0, tCpu = 0, tBuild = 0, tFill = 0, tUp = 0, tNetQ = 0, tPost = 0; var sw = Stopwatch.StartNew(); double tSetup = t0.Elapsed.TotalSeconds;
+
+        void Finish(Slot s)
+        {
+            var hb = s.Hb; var batch = s.Batch; var fbase = s.FBase;
+            // The actions go back first, so the workers play on while the learner's rows are recorded (2026-12-15: recording
+            // first kept every worker of the batch waiting through it). Each frame's rows go to the job copy it belongs to,
+            // taken before the sends (a Done frame ends its copy in JobEnd; it carries no rows).
+            var dst = s.Dst; dst.Clear();
+            if (s.NLearn > 0) foreach (var (w, _, _) in batch) dst.Add(w.Dead ? null : w.A?.Rows);
+            for (int fi = 0; fi < batch.Count; fi++)
+            {
+                var (w, f, _) = batch[fi];
+                if (w.Dead) continue;
+                if (f.Done) JobEnd(w);
+                else if (w.Abort) SendAbort(w);
+                else
+                {
+                    try { Send(w, new ReadOnlySpan<int>(hb.Pick + fbase[fi], f.N)); }
+                    catch (Exception e) when (w.Remote) { Drop(w, "send failed: " + e.Message); }
+                }
+            }
+            if (s.NLearn > 0)
+            {
+                int li = 0;
+                foreach (var (fi, r) in s.RowsOf[0])
+                {
+                    var (w, f, _) = batch[fi]; int gr = fbase[fi] + r;
+                    var rw = w.Dead ? null : dst[fi];
+                    if (rw != null)
+                    {
+                        rw.Key.Add(w.Spec * 1_000_000L + w.Off + f.Meta[3 * r + 1]); rw.Actor.Add(f.Meta[3 * r + 2]);
+                        rw.Act.Add(hb.Pick[gr]); rw.Lp.Add(hb.Lp[gr]); rw.V.Add(hb.V[gr]);
+                        int c0 = rw.Col.Count;
+                        AppendFeatures(rw.Col, rw.Val, f.Col.AsSpan(f.Off[r], f.Nnz[r]), f.Val.AsSpan(f.Off[r], f.Nnz[r]), recLimit);
+                        rw.Nnz.Add(rw.Col.Count - c0);
+                        Append(rw.Mask, new ReadOnlySpan<byte>(hb.Bits + (long)li * mb, mb));
+                    }
+                    li++;
+                }
+            }
+        }
+
+        // Done when every job is: workers still abandoning a copy on another PC finish that after the call.
+        while (active - abortingRemote > 0 || pend != null)
+        {
+            sw.Restart();
+            var s = slots[cur]; var batch = s.Batch; batch.Clear();
+            int avail = active - (pend?.Batch.Count ?? 0);   // workers that may send a frame
+            if (pend == null)
+            {
+                var x0 = q.Take();
+                if (Handled(x0)) continue;
+                batch.Add(x0);
+            }
+            else
+            {
+                // a frame, or the last batch done on the GPU, whichever comes first
+                var spin = new SpinWait();
+                while (true)
+                {
+                    if (avail > 0 && TryNext(out var x0, TimeSpan.Zero)) { batch.Add(x0); break; }
+                    if (Cuda.EventDone(pend.Ev)) break;
+                    spin.SpinOnce(-1);
+                }
+                if (batch.Count == 0)
+                {
+                    tWait += sw.Elapsed.TotalSeconds; sw.Restart();
+                    Finish(pend); pend = null;
+                    tPost += sw.Elapsed.TotalSeconds; tCpu += sw.Elapsed.TotalSeconds;
+                    continue;
+                }
+            }
+            int hostBusy = 0;   // GPU host slots send one frame per job: not counted when waiting for a batch to fill
+            foreach (var w in ws) if (w.Host != null && w.A != null && !w.Dead) hostBusy++;
+            int target = Math.Max(1, (int)Math.Ceiling(gatherFrac * Math.Max(1, avail - hostBusy)));
+            var deadline = Stopwatch.GetTimestamp() + (long)(gatherMs / 1000 * Stopwatch.Frequency);
+            while (batch.Count < avail)
+            {
+                if (TryNext(out var x, TimeSpan.Zero)) { batch.Add(x); continue; }
+                long left = deadline - Stopwatch.GetTimestamp();
+                if (batch.Count >= target || left <= 0) break;
+                if (TryNext(out x, TimeSpan.FromTicks(Math.Max(1, left * TimeSpan.TicksPerSecond / Stopwatch.Frequency)))) batch.Add(x);
+                else break;
+            }
+            tWait += sw.Elapsed.TotalSeconds; sw.Restart();
+            foreach (var (_, _, e) in batch) if (e != null) throw new InvalidOperationException("worker failed", e);
+            batches++;
+            foreach (var (w, f, _) in batch)
+                if (!w.Dead)
+                {
+                    for (int i = 0; i < f.NRes; i++) { int[] x = [w.Spec, .. f.Res.AsSpan(8 * i, 8)]; x[1] += w.Off; w.A.Results.Add(x); }
+                    if (f.HostRes != null) { w.A.Results.AddRange(f.HostRes); f.HostRows?.AddTo(w.A.Rows); }
+                }
+            // The batch's frames go to the GPU as they are (concatenated: CSR, byte masks); each net gathers its rows
+            // there, and only the picks, log-probabilities and values come back (see HubBatch).
+            var hb = s.Hb; var rowsOf = s.RowsOf; var fbase = s.FBase; var netOff = s.NetOff;
+            foreach (var l in rowsOf) l.Clear();
+            fbase.Clear();
+            int total = 0, nnz = 0;
+            foreach (var (_, f, _) in batch) { total += f.N; nnz += f.Off[f.N]; }
+            hb.Ensure(Math.Max(total, maxRows), nnz, nn);
+            if (graphsGen.GetValueOrDefault(hb, -1) != hb.Gen) { DropGraphs(hb: hb); graphsGen[hb] = hb.Gen; }
+            {
+                int rr = 0, cc = 0;
+                for (int fi = 0; fi < batch.Count; fi++)
+                {
+                    var (w, f, _) = batch[fi];
+                    fbase.Add(rr);
+                    for (int r = 0; r < f.N; r++)
+                    {
+                        hb.Row[rr + r] = cc + f.Off[r];
+                        int actor = f.Meta[3 * r + 2];
+                        bool mine = lseat[w.Spec] < 0 || actor == lseat[w.Spec];
+                        int ni = mine ? 0 : specNet[w.Spec];
+                        if (ni < 0) throw new InvalidDataException($"spec {w.Spec}: a net seat with no network");
+                        rowsOf[ni].Add((fi, r));
+                    }
+                    int fn = f.Off[f.N];
+                    f.Col.AsSpan(0, fn).CopyTo(new Span<ushort>(hb.Col + cc, fn));
+                    f.Val.AsSpan(0, fn).CopyTo(new Span<float>(hb.Val + cc, fn));
+                    f.Mask.AsSpan(0, f.N * NA).CopyTo(new Span<byte>(hb.Mask + (long)rr * NA, f.N * NA));
+                    rr += f.N; cc += fn;
+                }
+                hb.Row[rr] = cc;
+                for (int ni = 0; ni < nn; ni++)
+                {
+                    int pos = ni * hb.CapRows, n = rowsOf[ni].Count;
+                    foreach (var (fi, r) in rowsOf[ni]) hb.Idx[pos++] = fbase[fi] + r;
+                    for (int j = n, b = Bucket(n, Math.Min(mlp[ni].MaxRows, hb.CapRows)); j < b; j++) hb.Idx[pos++] = -1;   // padding rows of its graph
+                    hb.Prm[1 + ni] = drawn; drawn += (ulong)n;
+                }
+                hb.Prm[0] = seed;
+            }
+            decisions += total;
+            s.NLearn = record ? rowsOf[0].Count : 0;
+            tFill += sw.Elapsed.TotalSeconds;
+            s.Timed = total > 0 && batches % 16 == 0;
+            if (s.Timed) { Cuda.EventRecord(s.T0, stream); tSubmit = Stopwatch.GetTimestamp(); }
+            if (total > 0)
+            {
+                hb.Upload(total, nnz, nn);
+                if (s.Timed) Cuda.EventRecord(s.T1, stream);
+                tUp += sw.Elapsed.TotalSeconds;
+                for (int ni = 0; ni < nn; ni++)   // all nets' passes and draws, then one wait
+                {
+                    int n = rowsOf[ni].Count; if (n == 0) continue;
+                    int lim = ni == 0 ? limit : 0; var net = mlp[ni];
+                    if (useGraphs)
+                    {
+                        int b = Bucket(n, Math.Min(net.MaxRows, hb.CapRows));
+                        var key = (hb, net, ni, b, lim, greedy);
+                        if (!graphs.TryGetValue(key, out var exec))
+                        {
+                            Cuda.BeginCapture(stream);
+                            hb.Sample(net.EnqueueGather(b, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), b, ni, greedy);
+                            graphs[key] = exec = Cuda.EndCapture(stream);
+                        }
+                        Cuda.GraphLaunch(exec, stream);
+                    }
+                    else hb.Sample(net.EnqueueGather(n, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), n, ni, greedy);
+                }
+                tNetQ += sw.Elapsed.TotalSeconds;
+                if (s.NLearn > 0) hb.Pack(s.NLearn, 0);
+                hb.Download(total, s.NLearn);
+                if (s.Timed) Cuda.EventRecord(s.T2, stream);
+            }
+            Cuda.EventRecord(s.Ev, stream);
+            tBuild += sw.Elapsed.TotalSeconds; tCpu += sw.Elapsed.TotalSeconds; sw.Restart();
+            if (pend != null)
+            {
+                Cuda.EventSync(pend.Ev);
+                tGpu += sw.Elapsed.TotalSeconds; sw.Restart();
+                Finish(pend); pend = null;
+                tPost += sw.Elapsed.TotalSeconds; tCpu += sw.Elapsed.TotalSeconds; sw.Restart();
+            }
+            if (pipe) { pend = s; cur ^= 1; }
+            else
+            {
+                Cuda.EventSync(s.Ev);
+                tGpu += sw.Elapsed.TotalSeconds; sw.Restart();
+                if (s.Timed)
+                {
+                    gWall += (Stopwatch.GetTimestamp() - tSubmit) / (double)Stopwatch.Frequency;
+                    gIn += Cuda.TimedMs(s.T0, s.T1) / 1000.0; gRun += Cuda.TimedMs(s.T1, s.T2) / 1000.0; nTimed++;
+                }
+                Finish(s);
+                tPost += sw.Elapsed.TotalSeconds; tCpu += sw.Elapsed.TotalSeconds;
+            }
+        }
+        // Remote workers still abandoning a copy: their readers take over (each answers its next frame with the end of
+        // the job, and the worker goes back to the pool once that is done); frames already queued are answered here.
+        var straggle = ws.Where(w => w.Remote && !w.Dead && w.Abort && !parked.Contains(w)).ToList();
+        foreach (var w in straggle) lock (w) w.Draining = true;
+        while (q.TryTake(out var x))
+            if (x.w.Draining) DrainItem(x.w, x.f, x.e, false);
+        foreach (var w in parked) if (w.HasReader) { w.Stop = true; w.Go.Set(); }
+        foreach (var w in parked.Where(w => !w.Remote)) idle.Add(w);
+        int pool;
+        lock (remoteIdle) { remoteIdle.AddRange(parked.Where(w => w.Remote && !w.Dead)); pool = remoteIdle.Count; }
+        if (allJobs.Any(j => !j.Done)) throw new InvalidOperationException($"{allJobs.Count(j => !j.Done)} jobs not played");
+        double tLoopEnd = t0.Elapsed.TotalSeconds;
+        int nrows = rows.Key.Count;
+        string shmName = null; long shmBytes = 0;
+        if (record)
+        {
+            void PutAll(Stream s)
+            {
+                var bw = new BinaryWriter(s);
+                bw.Write(nrows); bw.Write(NF); bw.Write(NA);
+                void Put<T>(List<T> l) where T : struct => bw.Write(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(l)));
+                Put(rows.Key); Put(rows.Actor); Put(rows.Act); Put(rows.Lp); Put(rows.V); Put(rows.Nnz); Put(rows.Col); Put(rows.Val); Put(rows.Mask);
+                bw.Flush();
+            }
+            if (c.TryGetProperty("rows_shm", out var shm) && shm.GetBoolean())
+            {
+                // Same bytes as the rows file, in shared memory that hub.py maps by name (kept until the next call).
+                shmBytes = 12L + 8L * nrows + 4L * nrows * 5 + 2L * rows.Col.Count + 4L * rows.Val.Count + rows.Mask.Count;
+                if (rowsMap == null || rowsMapCap < shmBytes)
+                {
+                    rowsMap?.Dispose();
+                    rowsMapCap = Math.Max(shmBytes, rowsMapCap * 2);
+                    rowsMapName = $"yomi-hub-rows-{Environment.ProcessId}-{++rowsMapGen}";
+                    rowsMap = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(rowsMapName, rowsMapCap);
+                }
+                using (var view = rowsMap.CreateViewStream(0, shmBytes)) PutAll(view);
+                shmName = rowsMapName;
+            }
+            else
+            {
+                using var fs = new BufferedStream(File.Create(c.GetProperty("rows").GetString()), 1 << 20);
+                PutAll(fs);
+            }
+        }
+        double tWrite = t0.Elapsed.TotalSeconds - tLoopEnd;
+        if (wprof) Thread.Sleep(200);   // let the last profile lines arrive
+        return new
+        {
+            results, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
+            prof = new { total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
+                         worker_cpu = (Cpu() - cpu0).TotalSeconds,
+                         gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,
+                         gpu_wall_ms = nTimed > 0 ? 1000 * gWall / nTimed : 0, hub_cpu = (me.TotalProcessorTime - hubCpu0).TotalSeconds,
+                         local = localWs.Count, remote = nRemote, remote_games = remoteGames, backups, backup_wins = backupWins,
+                         aborted, remote_dropped = remoteDropped, remote_pool = pool }
+        };
+    }
+
+    /// <summary>After a call: a remote worker abandoning a copy (Draining) answers its frames with the end of the job
+    /// and goes back to the pool when it has ended it.</summary>
+    static void DrainItem(W w, Frame f, Exception e, bool fromReader)
+    {
+        if (e != null) { w.Dead = true; try { w.Tcp.Close(); } catch { } Log($"remote worker {w.Name} dropped: {e.Message}"); return; }
+        if (!f.Done)
+        {
+            try { w.In.Write(BitConverter.GetBytes(-1)); w.In.Flush(); }
+            catch { w.Dead = true; try { w.Tcp.Close(); } catch { } }
+            return;
+        }
+        lock (w) { w.Draining = false; w.A = null; w.Abort = false; }
+        if (!fromReader) { w.Stop = true; w.Go.Set(); }   // its reader waits after a final frame
+        lock (remoteIdle) remoteIdle.Add(w);
+    }
+
+}

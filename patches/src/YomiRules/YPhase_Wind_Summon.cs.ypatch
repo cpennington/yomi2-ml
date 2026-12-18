@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Wind_Summon.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Wind_Summon.cs 3f43875463f78609cd2846b30622cc437ee037358e1fee750e8895d4e753f4be
+ops
+= YPhase_Wind_Summon.cs 1 50
+~ YPhase_Wind_Summon.cs 51 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Wind_Summon.cs 52 22

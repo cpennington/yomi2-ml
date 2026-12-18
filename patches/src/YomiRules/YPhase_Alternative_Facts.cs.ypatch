@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Alternative_Facts.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Alternative_Facts.cs 52a7c3d8de4127d5222f15fd847cc2750fe6cefe756bb66657869360244ca6ef
+ops
+= YPhase_Alternative_Facts.cs 1 150
+~ YPhase_Alternative_Facts.cs 151 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 119], " }"]
+= YPhase_Alternative_Facts.cs 152 173

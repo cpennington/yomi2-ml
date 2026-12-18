@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialForceMainPhaseActionRule.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialForceMainPhaseActionRule.cs 43d30f48146d7b9572d036d98263521949c18b4cb3205d21568a9325c18df1b8
+ops
+= TutorialForceMainPhaseActionRule.cs 1 46

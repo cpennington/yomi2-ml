@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Arc_Shot.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Arc_Shot.cs daa8da0a3097edb4e73f3dd7fb561453471c811957834438e975a15bfb679243
+ops
+= YPhase_Arc_Shot.cs 1 50
+~ YPhase_Arc_Shot.cs 51 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Arc_Shot.cs 52 27

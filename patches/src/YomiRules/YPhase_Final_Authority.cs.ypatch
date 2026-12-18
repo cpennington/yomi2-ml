@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Final_Authority.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Final_Authority.cs 106d4a15a6ccceee51d814bc04aa86ebeb1162e6c1f424622810c8b1f9ebe018
+ops
+= YPhase_Final_Authority.cs 1 50
+~ YPhase_Final_Authority.cs 51 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Final_Authority.cs 52 32

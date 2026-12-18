@@ -1,0 +1,28 @@
+decompiled/
+game-dlls/
+dumps/
+logs/
+bin/
+obj/
+*.dll
+.vs/
+*.user
+data/
+.venv/
+__pycache__/
+native/dropin/build/
+game.local.props
+src/Yomi.AssetDump/bin/
+scripts/local.env
+# Game-derived or machine-local, wherever they turn up
+*.replay
+*.pt
+*.npy
+*.assets
+cards.csv
+characterInfos.json
+# Rebuilt by python/setup_game.py from your own decompile of the game: never commit or share them.
+src/YomiRules/*.cs
+src/Yomi.Headless/FastAI/OpenerAI.cs
+src/Yomi.Headless/FastAI/ComboAI.cs
+src/Yomi.Headless/FastAI/ComboMoveAI.cs

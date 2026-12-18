@@ -1,0 +1,62 @@
+# ypatch 1
+target src/YomiRules/Prof.cs
+final-newline 1
+bom 0
+eol lf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base YPhase_Opener.cs 97c215ce031f2ce16a88beb8c4ef15faada169561a2b83674811d06d72b50a73
+base YRulesGame.cs bfba2e94a8da2d92e49bf1e11077d96c37dca3f42b0789f26bf1cf8aafaa776e
+ops
++ #if PROF
+= YPhase_Opener.cs 2 3
+= AICardPlay.cs 4 1
++ /// <summary>Profiling timers for the source engine (built with -p:RulesProf=true only).</summary>
+~ AICardPlay.cs 1 [[0, 4], "ic stat", [4, 9], "Prof"]
+= AICardPlay.cs 2 1
+~ AICardPlay.cs 24 [[0, 10], "atic int depth;"]
+~ AICardPlay.cs 19 [[0, 8], "static readonly Dictionary<", [17, 6], ", Stopwatch> T = new Dictionary<s", [27, 5], ", Stopwatch>();"]
+~ AICardPlay.cs 19 [[0, 8], "static readonly Dictionary<", [17, 6], ", long> N = new Dictionary<s", [27, 5], ", long>();"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 19 [[0, 8], "static Stopwatch S(", [17, 7], "k)"]
+= AICardPlay.cs 8 1
++ 		if (!T.TryGetValue(k, out var s)) T[k] = s = new Stopwatch();
+= YRulesGame.cs 341 3
+~ YRulesGame.cs 339 [[0, 15], "void Count", [32, 8], "k) => N[k] = N.GetValueOrDefault(k) + 1;"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 24 [[0, 10], "atic void Reset() { T.Clear(); N.Clear(); }"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 19 [[0, 8], "static IEnumerable<", [17, 6], "> Report(long moves)"]
+= AICardPlay.cs 8 1
++ 		foreach (var kv in T.OrderByDescending(kv => kv.Value.Elapsed))
++ 			yield return $"  {kv.Key,-22} {kv.Value.Elapsed.TotalSeconds,7:F3}s {kv.Value.Elapsed.TotalMilliseconds * 1000 / moves,8:F2} us/move";
++ 		foreach (var kv in N.OrderByDescending(kv => kv.Value))
+~ AICardPlay.cs 21 ["\t\t\tyield ", [2, 7], "$\"  #{kv.Key,-21} {kv.Value,9} {kv.Value / (double)moves,8:F2} ", [33, 4], "move\";"]
+= AICardPlay.cs 11 1
+= AICardPlay.cs 37 1
++ #endif
+= AICardPlay.cs 4 1
++ /// <summary>Timer calls that compile away unless PROF is defined.</summary>
+~ AICardPlay.cs 1 [[0, 4], "ic stat", [4, 9], "PT"]
+= AICardPlay.cs 2 1
++ 	[System.Diagnostics.Conditional("PROF")]
+~ AICardPlay.cs 19 [[0, 8], "static void On(", [17, 7], "k)"]
+= AICardPlay.cs 8 1
++ #if PROF
+~ AICardPlay.cs 31 [[0, 6], "Prof.depth", [14, 4], "1) Prof.S(k).Start();"]
++ #endif
+= AICardPlay.cs 11 2
++ 	[System.Diagnostics.Conditional("PROF")]
+~ AICardPlay.cs 19 [[0, 8], "static void Off(", [17, 7], "k)"]
+= AICardPlay.cs 8 1
++ #if PROF
+~ AICardPlay.cs 31 [[0, 6], "Prof.depth", [14, 4], "1) Prof.S(k).Stop();"]
++ #endif
+= AICardPlay.cs 11 2
++ 	[System.Diagnostics.Conditional("PROF")]
+~ AICardPlay.cs 19 [[0, 8], "static void Count(", [17, 7], "k)"]
+= AICardPlay.cs 8 1
++ #if PROF
++ 		Prof.Count(k);
++ #endif
+= AICardPlay.cs 11 1
++ }

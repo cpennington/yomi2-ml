@@ -1,0 +1,43 @@
+# ypatch 1
+target src/YomiRules/RankEx.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base RankEx.cs 5ae3f8de70afbb62ff9a172f382c176673923bcce744e17cc877ef9f42a58c1e
+ops
+= RankEx.cs 1 72
+~ RankEx.cs 73 ["\t// Position of each rank in", [30, 11], "(first match, -1 if absent): what SortOrder.GetIndexOf(rank) returns, without"]
++ 	// its boxed Equals over 52 entries (it was ~12% of a move, from hand sorting).
+~ RankEx.cs 34 ["\tprivate", [7, 8], "int[] sortIndex;"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 24 [[0, 10], "atic int SortIndexOf(", [15, 4], " rank)"]
+= AICardPlay.cs 8 1
++ 		int[] idx = sortIndex ??= BuildSortIndex();
++ 		int r = (int)rank;
+~ AICardPlay.cs 21 [[0, 9], "(uint)r < (uint)idx.Length ? idx[r] : -1;"]
+= AICardPlay.cs 11 2
++ 	private static int[] BuildSortIndex()
+= AICardPlay.cs 8 1
++ 		int max = 0;
++ 		foreach (Rank r in SortOrder) max = System.Math.Max(max, (int)r);
++ 		int[] idx = new int[max + 1];
++ 		for (int i = 0; i < idx.Length; i++) idx[i] = -1;
++ 		for (int i = SortOrder.Length - 1; i >= 0; i--) if ((int)SortOrder[i] >= 0) idx[(int)SortOrder[i]] = i;
+~ AICardPlay.cs 21 [[0, 9], "idx;"]
+= AICardPlay.cs 11 2
+= RankEx.cs 73 485
+~ RankEx.cs 560 ["\t// Firs", [4, 7], " of each ASCII character in rankCharacters (-1 if absent):", [15, 29], " without its"]
++ 	// boxed Equals per entry.
+~ RankEx.cs 568 ["\tprivate", [7, 11], "[] rankChar", [28, 5], ";"]
+= AICardPlay.cs 4 1
++ 	private static int[] BuildRankCharIndex()
+= AICardPlay.cs 8 1
++ 		int[] idx = new int[128];
++ 		for (int i = 0; i < idx.Length; i++) idx[i] = -1;
+~ AICardPlay.cs 26 ["\t\tfor (int i = ", [19, 4], [26, 9], "s.Length - 1; i >= 0; i--) if (rankCharacters[i] < 128) idx[rankCharacters[i]] = i;"]
+~ AICardPlay.cs 21 [[0, 9], "idx;"]
+= AICardPlay.cs 11 2
+= RankEx.cs 558 2
+~ RankEx.cs 560 [[0, 15], " c < 128 ? (rankCharIndex ??= BuildRankCharIndex())[c] :", [15, 30]]
+= RankEx.cs 561 244

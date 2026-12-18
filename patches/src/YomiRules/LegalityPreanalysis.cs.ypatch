@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/LegalityPreanalysis.cs
+final-newline 1
+bom 0
+eol crlf
+base LegalityPreanalysis.cs 746f0dc85b8c7ffffb1f97deee28874ec9f1d50e1f07e67625db15084fc60bd5
+ops
+= LegalityPreanalysis.cs 1 50

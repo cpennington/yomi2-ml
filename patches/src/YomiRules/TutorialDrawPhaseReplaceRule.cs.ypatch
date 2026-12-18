@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialDrawPhaseReplaceRule.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialDrawPhaseReplaceRule.cs d234a29785d578ff0b6a0b8c0d111e3e7fe78e643508690e8e4d65b313962b84
+ops
+= TutorialDrawPhaseReplaceRule.cs 1 21

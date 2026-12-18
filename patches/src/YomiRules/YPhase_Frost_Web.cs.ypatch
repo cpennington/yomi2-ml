@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Frost_Web.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Frost_Web.cs 916880b5c1429558ee5ecdf9f55d499354c74b34d8d78d163df4106fa8d4608a
+ops
+= YPhase_Frost_Web.cs 1 50
+~ YPhase_Frost_Web.cs 51 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Frost_Web.cs 52 21

@@ -1,0 +1,15 @@
+# ypatch 1
+target src/YomiRules/YPhase_Two_Truths.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Alternative_Facts.cs 52a7c3d8de4127d5222f15fd847cc2750fe6cefe756bb66657869360244ca6ef
+base YPhase_Two_Truths.cs 887e79b469f595ab8c2178944938b04fded0df997a1283ce3b942d61d6193507
+ops
+= YPhase_Two_Truths.cs 1 48
+~ YPhase_Two_Truths.cs 49 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 69], " }"]
+= YPhase_Two_Truths.cs 50 14
+~ YPhase_Two_Truths.cs 64 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 72], " }"]
+= YPhase_Alternative_Facts.cs 94 1
+~ YPhase_Two_Truths.cs 66 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 43], " }"]
+= YPhase_Two_Truths.cs 67 152

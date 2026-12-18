@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YCharacter.cs
+final-newline 1
+bom 0
+eol crlf
+base YCharacter.cs d123edaded6083a4fdd3f323a6a9c5a8ac597ff9a0e4a84409547052c5e60200
+ops
+= YCharacter.cs 1 29

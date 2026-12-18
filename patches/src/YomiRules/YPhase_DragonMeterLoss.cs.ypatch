@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_DragonMeterLoss.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_DragonMeterLoss.cs b08c6120e7f17624f22f4ced885620d8e23d7a58d7e2212177761b2b926f121f
+ops
+= YPhase_DragonMeterLoss.cs 1 73

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialActionDisableAIRule.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialActionDisableAIRule.cs bca6739544df054602b01b6aa7a6d83ca3bc85462c68fb31b86d69c570be5a8d
+ops
+= TutorialActionDisableAIRule.cs 1 14

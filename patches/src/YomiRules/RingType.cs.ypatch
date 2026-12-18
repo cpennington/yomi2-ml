@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/RingType.cs
+final-newline 1
+bom 0
+eol crlf
+base RingType.cs ad8c4a3dffd19018e82a17517146d9e5c2ba3ecebb6e836a4ef9b78e9f698dfe
+ops
+= RingType.cs 1 6

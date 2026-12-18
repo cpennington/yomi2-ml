@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/PosBtnPassAndPlayPass.cs
+final-newline 1
+bom 0
+eol crlf
+base PosBtnPassAndPlayPass.cs 4e573c2826c0a61440c28309a2498a625b96ca384e7575ae2ce3ad7dc5bbc5fb
+ops
+= PosBtnPassAndPlayPass.cs 1 7

@@ -1,0 +1,98 @@
+using System.Diagnostics;
+using Yomi.Headless;
+using Yomi.NetBot;
+
+// Checks the game-client plugin's bot (src/Yomi.NetBot/NetBot.cs) outside the game, on the same engine:
+//   1. its CPU forward pass against torch's outputs (fixture.bin from python/export_netbot.py);
+//   2. games against Hard AI from both seats (random characters and gems), to compare with the training evals.
+//   Yomi.NetBotCheck.exe data\netbot\YomiNetBot [games] [threads] [net seat level, e.g. Unfair]
+string dir = args.Length > 0 ? args[0] : "data/netbot/YomiNetBot";
+int games = args.Length > 1 ? int.Parse(args[1]) : 512;
+int threads = args.Length > 2 ? int.Parse(args[2]) : 4;
+// Optional 4th argument: the net seat's AI level (Unfair gives it 20% more life, as in the client).
+var netLevel = args.Length > 3 ? Enum.Parse<AIDifficulty>(args[3], true) : AIDifficulty.Hard;
+string root = AppContext.BaseDirectory;
+while (!File.Exists(Path.Combine(root, "yomi2.sln"))) root = Path.GetDirectoryName(root)!;
+Engine.Init(Path.Combine(root, "dumps"));
+
+var probe = new NetBot(dir);
+// The export's character and gem orders must be the ones the engine (and so training) uses.
+{
+    var lines = File.ReadAllLines(Path.Combine(dir, "vocab.txt"));
+    string cs = string.Join(",", lines.Where(l => l.StartsWith("C ")).Select(l => l[2..]));
+    string gs = string.Join(",", lines.Where(l => l.StartsWith("G ")).Select(l => l[2..]));
+    bool ok = cs == string.Join(",", YRulesGame.validCharactersForRandomSelect) && gs == string.Join(",", YRulesGame.validGemsForRandomSelect);
+    Console.WriteLine(ok ? "character and gem orders match the engine" : $"MISMATCH: export chars {cs} gems {gs}");
+}
+Console.WriteLine(probe.Summary);
+string fx = Path.Combine(dir, "fixture.bin");
+if (File.Exists(fx))
+{
+    using var r = new BinaryReader(File.OpenRead(fx));
+    int n = r.ReadInt32(), nf = r.ReadInt32(), na = r.ReadInt32();
+    float[] Read(int k) { var a = new float[k]; Buffer.BlockCopy(r.ReadBytes(4 * k), 0, a, 0, 4 * k); return a; }
+    var x = Read(n * nf); var lg = Read(n * na); var v = Read(n);
+    double err = 0;
+    var sw = Stopwatch.StartNew();
+    for (int i = 0; i < n; i++)
+    {
+        var xi = x[(i * nf)..((i + 1) * nf)];
+        var o = probe.Forward(xi, out float vi);
+        for (int a = 0; a < na; a++) err = Math.Max(err, Math.Abs(o[a] - lg[i * na + a]));
+        err = Math.Max(err, Math.Abs(vi - v[i]));
+    }
+    Console.WriteLine($"forward vs torch: max abs diff {err:E2} over {n} rows ({sw.Elapsed.TotalMilliseconds / n:F2} ms per row)");
+}
+
+var chars = YRulesGame.validCharactersForRandomSelect; var gems = YRulesGame.validGemsForRandomSelect.ToList();
+// Optional 5th argument "clientgems": set the engine's gem list as the game client does with the expansion (8 gems),
+// to check the bot does not take its one-hot layout from it. Matches still use the 6 training gems.
+if (args.Length > 4 && args[4] == "clientgems") { YRulesGame.SetValidGemsForRandomSelect(YGemColorEx.AllAvailable(true)); Console.WriteLine("engine gem list set as in the client: " + string.Join(",", YRulesGame.validGemsForRandomSelect)); }
+int wins = 0, done = 0, draws = 0; long decisions = 0; double netMs = 0; int stuck = 0;
+var lockObj = new object();
+Parallel.For(0, games, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+{
+    var rng = new Random(1000 + i);
+    int netSeat = i % 2;
+    var s = new MatchSetup(chars[rng.Next(chars.Count)], gems[rng.Next(gems.Count)], chars[rng.Next(chars.Count)], gems[rng.Next(gems.Count)],
+                           netSeat == 0 ? netLevel : AIDifficulty.Hard, netSeat == 1 ? netLevel : AIDifficulty.Hard, 1 + i);
+    var g = Match.Create(s);
+    var bot = new NetBot(dir);   // own prune state per game (weights are re-read; fine for a check)
+    long dec = 0; double ms = 0; bool bad = false;
+    for (int mv = 0; mv < 5000; mv++)
+    {
+        var d = Actions.Legal(g);
+        if (d == null || d.Moves.Count == 0) break;
+        string m;
+        if (d.Actor == netSeat)
+        {
+            var t = Stopwatch.GetTimestamp();
+            var pick = bot.Choose(g, netSeat, rng);
+            ms += Stopwatch.GetElapsedTime(t).TotalMilliseconds; dec++;
+            if (pick.Rescue)
+            {
+                bad = true;   // past the turn budget: the built-in AI finishes the turn, as in training and in the client
+                m = BuiltinAgent.Instance.Choose(g, d, rng);
+                if (!Batch.IsLegal(d, m)) m = d.Moves.Contains("c_done") ? "c_done" : d.Moves[rng.Next(d.Moves.Count)];
+            }
+            else m = pick.Move;
+        }
+        else
+        {
+            m = BuiltinAgent.Instance.Choose(g, d, rng);
+            if (!Batch.IsLegal(d, m)) m = d.Moves.Contains("c_done") ? "c_done" : d.Moves[rng.Next(d.Moves.Count)];
+        }
+        bot.Observe(d.Phase, m, d.Actor, g.turnNumber);
+        g.HandleMove(m, d.Actor, false, out _);
+    }
+    int w = g.GetWinnerPlayerIdx();
+    lock (lockObj)
+    {
+        done++; decisions += dec; netMs += ms;
+        if (bad) stuck++;
+        if (w == netSeat) wins++; else if (w < 0) draws++;
+        if (done % 64 == 0) Console.WriteLine($"{done} games: net wins {wins} ({(double)wins / done:F3}), no result {draws}, rescued {stuck}, {netMs / Math.Max(1, decisions):F2} ms per net decision");
+    }
+});
+double p = (double)wins / games;
+Console.WriteLine($"net vs Hard AI: {wins}/{games} = {p:F3} +- {Math.Sqrt(p * (1 - p) / games):F3}; no result {draws}; rescued {stuck}; {decisions / (double)games:F0} net decisions per game, {netMs / decisions:F2} ms each");
