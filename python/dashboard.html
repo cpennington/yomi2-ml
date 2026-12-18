@@ -246,7 +246,7 @@ label { cursor: pointer; }
   </div>
   <div id="gamesView" style="display:none">
     <div class="card">
-      <div class="controls" style="margin-top:0"><span>Games from <select id="batchSel"></select></span><span>Sort characters by <span class="seg" id="sortSeg"></span></span><span id="batchInfo"></span></div>
+      <div class="controls" style="margin-top:0"><span>Island <select id="isleSel"></select></span><span>Round <select id="roundSel"></select></span><span>Sort characters by <span class="seg" id="sortSeg"></span></span><span id="batchInfo"></span></div>
       <div class="sub" id="batchNote" style="margin-top:6px"></div>
     </div>
     <div class="card">
@@ -1497,21 +1497,29 @@ function gameLabel(id) {   // "full/adapt/r16-reader-main" -> "Island I, round 1
 
 function renderGames() {
   const bs = data.batches || [];
-  const sel = $("batchSel");
   const KINDS = [["training", "Self-play training"], ["imitation", "Imitation data (Hard vs Hard)"], ["validation", "Engine validation runs (not training data)"]];
   const kv = b => b.kind + ":" + b.id;
-  const opts = KINDS.map(([k, label]) => { const g = bs.filter(b => b.kind === k); if (!g.length) return "";
-    return `<optgroup label="${label}">` + (g.length > 1 ? `<option value="${k}:*">All ${label.replace(/ \(.*\)$/, "").toLowerCase()} (${g.length})</option>` : "") +
-      g.map(b => `<option value="${esc(kv(b))}">${esc(gameLabel(b.id))}${b.live ? " (live)" : ""}</option>`).join("") + "</optgroup>"; }).join("");
-  const valid = x => x && (x.endsWith(":*") ? bs.some(b => b.kind + ":*" === x) : bs.some(b => kv(b) === x));
-  if (!valid(store.batch)) {  // default: training, then imitation, then validation; prefer a live run
-    const k = KINDS.map(x => x[0]).find(k => bs.some(b => b.kind === k)), g = bs.filter(b => b.kind === k);
-    store.batch = g.length > 1 ? (g.find(b => b.live) ? kv(g.find(b => b.live)) : k + ":*") : g[0] ? kv(g[0]) : "";
+  // the Island dropdown groups the runs (an island, or the other kinds of run); the Round dropdown lists that group's runs
+  const grp = b => { const m = b.id.match(/^full\/([^/]+)\/r(\d+)-(.+)$/);
+    if (b.kind === "training" && m) { const L = ISLAND_LETTER[m[1]] || (m[1] === "twopop" ? "A" : m[1]); return {key: "isl:" + L, label: "Island " + L, round: "Round " + parseInt(m[2], 10) + " · " + m[3].replace(/-/g, " "), n: parseInt(m[2], 10)}; }
+    const k = KINDS.find(x => x[0] === b.kind); return {key: "kind:" + b.kind, label: b.kind === "training" ? "Other training runs" : k ? k[1] : b.kind, round: b.id.replace(/^full\//, ""), n: 0}; };
+  const groups = {}; bs.forEach(b => { const g = grp(b); (groups[g.key] ||= {label: g.label, items: []}).items.push({b, round: g.round, n: g.n}); });
+  const gkeys = Object.keys(groups).sort((x, y) => (x.startsWith("isl:") ? 0 : 1) - (y.startsWith("isl:") ? 0 : 1) || x.localeCompare(y));
+  const allTrain = bs.filter(b => b.kind === "training");
+  if (!(store.isle === "all" || groups[store.isle])) {  // default: all self-play, or the island with a live run
+    const live = bs.find(b => b.live && b.kind === "training");
+    store.isle = live ? grp(live).key : "all"; store.rnd = "*";
   }
-  sel.innerHTML = opts;
-  sel.value = store.batch;
-  sel.onchange = () => { store.batch = sel.value; save(); renderGames(); };
-  const chosen = store.batch.endsWith(":*") ? bs.filter(b => b.kind + ":*" === store.batch) : bs.filter(b => kv(b) === store.batch), t = mergeBatches(chosen);
+  const items = store.isle === "all" ? [] : groups[store.isle].items.slice().sort((x, y) => y.n - x.n || x.round.localeCompare(y.round));
+  if (store.rnd !== "*" && !items.some(x => kv(x.b) === store.rnd)) store.rnd = "*";
+  $("isleSel").innerHTML = `<option value="all">All self-play training (${allTrain.length})</option>` + gkeys.map(k => `<option value="${esc(k)}">${esc(groups[k].label)} (${groups[k].items.length})</option>`).join("");
+  $("isleSel").value = store.isle;
+  $("roundSel").innerHTML = `<option value="*">All rounds</option>` + items.map(x => `<option value="${esc(kv(x.b))}">${esc(x.round)}${x.b.live ? " (live)" : ""}</option>`).join("");
+  $("roundSel").value = store.rnd; $("roundSel").disabled = store.isle === "all";
+  $("isleSel").onchange = () => { store.isle = $("isleSel").value; store.rnd = "*"; save(); renderGames(); };
+  $("roundSel").onchange = () => { store.rnd = $("roundSel").value; save(); renderGames(); };
+  store.batch = store.isle + "/" + store.rnd;
+  const chosen = store.isle === "all" ? allTrain : store.rnd === "*" ? items.map(x => x.b) : items.filter(x => kv(x.b) === store.rnd).map(x => x.b), t = mergeBatches(chosen);
   const kind = chosen[0] ? chosen[0].kind : "";
   const noMix = data.runs.filter(r => r.variant === "full" && r.source === "metrics.jsonl" && r.metrics.includes("p0_win") && !bs.some(b => b.kind === "training" && b.id === r.id));
   $("batchNote").innerHTML = (kind === "validation"
@@ -1580,6 +1588,10 @@ function renderGames() {
       else { const wr = c.d ? c.w / c.d : 0.5, conf = Math.min(1, c.d / 40);  // fade toward neutral when there are few games
         fill = wr >= 0.5 ? mix("var(--div-mid)", "var(--div-pos)", (wr - 0.5) * 2.5 * conf) : mix("var(--div-mid)", "var(--div-neg)", (0.5 - wr) * 2.5 * conf); }
       s += `<rect data-a="${esc(a)}" data-b="${esc(b)}" x="${L + j * cell + 1}" y="${T + i * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" fill="${fill}"/>`;
+      if (cell >= 20 && !(store.mx === "win" && a === b)) {   // the number, with a halo in the page colour so it reads on any fill
+        const num = store.mx === "games" ? (c.g >= 1e6 ? (c.g / 1e6).toFixed(1) + "M" : c.g >= 1e3 ? Math.round(c.g / 1e3) + "k" : String(c.g)) : c.d ? String(Math.round(100 * c.w / c.d)) : "";
+        if (num) s += `<text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell / 2 + 3}" text-anchor="middle" font-size="${cell >= 26 ? 10 : cell >= 22 ? 9 : 8}" style="pointer-events:none;fill:var(--text-primary);stroke:var(--surface-1);stroke-width:2.5px;paint-order:stroke;stroke-linejoin:round">${num}</text>`;
+      }
     }));
     el.insertAdjacentHTML("afterbegin", s + `</svg>`);
     el.querySelectorAll("rect[data-a]").forEach(r => {
