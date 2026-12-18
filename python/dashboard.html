@@ -246,7 +246,7 @@ label { cursor: pointer; }
   </div>
   <div id="gamesView" style="display:none">
     <div class="card">
-      <div class="controls" style="margin-top:0"><span>Island <select id="isleSel"></select></span><span>Round <select id="roundSel"></select></span><span>Games counted <select id="srcSel"><option value="all">All league games</option><option value="sp">Self-play only (net vs net)</option></select></span><span>Sort characters by <span class="seg" id="sortSeg"></span></span><span id="batchInfo"></span></div>
+      <div class="controls" style="margin-top:0"><span>Island <select id="isleSel"></select></span><span id="rndSpan"><span id="rndLbl">Rounds</span> <select id="roundSel"></select><span id="rndToSpan"> to <select id="roundTo"></select></span></span><span id="roleSpan">Role <select id="roleSel"><option value="all">main and exploiter</option><option value="main">main</option><option value="exploiter">exploiter</option></select></span><span>Games counted <select id="srcSel"><option value="all">All league games</option><option value="sp">Self-play only (net vs net)</option></select></span><span>Sort characters by <span class="seg" id="sortSeg"></span></span><span id="batchInfo"></span></div>
       <div class="sub" id="batchNote" style="margin-top:6px"></div>
     </div>
     <div class="card">
@@ -1529,16 +1529,36 @@ function renderGames() {
     const live = bs.find(b => b.live && b.kind === "training");
     store.isle = live ? grp(live).key : "all"; store.rnd = "*";
   }
-  const items = store.isle === "all" ? [] : groups[store.isle].items.slice().sort((x, y) => y.n - x.n || x.round.localeCompare(y.round));
-  if (store.rnd !== "*" && !items.some(x => kv(x.b) === store.rnd)) store.rnd = "*";
+  const roleOf = b => /exploiter/.test(b.id) ? "exploiter" : "main";
+  const isIsl = store.isle.startsWith("isl:"), items = store.isle === "all" ? [] : groups[store.isle].items.slice().sort((x, y) => y.n - x.n || x.round.localeCompare(y.round));
+  store.role ||= "all";
   $("isleSel").innerHTML = `<option value="all">All self-play training (${allTrain.length})</option>` + gkeys.map(k => `<option value="${esc(k)}">${esc(groups[k].label)} (${groups[k].items.length})</option>`).join("");
   $("isleSel").value = store.isle;
-  $("roundSel").innerHTML = `<option value="*">All rounds</option>` + items.map(x => `<option value="${esc(kv(x.b))}">${esc(x.round)}${x.b.live ? " (live)" : ""}</option>`).join("");
-  $("roundSel").value = store.rnd; $("roundSel").disabled = store.isle === "all";
-  $("isleSel").onchange = () => { store.isle = $("isleSel").value; store.rnd = "*"; save(); renderGames(); ggLoad($("ggNet").value); };
-  $("roundSel").onchange = () => { store.rnd = $("roundSel").value; save(); renderGames(); };
-  store.batch = store.isle + "/" + store.rnd;
-  const chosen = store.isle === "all" ? allTrain : store.rnd === "*" ? items.map(x => x.b) : items.filter(x => kv(x.b) === store.rnd).map(x => x.b);
+  $("roleSel").value = store.role; $("roleSpan").style.display = store.isle === "all" || isIsl ? "" : "none";
+  let chosen;
+  if (store.isle === "all") {   // every self-play run, filtered by role only
+    $("rndSpan").style.display = "none"; chosen = allTrain.filter(b => store.role === "all" || roleOf(b) === store.role);
+  } else if (isIsl) {   // a range of rounds of one island
+    const ns = [...new Set(items.map(x => x.n))].sort((x, y) => x - y), lo = ns[0], hi = ns[ns.length - 1];
+    $("rndSpan").style.display = ""; $("rndLbl").textContent = "Rounds"; $("rndToSpan").style.display = "";
+    if (store.r0 && !ns.includes(+store.r0)) store.r0 = ""; if (store.r1 && !ns.includes(+store.r1)) store.r1 = "";
+    $("roundSel").innerHTML = `<option value="">first (${lo})</option>` + ns.map(n => `<option value="${n}">${n}</option>`).join("");
+    $("roundTo").innerHTML = `<option value="">latest (${hi})</option>` + ns.map(n => `<option value="${n}">${n}</option>`).join("");
+    $("roundSel").value = store.r0 || ""; $("roundTo").value = store.r1 || "";
+    const r0 = store.r0 ? +store.r0 : lo, r1 = store.r1 ? +store.r1 : hi;
+    chosen = items.filter(x => x.n >= Math.min(r0, r1) && x.n <= Math.max(r0, r1) && (store.role === "all" || roleOf(x.b) === store.role)).map(x => x.b);
+  } else {   // the other groups have no rounds: pick one run or all of them
+    $("rndSpan").style.display = ""; $("rndLbl").textContent = "Run"; $("rndToSpan").style.display = "none";
+    if (store.rnd !== "*" && !items.some(x => kv(x.b) === store.rnd)) store.rnd = "*";
+    $("roundSel").innerHTML = `<option value="*">All</option>` + items.map(x => `<option value="${esc(kv(x.b))}">${esc(x.round)}${x.b.live ? " (live)" : ""}</option>`).join("");
+    $("roundSel").value = store.rnd;
+    chosen = store.rnd === "*" ? items.map(x => x.b) : items.filter(x => kv(x.b) === store.rnd).map(x => x.b);
+  }
+  $("isleSel").onchange = () => { store.isle = $("isleSel").value; store.rnd = "*"; store.r0 = store.r1 = ""; save(); renderGames(); ggLoad($("ggNet").value); };
+  $("roundSel").onchange = () => { if (isIsl) store.r0 = $("roundSel").value; else store.rnd = $("roundSel").value; save(); renderGames(); };
+  $("roundTo").onchange = () => { store.r1 = $("roundTo").value; save(); renderGames(); };
+  $("roleSel").onchange = () => { store.role = $("roleSel").value; save(); renderGames(); };
+  store.batch = [store.isle, store.rnd, store.r0, store.r1, store.role].join("/");
   // Games counted: every league game of the run, or only the learner's games against its own current net (net vs net). The matchups of "all" are pooled over
   // every game kind; the self-play ones exist for runs logged since 2026-12-11 (matchups_by), the gem tallies since 2026-12-18 (stage_pairs).
   $("srcSel").value = store.src === "sp" ? "sp" : "all"; $("srcSel").onchange = () => { store.src = $("srcSel").value; save(); renderGames(); };
