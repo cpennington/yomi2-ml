@@ -6,7 +6,7 @@
 # play can change only in games where the net is that character, so the slot can be copied into any D checkpoint ("hot swap") and the other 21 characters
 # are unchanged by construction. Trained against D's own league pool and Hard AI (34%), KL-anchored to D itself.
 # Measured against D with the same character forced (vs Hard AI and head to head), and over all characters (sanity: should be equal to D).
-# Output: data/full/exp/specdfull-<c>*, ladder-specdfullfull-<c>.log (forced character), ladder-specdfullfull-<c>-all.log. Iterations and games: SPEC_ITERS / SPEC_GAMES (default 600 x 4096).
+# Output: data/full/exp/specdfull-<c>*, ladder-specdfull-<c>.log (forced character), ladder-specdfull-<c>-all.log. Iterations and games: SPEC_ITERS / SPEC_GAMES (default 600 x 4096).
 {
 cd "$(dirname "$0")/.."
 C=${1:?character}; c=$(echo $C | tr A-Z a-z)
@@ -30,10 +30,10 @@ fi
 export YOMI_HUB_TF32=1 YOMI_NO_BACKOUT=1 YOMI_TURN_BUDGET=50
 NETS="d$RND=$R specdfull=$X/$n/last.pt"
 echo "$(date '+%F %T') frozen-D adapter $C: measuring"
-YOMI_FORCE_CHAR=$C YOMI_ORACLE= .venv/Scripts/python.exe -u $PYD/ladder.py --out $X/ladder-specdfullfull-$c.json --hard-games 4096 --h2h-games 512 \
-  $NETS > $X/ladder-specdfullfull-$c.log 2>&1
-YOMI_ORACLE= .venv/Scripts/python.exe -u $PYD/ladder.py --out $X/ladder-specdfullfull-$c-all.json --hard-games 4096 --h2h-games 512 \
-  $NETS > $X/ladder-specdfullfull-$c-all.log 2>&1
+YOMI_FORCE_CHAR=$C YOMI_ORACLE= .venv/Scripts/python.exe -u $PYD/ladder.py --out $X/ladder-specdfull-$c.json --hard-games 4096 --h2h-games 512 \
+  $NETS > $X/ladder-specdfull-$c.log 2>&1
+YOMI_ORACLE= .venv/Scripts/python.exe -u $PYD/ladder.py --out $X/ladder-specdfull-$c-all.json --hard-games 4096 --h2h-games 512 \
+  $NETS > $X/ladder-specdfull-$c-all.log 2>&1
 echo "$(date '+%F %T') frozen-D adapter $C done"
 exit 0
 }
