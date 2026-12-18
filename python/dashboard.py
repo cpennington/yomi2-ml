@@ -856,17 +856,47 @@ def scan_shared(root):
 _gg = {}   # blob name -> (stored at, chart JSON)
 
 
-def gemgrid_json(net):
-    """The best-gem chart of a gem grid stored by python/gem_grid.py (blob gemgrid/<net>); with no net, the names of the grids and the newest one's chart. Solved once per stored version."""
+SELFPLAY = "__selfplay"
+
+
+def selfplay_blob(db, isl):
+    from yomi import db as yomidb
+    """The gem-grid blob built live from the training record: every self-play game (net vs net) of the stages in stage_pairs (one island's, or all), summed over both
+    characters and both gems. Same shape as the grid python/gem_grid.py stores. (version key, blob), or (None, None) when no stage has logged the pairing yet."""
+    where, args = ("WHERE s.island=?", (isl,)) if isl else ("", ())
+    key = db.execute(f"SELECT COUNT(*), COALESCE(SUM(p.n), 0) FROM stage_pairs p JOIN stages s ON s.id=p.stage_id {where}", args).fetchone()
+    if not key[0]:
+        return None, None
+    cells, chars = {}, set()
+    for c0, g0, c1, g1, n, w0, w1, dr in db.execute(f"SELECT p.c0, p.g0, p.c1, p.g1, SUM(p.n), SUM(p.wins0), SUM(p.wins1), SUM(p.draws) FROM stage_pairs p "
+                                                    f"JOIN stages s ON s.id=p.stage_id {where} GROUP BY p.c0, p.g0, p.c1, p.g1", args):
+        cells[f"{c0}|{g0}|{c1}|{g1}"] = [n, w0, w1, dr]; chars.update((c0, c1))
+    vocab = json.load(open(os.path.join(yomidb.F, "vocab.json")))
+    gems = [g for g in vocab["gems"] + ["Orange", "Diamond"] if any(f"|{g}|" in k or k.endswith("|" + g) for k in cells)]
+    return key, dict(net="self-play record" + (f" (island {isl})" if isl else " (all islands)"), games=int(key[1]), chars=sorted(chars), gems=gems, cells=cells,
+                     done=sorted(chars))
+
+
+def gemgrid_json(net, isl=""):
+    """The best-gem chart: built live from the self-play record (net "__selfplay", optionally one island), or from a gem grid stored by python/gem_grid.py (blob gemgrid/<net>).
+    With no net the self-play record is shown when it has data. Solved once per stored version."""
     import gem_chart
     from yomi import db as yomidb
     db = yomidb.connect()
     try:
         rows = db.execute("SELECT name, t FROM blobs WHERE name LIKE '%gemgrid/%' ORDER BY t DESC").fetchall()
         names = [r[0].split("gemgrid/", 1)[1] for r in rows]
+        key, blob = selfplay_blob(db, isl)
+        if blob is not None:
+            names = [SELFPLAY] + names
         if not names:
             return json.dumps({"nets": [], "chart": None}).encode()
         pick = net if net in names else names[0]
+        if pick == SELFPLAY:
+            hit = _gg.get((SELFPLAY, isl))
+            if hit is None or hit[0] != key:
+                hit = _gg[(SELFPLAY, isl)] = (key, gem_chart.chart(blob))
+            return json.dumps({"nets": names, "net": pick, "isl": isl, "chart": hit[1]}).encode()
         name, t = next(r for r in rows if r[0].endswith("gemgrid/" + pick))
         hit = _gg.get(name)
         if hit is None or hit[0] != t:
@@ -967,7 +997,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype = "application/json"
         elif self.path.startswith("/api/gemgrid"):
             try:
-                body = gemgrid_json(parse_qs(urlparse(self.path).query).get("net", [""])[0])
+                q = parse_qs(urlparse(self.path).query)
+                body = gemgrid_json(q.get("net", [""])[0], q.get("isl", [""])[0])
             except Exception as e:
                 body = json.dumps({"error": repr(e)}).encode()
             ctype = "application/json"

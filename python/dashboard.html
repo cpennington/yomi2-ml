@@ -572,26 +572,43 @@ function pgRender() {
 let xexText = "";
 let idText = "";
 let ggData = null;
+const GG_SELF = "__selfplay";
+function ggOrder(C) {   // the same character order as the matchup chart above (renderGames keeps it in ggNames), else by name
+  const have = new Set(C.chars), order = (window.ggNames || []).filter(n => have.has(n));
+  return order.length ? order.concat(C.chars.filter(c => !order.includes(c)).sort()) : C.chars.slice().sort();
+}
+function ggAbbr(g) { return {Blue: "Bu", Black: "Bk"}[g] || g.slice(0, 2); }
 function ggDraw() {
   const D = ggData, el = $("ggChart");
-  if (!D || !D.chart) { el.innerHTML = '<div class="sub">No gem grid stored yet (queue jobs 0341 and later fill it, a few characters at a time).</div>'; return; }
-  const C = D.chart, mode = $("ggMode").value, done = C.done || [], init = g => g[0].toUpperCase();
+  if (!D || !D.chart) { el.innerHTML = '<div class="sub">No self-play record or gem grid yet (queue jobs 0341 and later fill a grid; the self-play record fills as stages finish on the new logging).</div>'; return; }
+  const C = D.chart, mode = $("ggMode").value, done = C.done || [], G = C.gems, chars = ggOrder(C);
   const col = v => { const t = Math.max(-1, Math.min(1, (v - 0.5) / 0.15)); return "color-mix(in srgb, " + (t >= 0 ? "var(--div-pos)" : "var(--div-neg)") + " " + Math.round(Math.abs(t) * 100) + "%, var(--div-mid))"; };
-  let h = '<table style="border-collapse:collapse;font-size:11px"><tr><td></td>' + C.chars.map(c => '<td style="writing-mode:vertical-rl;padding:2px">' + esc(c) + "</td>").join("") + "</tr>";
-  for (const A of C.chars) {
+  const top = a => { const i = a.indexOf(Math.max(...a)); return ggAbbr(G[i]) + (a[i] < 0.7 ? "+" : ""); };
+  // the two gems shown in a cell: row character's, then column character's
+  const gems = p => {
+    const W = p.table.map(r => r.map(v => v == null ? 0.5 : v));
+    if (mode === "blind") return [top(p.blind.a), top(p.blind.b)];
+    if (mode === "first") { const i = p.first.gem, j = W[i].indexOf(Math.min(...W[i])); return [ggAbbr(G[i]), ggAbbr(G[j])]; }
+    const cols = G.map((_, j) => Math.max(...W.map(r => r[j]))), j = cols.indexOf(Math.min(...cols));
+    return [ggAbbr(G[p.last.reply[j]]), ggAbbr(G[j])];
+  };
+  let h = '<table style="border-collapse:collapse;font-size:11px"><tr><td></td>' + chars.map(c => '<td style="writing-mode:vertical-rl;padding:2px;height:78px">' + esc(c) + "</td>").join("") + "</tr>";
+  for (const A of chars) {
     h += '<tr><td style="padding-right:4px;white-space:nowrap">' + esc(A) + (done.includes(A) ? "" : " …") + "</td>";
-    for (const B of C.chars) {
+    for (const B of chars) {
       const p = C.pairs[A + "|" + B];
-      if (!p) { h += '<td style="width:22px;height:20px"></td>'; continue; }
-      const m = p[mode], v = m.value, bl = p.blind, gi = bl.a.indexOf(Math.max(...bl.a));
-      const txt = mode === "first" ? init(C.gems[m.gem]) : mode === "blind" ? init(C.gems[gi]) + (bl.a[gi] < 0.7 ? "+" : "") : "";
-      const thin = p.thin > p.cells / 2 ? "opacity:.55;" : "";
-      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " vs " + B + ": " + (v * 100).toFixed(1) + "%") + '" style="width:22px;height:20px;text-align:center;cursor:pointer;background:' + col(v) + ";" + thin + '">' + txt + "</td>";
+      if (!p) { h += '<td style="width:40px;height:30px"></td>'; continue; }
+      const v = p[mode].value, [ga, gb] = gems(p), thin = p.thin > p.cells / 2 ? "opacity:.55;" : "";
+      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " (" + ga + ") vs " + B + " (" + gb + "): " + (v * 100).toFixed(1) + "%") + '" style="width:40px;height:30px;text-align:center;cursor:pointer;line-height:1.1;background:' + col(v) + ";" + thin +
+        '"><div style="font-size:11px;font-weight:600;text-shadow:0 0 3px var(--surface-1)">' + Math.round(v * 100) + '</div><div style="font-size:8px;text-shadow:0 0 3px var(--surface-1)">' + esc(ga) + " " + esc(gb) + "</div></td>";
     }
     h += "</tr>";
   }
   el.innerHTML = h + "</table>";
   el.querySelectorAll("td[data-p]").forEach(td => td.onclick = () => ggDetail(td.dataset.p));
+  $("ggSub").textContent = (D.net === GG_SELF ? "Built live from the self-play record (" + (C.games || 0).toLocaleString() + " games, " + (D.isl ? "island " + D.isl : "all islands") + "): the learner against its own current net; it plays its own gems, so rarely used gems have thin data. " :
+    "From a net playing itself on every character and gem pairing (python/gem_grid.py), " + (C.games || "?") + " games per ordered cell. ") +
+    "Each cell: the row character's expected win rate (%) against the column character, and under it the row's gem then the column's gem (+ = mixes). Characters are in the order of the matchup chart above.";
 }
 function ggDetail(k) {
   const C = ggData.chart, p = C.pairs[k], A = k.split("|")[0], B = k.split("|")[1], G = C.gems;
@@ -607,9 +624,11 @@ function ggDetail(k) {
 }
 async function ggLoad(net) {
   try {
-    ggData = await (await fetch("/api/gemgrid" + (net ? "?net=" + encodeURIComponent(net) : ""), {cache: "no-cache"})).json();
+    const isl = store.isle && store.isle.startsWith("isl:") ? store.isle.slice(4) : "";
+    const q = [net ? "net=" + encodeURIComponent(net) : "", isl ? "isl=" + encodeURIComponent(isl) : ""].filter(Boolean).join("&");
+    ggData = await (await fetch("/api/gemgrid" + (q ? "?" + q : ""), {cache: "no-cache"})).json();
     if (ggData.error) { $("ggChart").innerHTML = '<div class="sub">' + esc(ggData.error) + "</div>"; return; }
-    const sel = $("ggNet"); sel.innerHTML = (ggData.nets || []).map(n => "<option" + (n === ggData.net ? " selected" : "") + ">" + esc(n) + "</option>").join("");
+    const sel = $("ggNet"); sel.innerHTML = (ggData.nets || []).map(n => "<option value=\"" + esc(n) + "\"" + (n === ggData.net ? " selected" : "") + ">" + esc(n === GG_SELF ? "self-play record (live)" : "grid: " + n) + "</option>").join("");
     ggDraw();
   } catch (e) { $("ggChart").innerHTML = '<div class="sub">' + esc(String(e)) + "</div>"; }
 }
@@ -1516,7 +1535,7 @@ function renderGames() {
   $("isleSel").value = store.isle;
   $("roundSel").innerHTML = `<option value="*">All rounds</option>` + items.map(x => `<option value="${esc(kv(x.b))}">${esc(x.round)}${x.b.live ? " (live)" : ""}</option>`).join("");
   $("roundSel").value = store.rnd; $("roundSel").disabled = store.isle === "all";
-  $("isleSel").onchange = () => { store.isle = $("isleSel").value; store.rnd = "*"; save(); renderGames(); };
+  $("isleSel").onchange = () => { store.isle = $("isleSel").value; store.rnd = "*"; save(); renderGames(); ggLoad($("ggNet").value); };
   $("roundSel").onchange = () => { store.rnd = $("roundSel").value; save(); renderGames(); };
   store.batch = store.isle + "/" + store.rnd;
   const chosen = store.isle === "all" ? allTrain : store.rnd === "*" ? items.map(x => x.b) : items.filter(x => kv(x.b) === store.rnd).map(x => x.b);
@@ -1617,6 +1636,12 @@ function renderGames() {
   const tbl = (title, obj, total) => { const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...rows.map(r => r[1]));
     return `<div><table><thead><tr><th>${title}</th><th class="num">count</th><th style="width:40%"></th><th class="num">share</th></tr></thead><tbody>` +
       rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${big(v)}</td><td><span class="bar" style="width:${(100 * v / mx).toFixed(1)}%"></span></td><td class="num">${pctf(v / Math.max(1, total), 1)}</td></tr>`).join("") + "</tbody></table></div>"; };
+  window.ggNames = names;
+  if (typeof ggData !== "undefined" && ggData) {   // the gem chart follows the island chosen above
+    const want = store.isle && store.isle.startsWith("isl:") ? store.isle.slice(4) : "";
+    if (ggData.net === GG_SELF && (ggData.isl || "") !== want && !window.ggBusy) { window.ggBusy = true; ggLoad(GG_SELF).finally(() => window.ggBusy = false); }
+    else if (ggData.chart) ggDraw();
+  }
   renderGems(t, names, ch);
   renderMeta(t, names, ch);
   $("agentTables").innerHTML = tbl("agents (P0 vs P1)", t.agents, t.games) + tbl("gem (per seat)", t.gems, 2 * t.games);
