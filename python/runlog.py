@@ -65,6 +65,27 @@ def _jsonable(v):
         return str(v)
 
 
+def tally_pair(out, c0, c1, g0, g1, winner):
+    """Self-play full pairing (2026-12-18): out["pairs"]["c0|g0|c1|g1"] = [games, seat-0 wins, seat-1 wins, draws]. The gem and character-gem tallies are derived from it by derive_gems."""
+    p = out.setdefault("pairs", {}).setdefault(f"{c0}|{g0}|{c1}|{g1}", [0, 0, 0, 0])
+    p[0] += 1
+    if winner in (0, 1): p[1 + winner] += 1
+    else: p[3] += 1
+
+
+def derive_gems(games):
+    """Fills games["gempairs"], ["chargems"], ["chargemopp"] from games["pairs"] when a stage logged the pairing instead of the pooled tallies."""
+    for k, (n, w0, w1, d) in (games.get("pairs") or {}).items():
+        c0, g0, c1, g1 = k.split("|")
+        gp = games.setdefault("gempairs", {}).setdefault(f"{g0}|{g1}", [0, 0, 0, 0])
+        for i, v in enumerate((n, w0, w1, d)): gp[i] += v
+        cg, co = games.setdefault("chargems", {}), games.setdefault("chargemopp", {})
+        for c, g, og, w in ((c0, g0, g1, w0), (c1, g1, g0, w1)):
+            for x in (cg.setdefault(f"{c}|{g}", [0, 0, 0]), co.setdefault(f"{c}|{g}|{og}", [0, 0, 0])):
+                x[0] += n; x[1] += w; x[2] += w0 + w1
+    return games
+
+
 def tally_gems(out, c0, c1, g0, g1, winner):
     """Gem effects: out["chargems"]["char|gem"] = [seats, wins, decisive games] and
     out["gempairs"]["P0gem|P1gem"] = [games, p0 wins, p1 wins, draws] and, for counter-picks,

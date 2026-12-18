@@ -686,6 +686,14 @@ def panel_rows(db=None):
     return [json.loads(raw) for (raw,) in db.execute("SELECT raw FROM panel WHERE raw IS NOT NULL ORDER BY line")]
 
 
+def _derived(games):
+    """A stage's summed game mix with the gem tallies derived from its logged self-play pairing (when it has one)."""
+    if games.get("pairs"):
+        import runlog
+        runlog.derive_gems(games); games.pop("pairs")   # the four-way table stays in the database; the dashboard's charts take the sums
+    return games
+
+
 def stage_curves(db=None, only=None):
     """dir -> what dashboard.parse_jsonl returns for that stage's metrics.jsonl ({points, config, game, games, mby}), read from the database."""
     db = db or connect()
@@ -693,7 +701,7 @@ def stage_curves(db=None, only=None):
     sel = "" if only is None else " WHERE s.dir IN (%s)" % ",".join("?" * len(only))
     for sid, d, config, game, gj in db.execute("SELECT s.id, s.dir, s.config, s.game, g.games_json FROM stages s LEFT JOIN stage_curve g ON g.stage_id=s.id" + sel, list(only or ())):
         ids[sid] = d
-        out[d] = {"points": [], "config": json.loads(config) if config else None, "game": game, "games": json.loads(gj) if gj else {}, "mby": {}}
+        out[d] = {"points": [], "config": json.loads(config) if config else None, "game": game, "games": _derived(json.loads(gj)) if gj else {}, "mby": {}}
     inids = "(%s)" % ",".join(map(str, ids)) if ids else "(-1)"
     lg = {(sid, t): json.loads(j) for sid, t, j in db.execute(f"SELECT stage_id, t, league FROM iter_league WHERE stage_id IN {inids}")}
     cols = ("t", "seconds", "games", "decisions", "kl", "entropy", "p0_win", "belief_gain", "vs_hard", "vs_target", "field_mean", "field_min", "field_worst", "eval_games")

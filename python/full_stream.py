@@ -18,7 +18,7 @@ import torch
 import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from runlog import RunLog, tally_gems
+from runlog import RunLog, tally_gems, tally_pair
 import stream_config   # the command line (build_parser, parse; --recipe)
 
 
@@ -111,7 +111,8 @@ def games_summary(res, agents="net vs net", decisions=0):
         m[0] += 1; m[1 if r["winner"] == 0 else 2 if r["winner"] == 1 else 3] += 1
         for g in (r["g0"], r["g1"]):
             out["gems"][gm[g]] = out["gems"].get(gm[g], 0) + 1
-        tally_gems(out, ch[r["c0"]], ch[r["c1"]], gm[r["g0"]], gm[r["g1"]], int(r["winner"]))  # gem win rates
+        if r.get("label") == "net vs net":   # 2026-12-18: only the learner against its own current net; the gem tallies are derived from this (runlog.derive_gems)
+            tally_pair(out, ch[r["c0"]], ch[r["c1"]], gm[r["g0"]], gm[r["g1"]], int(r["winner"]))
     return out
 
 
