@@ -534,9 +534,13 @@ def shared_exploiters():
         try:
             sid = db.execute("SELECT id FROM stages WHERE dir=?", (cur["stage"],)).fetchone()
             if sid:
+                by = {}   # the table format (iter_extra), else the older JSON column
+                for step, kk, v in db.execute("SELECT step, key, value FROM iter_extra WHERE stage_id=? AND key LIKE 'vs\\_%' ESCAPE '\\' ORDER BY step", (sid[0],)):
+                    if not kk.startswith("vs_hard"):
+                        by.setdefault(step, {})[kk] = v
                 for step, ex in db.execute("SELECT step, extra FROM iters WHERE stage_id=? AND extra LIKE '%vs_%' ORDER BY step", (sid[0],)):
-                    e = json.loads(ex or "{}")
-                    curve.append({"step": step, **{kk: v for kk, v in e.items() if kk.startswith("vs_") and not kk.startswith("vs_hard")}})
+                    by.setdefault(step, {}).update({kk: v for kk, v in json.loads(ex or "{}").items() if kk.startswith("vs_") and not kk.startswith("vs_hard")})
+                curve = [{"step": step, **e} for step, e in sorted(by.items())]
         except Exception:
             pass
         res["exploiters"].append({"k": k, "gen": cur["gen"], "chunk": cur["chunk"], "targets": cur["targets"], "status": cur["status"], "iters": cur["iters"],

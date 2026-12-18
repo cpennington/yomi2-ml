@@ -43,6 +43,16 @@ CREATE TABLE IF NOT EXISTS stage_matchups(
 CREATE TABLE IF NOT EXISTS stage_pairs(   -- 2026-12-18: self-play ("net vs net") games by both characters and both gems, summed over the stage
   stage_id INTEGER, c0 TEXT, g0 TEXT, c1 TEXT, g1 TEXT, n INTEGER, wins0 INTEGER, wins1 INTEGER, draws INTEGER,
   PRIMARY KEY(stage_id, c0, g0, c1, g1)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS iter_run(   -- 2026-12-18: the keys nearly every row has (what iters.extra held for them)
+  stage_id INTEGER, step INTEGER, t REAL, play_seconds REAL, decisions_per_s REAL, draws REAL, wait_seconds REAL, update_seconds REAL, league_hard_share REAL, league_wr_hard REAL,
+  PRIMARY KEY(stage_id, step, t)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS iter_extra(stage_id INTEGER, step INTEGER, t REAL, key TEXT, value, PRIMARY KEY(stage_id, step, t, key)) WITHOUT ROWID;   -- the other keys of a row, one each (vs_<opponent>, dormant_l0, holdout_nll, ...)
+CREATE TABLE IF NOT EXISTS hub_calls(   -- the hub's profile of a row's play call (seconds and counts), for the hub speed work
+  stage_id INTEGER, step INTEGER, t REAL, total REAL, nets REAL, setup REAL, loop REAL, write REAL, wait REAL, gpu REAL, cpu REAL, build REAL, fill REAL, up REAL, netq REAL, post REAL, batches REAL, decisions REAL, worker_cpu REAL, hub_cpu REAL, local REAL, remote REAL, remote_games REAL, backups REAL, backup_wins REAL, aborted REAL, remote_dropped REAL, remote_pool REAL, gpu_timed REAL, gpu_in_ms REAL, gpu_run_ms REAL, gpu_wall_ms REAL,
+  PRIMARY KEY(stage_id, step, t)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS league_opp(stage_id INTEGER, step INTEGER, t REAL, opp TEXT, games INTEGER, wins INTEGER, rate REAL, PRIMARY KEY(stage_id, step, t, opp)) WITHOUT ROWID;   -- the row's league dict as logged: games, wins and the running win rate against each opponent
+CREATE TABLE IF NOT EXISTS stage_totals(stage_id INTEGER PRIMARY KEY, games INTEGER, turns INTEGER, decisions INTEGER, errors INTEGER, unfinished INTEGER, counted_to INTEGER);   -- a stage's game mix summed over its steps; counted_to = metrics.jsonl byte offset it covers. A row here means the stage is stored in the table format
+CREATE TABLE IF NOT EXISTS stage_tally(stage_id INTEGER, kind TEXT, key TEXT, a REAL, b REAL, c REAL, d REAL, PRIMARY KEY(stage_id, kind, key)) WITHOUT ROWID;   -- kind: gems, agents (a = count), chargems, chargemopp (seats, wins, decisive), gempairs (games, wins 0, wins 1, draws)
 CREATE TABLE IF NOT EXISTS league_play(stage_id INTEGER, step INTEGER, opp TEXT, games INTEGER, wins INTEGER, PRIMARY KEY(stage_id, step, opp)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS stage_curve(stage_id INTEGER PRIMARY KEY, games_json TEXT, counted_to INTEGER);   -- per-iteration game mix summed over the stage; counted_to = metrics.jsonl byte offset it covers
 CREATE TABLE IF NOT EXISTS iter_league(stage_id INTEGER, t REAL, league TEXT, PRIMARY KEY(stage_id, t)) WITHOUT ROWID;   -- the row's league dict as logged: opponent -> [games, wins, running win rate]
@@ -183,23 +193,41 @@ def add_counts(dst, src):
             dst[k] = dst.get(k, 0) + v
 
 
+RUN_KEYS = ("play_seconds", "decisions_per_s", "draws", "wait_seconds", "update_seconds", "league_hard_share", "league_wr_hard")
+HUB_KEYS = ('total', 'nets', 'setup', 'loop', 'write', 'wait', 'gpu', 'cpu', 'build', 'fill', 'up', 'netq', 'post', 'batches', 'decisions', 'worker_cpu', 'hub_cpu', 'local', 'remote', 'remote_games', 'backups', 'backup_wins', 'aborted', 'remote_dropped', 'remote_pool', 'gpu_timed', 'gpu_in_ms', 'gpu_run_ms', 'gpu_wall_ms')
+
+
+def put_extra(db, sid, step, t, extra, hub=None):
+    """The keys of one iteration row that have no column of iters: the common ones in iter_run, the hub profile in hub_calls, the rest one row each in iter_extra."""
+    run = [extra.get(k) for k in RUN_KEYS]
+    if any(v is not None for v in run):
+        db.execute("INSERT OR REPLACE INTO iter_run VALUES(?,?,?,?,?,?,?,?,?,?)", (sid, step, t, *run))
+    for k, v in extra.items():
+        if k not in RUN_KEYS:
+            db.execute("INSERT OR REPLACE INTO iter_extra VALUES(?,?,?,?,?)", (sid, step, t, k, v))
+    if hub:
+        known = [hub.get(k) for k in HUB_KEYS]
+        db.execute("INSERT OR REPLACE INTO hub_calls VALUES(?,?,?," + ",".join("?" * len(HUB_KEYS)) + ")", (sid, step, t, *known))
+        for k, v in hub.items():
+            if k not in HUB_KEYS and isinstance(v, (int, float)):
+                db.execute("INSERT OR REPLACE INTO iter_extra VALUES(?,?,?,?,?)", (sid, step, t, "hub_" + k, v))
+
+
 def ingest_row(db, sid, o, games, agg):
-    """One logged iteration row (a dict with "step") into iters / league_play / iter_league; its game mix is added to `games` and its matchups to `agg`
-    (the caller stores both: import_stage once per file, StageWriter once per row)."""
+    """One logged iteration row (a dict with "step") into iters / iter_run / iter_extra / hub_calls / league_play / league_opp; its game mix is added to `games` and its matchups
+    to `agg` (the caller stores both with flush_agg / flush_games: import_stage once per file, StageWriter once per row)."""
     extra = {k: v for k, v in o.items() if k not in SKIP and isinstance(v, (int, float, str)) and not isinstance(v, bool)}
     vals = [o.get(c) if not isinstance(o.get(c), (dict, list)) else None for c in COLS]
     db.execute("INSERT OR REPLACE INTO iters VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-               (sid, o["step"], o.get("t"), *vals[:3], vals[3], vals[4], vals[5], vals[6], vals[7], vals[8], vals[9], vals[10], vals[11], vals[12],
-                json.dumps(extra) if extra else None))
-    if isinstance(o.get("hub"), dict):   # the hub's per-call profile (2026-12-14); its own table, so the dashboard's curves do not carry it
-        db.execute("INSERT OR REPLACE INTO iter_hub VALUES(?,?,?)", (sid, o["step"], json.dumps(o["hub"])))
+               (sid, o["step"], o.get("t"), *vals[:3], vals[3], vals[4], vals[5], vals[6], vals[7], vals[8], vals[9], vals[10], vals[11], vals[12], None))
+    put_extra(db, sid, o["step"], o.get("t"), extra, o.get("hub") if isinstance(o.get("hub"), dict) else None)
     for opp, v in (o.get("league") or {}).items():
         db.execute("INSERT OR REPLACE INTO league_play VALUES(?,?,?,?,?)", (sid, o["step"], opp, v[0], v[1]))
-    if isinstance(o.get("league"), dict):
-        db.execute("INSERT OR REPLACE INTO iter_league VALUES(?,?,?)", (sid, o.get("t"), json.dumps({k: v[:3] for k, v in o["league"].items() if isinstance(v, list)})))
+        if len(v) > 2:
+            db.execute("INSERT OR REPLACE INTO league_opp VALUES(?,?,?,?,?,?,?)", (sid, o["step"], o.get("t"), opp, v[0], v[1], v[2]))
     g = o.get("games")
     if isinstance(g, dict):   # the per-iteration game mix, summed over the stage (what the dashboard shows as the stage's games)
-        add_counts(games, {k: x for k, x in g.items() if k != "pairs" and isinstance(x, (int, float, dict))})
+        add_counts(games, {k: x for k, x in g.items() if k not in ("pairs", "matchups") and isinstance(x, (int, float, dict))})
         for k, v in (g.get("pairs") or {}).items():   # the self-play four-way table goes to stage_pairs (flush_agg)
             c = agg.setdefault(("pairs", k, ""), [0, 0, 0, 0])
             for i in range(4): c[i] += v[i]
@@ -213,6 +241,69 @@ def ingest_row(db, sid, o, games, agg):
             for k, v in cells.items():
                 if "|" in k:
                     c = agg.setdefault((lb, *k.split("|", 1)), [0, 0, 0, 0]); c[0] += v[0]; c[1] += v[1]; c[2] += v[2]; c[3] += v[3] if len(v) > 3 else 0
+
+
+SCALARS = ("games", "turns", "decisions", "errors", "unfinished")
+
+
+def flush_games(db, sid, games, counted_to=None):
+    """Adds a batch's summed game mix (the `games` dict ingest_row filled) to the stage's stage_totals / stage_tally rows."""
+    db.execute("""INSERT INTO stage_totals VALUES(?,?,?,?,?,?,?) ON CONFLICT(stage_id) DO UPDATE SET games=games+excluded.games, turns=turns+excluded.turns,
+                  decisions=decisions+excluded.decisions, errors=errors+excluded.errors, unfinished=unfinished+excluded.unfinished,
+                  counted_to=COALESCE(excluded.counted_to, counted_to)""", (sid, *[int(games.get(k, 0)) for k in SCALARS], counted_to))
+    rows = []
+    for kind, d in games.items():
+        if kind in SCALARS or not isinstance(d, dict):
+            continue
+        for k, v in d.items():
+            v = list(v) if isinstance(v, list) else [v]
+            rows.append((sid, kind, k, *(v + [0] * 4)[:4]))
+    db.executemany("""INSERT INTO stage_tally VALUES(?,?,?,?,?,?,?) ON CONFLICT(stage_id,kind,key) DO UPDATE SET a=a+excluded.a, b=b+excluded.b,
+                      c=c+excluded.c, d=d+excluded.d""", rows)
+
+
+def stage_games_of(db, sids):
+    """{stage id: games dict} (the summed game mix in the shape ingest_row's `games` has) for stages stored in the table format."""
+    out = {}
+    ids = "(%s)" % ",".join(map(str, sids)) if sids else "(-1)"
+    for sid, *vals in db.execute(f"SELECT stage_id, {', '.join(SCALARS)} FROM stage_totals WHERE stage_id IN {ids}"):
+        out[sid] = dict(zip(SCALARS, vals)) if any(vals) else {}   # a stage that logged no games has an empty mix, as before
+    for sid, kind, k, a, b, c, d in db.execute(f"SELECT stage_id, kind, key, a, b, c, d FROM stage_tally WHERE stage_id IN {ids}"):
+        if sid not in out:
+            continue
+        if not out[sid]:
+            out[sid].update(dict.fromkeys(SCALARS, 0))
+        n = {"gempairs": 4, "chargems": 3, "chargemopp": 3}.get(kind)
+        out[sid].setdefault(kind, {})[k] = int(a) if n is None else [int(x) for x in (a, b, c, d)[:n]]
+    for sid, a, b, n, wa, wb, dr in db.execute(f"SELECT stage_id, a, b, n, wins_a, wins_b, draws FROM stage_matchups WHERE label='all' AND stage_id IN {ids}"):
+        if sid in out:
+            out[sid].setdefault("matchups", {})[f"{a}|{b}"] = [n, wa, wb, dr]
+    return out
+
+
+def to_tables(db, sid):
+    """Moves a stage that is stored in the old JSON columns (iters.extra, iter_hub, iter_league, stage_curve) into the tables. Safe to repeat; the old rows stay until
+    they are dropped. Only for a stage nothing is writing in the old format."""
+    if db.execute("SELECT 1 FROM stage_totals WHERE stage_id=?", (sid,)).fetchone():
+        return False
+    ts = {}
+    for step, t, ex in db.execute("SELECT step, t, extra FROM iters WHERE stage_id=?", (sid,)).fetchall():
+        ts[t] = step
+        if ex:
+            put_extra(db, sid, step, t, json.loads(ex))
+    for step, pj in db.execute("SELECT step, prof FROM iter_hub WHERE stage_id=?", (sid,)).fetchall():
+        t = next((tt for tt, ss in ts.items() if ss == step), None)
+        if t is not None:
+            put_extra(db, sid, step, t, {}, json.loads(pj))
+    for t, lj in db.execute("SELECT t, league FROM iter_league WHERE stage_id=?", (sid,)).fetchall():
+        for opp, v in json.loads(lj).items():
+            if t in ts:
+                db.execute("INSERT OR REPLACE INTO league_opp VALUES(?,?,?,?,?,?,?)", (sid, ts[t], t, opp, *v[:3]))
+    gj = db.execute("SELECT games_json, counted_to FROM stage_curve WHERE stage_id=?", (sid,)).fetchone()
+    games = json.loads(gj[0]) if gj and gj[0] else {}
+    games.pop("matchups", None)   # stage_matchups 'all' holds them
+    flush_games(db, sid, games, gj[1] if gj else None)
+    return True
 
 
 def flush_agg(db, sid, agg):
@@ -234,7 +325,7 @@ def import_stage(db, rel, letters):
     island = letters.get(top, island)
     # stage_curve / league_wr were added after the first imports (and an older program may have imported rows since): a stage whose game mix does not
     # cover exactly the bytes already imported is read again from the start
-    st = db.execute("SELECT o.offset, g.counted_to FROM import_state o LEFT JOIN stages s ON s.dir=? LEFT JOIN stage_curve g ON g.stage_id=s.id WHERE o.path=?",
+    st = db.execute("SELECT o.offset, COALESCE(g.counted_to, c.counted_to) FROM import_state o LEFT JOIN stages s ON s.dir=? LEFT JOIN stage_totals g ON g.stage_id=s.id LEFT JOIN stage_curve c ON c.stage_id=s.id WHERE o.path=?",
                     (rel, path)).fetchone()
     if st and st[0] != st[1]:
         db.execute("DELETE FROM import_state WHERE path=?", (path,))
@@ -245,19 +336,19 @@ def import_stage(db, rel, letters):
         sid = db.execute("SELECT id FROM stages WHERE dir=?", (rel,)).fetchone()
     sid = sid[0]
     if off == 0:   # a re-read from the start: replace what the stage had
-        for t in ("iters", "stage_matchups", "stage_pairs", "league_play", "iter_league", "stage_curve"):
+        for t in ("iters", "stage_matchups", "stage_pairs", "league_play", "iter_league", "stage_curve", "iter_run", "iter_extra", "hub_calls", "league_opp", "stage_totals", "stage_tally"):
             db.execute(f"DELETE FROM {t} WHERE stage_id=?", (sid,))
         db.execute("UPDATE stages SET rows=0 WHERE id=?", (sid,))
     n = 0; agg = {}
-    gj = db.execute("SELECT games_json FROM stage_curve WHERE stage_id=?", (sid,)).fetchone()
-    games = json.loads(gj[0]) if gj and gj[0] and off > 0 else {}
+    to_tables(db, sid)
+    games = {}
     for o in rows:
         if "step" not in o:   # the first line: config, game, start
             db.execute("UPDATE stages SET config=?, game=?, t_start=? WHERE id=?",
                        (json.dumps(o.get("config")), o.get("game"), o.get("start"), sid)); continue
         ingest_row(db, sid, o, games, agg)
         n += 1
-    db.execute("INSERT OR REPLACE INTO stage_curve VALUES(?,?,?)", (sid, json.dumps(games), end))
+    flush_games(db, sid, games, end)
     flush_agg(db, sid, agg)
     db.execute("""UPDATE stages SET rows = (SELECT COUNT(*) FROM iters WHERE stage_id=?), last_step = (SELECT MAX(step) FROM iters WHERE stage_id=?),
                   t_first = (SELECT MIN(t) FROM iters WHERE stage_id=?), t_last = (SELECT MAX(t) FROM iters WHERE stage_id=?) WHERE id=?""",
@@ -324,7 +415,7 @@ class StageWriter:
     def _start_run(self):
         db = self._connect(); db.execute("BEGIN IMMEDIATE")
         sid = self._stage_id(db)
-        for t in ("iters", "stage_matchups", "stage_pairs", "league_play", "iter_league", "stage_curve"):
+        for t in ("iters", "stage_matchups", "stage_pairs", "league_play", "iter_league", "stage_curve", "iter_run", "iter_extra", "hub_calls", "league_opp", "stage_totals", "stage_tally"):
             db.execute(f"DELETE FROM {t} WHERE stage_id=?", (sid,))
         db.execute("UPDATE stages SET rows=0, last_step=NULL, t_first=NULL, t_last=NULL, config=NULL, status=? WHERE id=?",
                    ("broken" if ".broken" in self.rel else "running", sid))
@@ -341,15 +432,15 @@ class StageWriter:
                     ingest_round_row(db, letter, o)
             db.commit(); return
         sid = self._stage_id(db)
-        gj = db.execute("SELECT games_json FROM stage_curve WHERE stage_id=?", (sid,)).fetchone()
-        games = json.loads(gj[0]) if gj and gj[0] else {}
+        to_tables(db, sid)   # a stage an older program began in the JSON format moves over first
+        games = {}
         agg = {}
         for o in rows:
             if "step" not in o:
                 db.execute("UPDATE stages SET config=?, game=?, t_start=? WHERE id=?", (json.dumps(o.get("config")), o.get("game"), o.get("start"), sid))
             else:
                 ingest_row(db, sid, o, games, agg)
-        db.execute("INSERT OR REPLACE INTO stage_curve VALUES(?,?,NULL)", (sid, json.dumps(games)))
+        flush_games(db, sid, games)
         flush_agg(db, sid, agg)
         db.execute("""UPDATE stages SET rows=(SELECT COUNT(*) FROM iters WHERE stage_id=?), last_step=(SELECT MAX(step) FROM iters WHERE stage_id=?),
                       t_first=(SELECT MIN(t) FROM iters WHERE stage_id=?), t_last=(SELECT MAX(t) FROM iters WHERE stage_id=?) WHERE id=?""", (sid, sid, sid, sid, sid))
@@ -701,10 +792,15 @@ def stage_curves(db=None, only=None):
     db = db or connect()
     out, ids = {}, {}
     sel = "" if only is None else " WHERE s.dir IN (%s)" % ",".join("?" * len(only))
+    new = {r[0] for r in db.execute("SELECT t.stage_id FROM stage_totals t JOIN stages s ON s.id=t.stage_id" + sel, list(only or ()))}   # stages stored in the table format
     for sid, d, config, game, gj in db.execute("SELECT s.id, s.dir, s.config, s.game, g.games_json FROM stages s LEFT JOIN stage_curve g ON g.stage_id=s.id" + sel, list(only or ())):
         ids[sid] = d
         out[d] = {"points": [], "config": json.loads(config) if config else None, "game": game, "games": json.loads(gj) if gj else {}, "mby": {}}
+        if sid in new:
+            out[d]["games"] = {}
     inids = "(%s)" % ",".join(map(str, ids)) if ids else "(-1)"
+    for sid, g in stage_games_of(db, sorted(new & set(ids))).items():
+        out[ids[sid]]["games"] = g
     pr = {}
     for sid, c0, g0, c1, g1, n, w0, w1, dr in db.execute(f"SELECT stage_id, c0, g0, c1, g1, n, wins0, wins1, draws FROM stage_pairs WHERE stage_id IN {inids}"):
         pr.setdefault(sid, {})[f"{c0}|{g0}|{c1}|{g1}"] = [n, w0, w1, dr]
@@ -712,6 +808,14 @@ def stage_curves(db=None, only=None):
         import runlog
         g = out[ids[sid]]["games"]; g["pairs"] = pairs; runlog.derive_gems(g); g.pop("pairs")
     lg = {(sid, t): json.loads(j) for sid, t, j in db.execute(f"SELECT stage_id, t, league FROM iter_league WHERE stage_id IN {inids}")}
+    ex = {}   # the table format: (stage, step, t) -> the row's extra keys, and its league dict {opp: [games, wins, rate]}
+    nin = "(%s)" % ",".join(map(str, sorted(new & set(ids)))) if new & set(ids) else "(-1)"
+    for sid, step, t, *vals in db.execute(f"SELECT stage_id, step, t, {', '.join(RUN_KEYS)} FROM iter_run WHERE stage_id IN {nin}"):
+        ex[(sid, step, t)] = {k: v for k, v in zip(RUN_KEYS, vals) if v is not None}
+    for sid, step, t, k, v in db.execute(f"SELECT stage_id, step, t, key, value FROM iter_extra WHERE stage_id IN {nin}"):
+        ex.setdefault((sid, step, t), {})[k] = v
+    for sid, step, t, opp, g, w, rate in db.execute(f"SELECT stage_id, step, t, opp, games, wins, rate FROM league_opp WHERE stage_id IN {nin}"):
+        lg.setdefault((sid, t), {})[opp] = [g, w, rate]
     cols = ("t", "seconds", "games", "decisions", "kl", "entropy", "p0_win", "belief_gain", "vs_hard", "vs_target", "field_mean", "field_min", "field_worst", "eval_games")
     for row in db.execute("SELECT stage_id, step, t, seconds, games, decisions, kl, entropy, p0_win, belief_gain, vs_hard, vs_target, field_mean, field_min, "
                           "field_worst, eval_games, extra FROM iters WHERE stage_id IN " + inids + " ORDER BY stage_id, COALESCE(t, 0), step"):
@@ -720,10 +824,9 @@ def stage_curves(db=None, only=None):
         for c, v in zip(cols, row[2:-1]):
             if v is not None and not (isinstance(v, str) and len(v) >= 80):
                 pt[c] = v
-        if extra:
-            for k, v in json.loads(extra).items():
-                if not (isinstance(v, str) and len(v) >= 80):
-                    pt[k] = v
+        for k, v in (json.loads(extra) if extra else ex.get((sid, step, row[2]), {})).items():
+            if not (isinstance(v, str) and len(v) >= 80):
+                pt[k] = v
         if (sid, row[2]) in lg:
             pt["league"] = lg[(sid, row[2])]
         out[ids[sid]]["points"].append(pt)
@@ -756,7 +859,7 @@ def main_stages(db, island_dir):
 
 
 def status(db):
-    for t in ("stages", "iters", "stage_matchups", "stage_pairs", "league_play", "exploit_results", "round_stats", "panel", "panel_opp", "nets", "jobs"):
+    for t in ("stages", "iters", "stage_matchups", "stage_pairs", "iter_run", "iter_extra", "hub_calls", "league_opp", "stage_totals", "stage_tally", "league_play", "exploit_results", "round_stats", "panel", "panel_opp", "nets", "jobs"):
         print(f"{t:12s} {db.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]:>10d}")
     print(f"database {os.path.getsize(DB) / 1e6:.0f} MB")
     for r in db.execute("""SELECT island, COUNT(DISTINCT round), MIN(round), MAX(round), SUM(role='main'), SUM(role LIKE '%exploiter%')
@@ -805,7 +908,7 @@ def main(argv=None):
     elif cmd == "forget":   # forget <stage dir under data/full>: delete a stage from the database (and so run it again)
         db = connect(); sid = db.execute("SELECT id FROM stages WHERE dir=?", (argv[2].replace("\\", "/"),)).fetchone()
         if sid:
-            for t in ("iters", "stage_matchups", "stage_pairs", "league_play", "iter_league", "stage_curve"):
+            for t in ("iters", "stage_matchups", "stage_pairs", "league_play", "iter_league", "stage_curve", "iter_run", "iter_extra", "hub_calls", "league_opp", "stage_totals", "stage_tally"):
                 db.execute(f"DELETE FROM {t} WHERE stage_id=?", (sid[0],))
             db.execute("DELETE FROM stages WHERE id=?", (sid[0],)); db.execute("DELETE FROM import_state WHERE path=?", (os.path.join(F, argv[2], "metrics.jsonl"),)); db.commit()
         print("forgotten" if sid else "not in the database")
@@ -816,6 +919,13 @@ def main(argv=None):
             if p:
                 n += db.execute("UPDATE nets SET state='archived', archive=? WHERE path=?", (argv[3], p)).rowcount
         db.commit(); print(f"{n} nets marked archived")
+    elif cmd == "to-tables":   # move every finished stage still in the old JSON columns into the tables (safe to repeat, also while training)
+        db = connect(); n = 0
+        for (sid,) in db.execute("SELECT id FROM stages WHERE status IN ('done', 'broken')").fetchall():
+            n += to_tables(db, sid)
+            if n % 20 == 0:
+                db.commit()
+        db.commit(); print(f"{n} stages moved to the tables")
     elif cmd == "status":
         status(connect())
     elif cmd == "parity":
