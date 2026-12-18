@@ -122,11 +122,31 @@ class Supervisor:
         t.flush = flush
         return t
 
+    def prune_running(self):
+        """A running stage's per-eval net copies (net-*.pt and net-*.belief.bin) except the newest five and any under five minutes old: they are scratch for the evaluation
+        just made (2026-12-18: they filled D: while only finished stages were cleaned). best, last and ema are kept."""
+        now = time.time()
+        for pat in ("league/r*", "twopop2/r*", "island?/r*", "fresh/r*", "zero/r*", "seedE/r*", "fork?/r*", "adapt/r*", "lm?/r*", "gems8/r*", "exp/*"):
+            for d in gl(f"{F}/{pat}"):
+                if os.path.isfile(f"{d}/last.pt") or not os.path.isdir(d):
+                    continue
+                fs = sorted(gl(f"{d}/net-*.pt"), key=os.path.getmtime)
+                for f in fs[:-5]:
+                    try:
+                        if now - os.path.getmtime(f) > 300:
+                            os.remove(f)
+                            b = f[:-3] + ".belief.bin"
+                            if os.path.exists(b):
+                                os.remove(b)
+                    except OSError:
+                        pass
+
     def disk_watch(self):
         """During a stage: below 20 GB free delete the per-eval copies (net-*, ema-0*) and hub caches of every stage, as the guard does between rounds;
         below 6 GB hold training (data/full/PAUSE) instead of letting writes fail."""
         try:
             g = self.free_gb()
+            self.prune_running()   # always: a running stage writes a net copy every 10 iterations (about 33 MB each, 3 GB in 12 minutes on the fast stages)
             if g >= 20:
                 return
             n = 0   # only folders of FINISHED stages (they hold last.pt): the running stage's hub folder and checkpoints are in use (2026-12-13: removing its _hub crashed a stage)
