@@ -12,6 +12,8 @@
     <AssemblyName>YomiBot</AssemblyName>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <RootNamespace>Yomi.DropIn</RootNamespace>
+    <!-- No debug directory: it would embed the build machine's path in the released DLL. -->
+    <DebugType>none</DebugType>
     <NetDir Condition="'$(NetDir)' == ''">$(MSBuildThisFileDirectory)..\..\data\netbot\E-r23</NetDir>
   </PropertyGroup>
 
