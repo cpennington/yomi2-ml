@@ -355,6 +355,12 @@ def isl_match(rid):
     return (top, rnd, pop, role) if pop in (None, "steady", "reader", "m1", "m2", "m3") else None
 
 
+def _isl_plain(rid):
+    """An island main or exploiter stage folder (not one of L's league exploiters): what the old ISL_RE matched."""
+    m = isl_match(rid)
+    return bool(m) and not str(m[2] or "").startswith("le")
+
+
 def island_matchups(runs):
     """Character matchups of each island's main stages, round by round: {island: {round: {game type: {"A|B": [wins of A, wins of B]}}}}.
     Game types: "all" (every game of the round), plus "net vs net", "net vs past net", "net vs hard" for rounds trained after
@@ -397,7 +403,7 @@ def islands_of(runs):
 
 
 def _isl_stages(db):
-    """Island stage folders in the database that the file scan's ISL_RE would match: (top dir, round, pop or None, role, stage row)."""
+    """Island stage folders in the database that isl_match accepts: (top dir, round, pop or None, role, stage row)."""
     for sid, d, rnd, t_last in db.execute("SELECT id, dir, round, t_last FROM stages WHERE round IS NOT NULL AND status != 'broken' AND rows > 0"):
         m = isl_match("full/" + d)
         if m:
@@ -739,7 +745,7 @@ def scan(root):
         runs[key] = {"id": key, "variant": variant_of(rel), "source": src, "file": rel, "mtime": mt,
                      "points": pts, "config": v.get("config") or (old or {}).get("config"),
                      "game": v.get("game") or (old or {}).get("game"),
-                     "mby": {**v.get("mby", {}), **({"all": {k: [x[1], x[2]] for k, x in (v.get("games") or {}).get("matchups", {}).items()}} if ISL_RE.match(key) else {})} if ISL_RE.match(key) else None,
+                     "mby": {**v.get("mby", {}), **({"all": {k: [x[1], x[2]] for k, x in (v.get("games") or {}).get("matchups", {}).items()}} if _isl_plain(key) else {})} if _isl_plain(key) else None,
                      "kind": "cfr" if src == "summary.json" or "value_p0" in pts[0] and "avg_exploitability" not in pts[0] else "train"}
     island_summaries(runs)
     for r in runs.values():
