@@ -651,16 +651,17 @@ class Trainer:
         net.train()
         aux = BeliefAux(a.belief_aux, a.oracle_from, self.bel_cols, self.bel_stats) if self.bel_cols is not None else None
 
-        def mine_only(net_):   # --adapter-keys mine: B starts at zero, so a column without gradient stays off
+        def mine_only(net_):   # --adapter-keys mine (pair): B starts at zero, so a column without gradient stays off
+            keep = net_.ad.nc * net_.ad.rc * (2 if a.adapter_keys == "pair" else 1)   # mine: my character's slots; pair: also the opponent character's
             for B_ in net_.ad.B:
-                B_.grad[:, net_.ad.nc * net_.ad.rc:] = 0
+                B_.grad[:, keep:] = 0
         redo_now = bool(a.redo_every) and it % a.redo_every == 0
         dorm = Dormancy(net) if redo_now or (a.dormant_every and (it == 1 or it % a.dormant_every == 0)) else None
         st = ppo_update(net, self.opt, self.magnet, n, lambda i: (densify(FS, i, NF), M[i]), A, LPo, G, ADV,
                         clip=a.clip, alpha=a.alpha, epochs=a.epochs, batch=a.batch, dev=dev, ac=self.ac,
                         critic=critic, opt_c=self.opt_c,
                         hide_from=a.oracle_from, aux=aux,
-                        grad_hook=mine_only if a.adapter_keys == "mine" and hasattr(net, "ad") else None,
+                        grad_hook=mine_only if a.adapter_keys in ("mine", "pair") and hasattr(net, "ad") else None,
                         gns=GradNoise() if a.gns else None)
         part("ppo_update")
         del FS, M, A, LPo, G

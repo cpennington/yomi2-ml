@@ -42,9 +42,10 @@ def build_parser():
                          "about 25%% faster); the hidden columns are still recorded for --belief-aux and hidden from the policy")
     ap.add_argument("--adapters-only", action="store_true",
                     help="train only the character adapters (everything else of the policy is frozen); needs --char-adapters or adapter weights in --init")
-    ap.add_argument("--adapter-keys", choices=["all", "mine"], default="all",
+    ap.add_argument("--adapter-keys", choices=["all", "mine", "pair"], default="all",
                     help="mine: only the adapter slots keyed by my own character learn (opponent-character and gem slots stay at zero), "
-                         "so the adapters can change play only for the character this run plays (with YOMI_FORCE_CHAR)")
+                         "so the adapters can change play only for the character this run plays (with YOMI_FORCE_CHAR); "
+                         "pair: my character's and the opponent's character's slots learn (a matchup adapter, with YOMI_FORCE_CHAR and YOMI_FORCE_OPP_CHAR), the gem slots stay at zero")
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--aug-frac", type=float, default=0.0, help="share of the net-vs-net games that start mid-game: the built-in AI plays both seats until a random turn, then the net takes over (hub only); no rows from the prefix, evals are never augmented")
     ap.add_argument("--aug-turns", type=int, default=12, help="the hand-over turn is uniform in 2 .. aug-turns + 1")
