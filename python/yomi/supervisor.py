@@ -124,9 +124,10 @@ class Supervisor:
 
     def prune_running(self):
         """A running stage's per-eval net copies (net-*.pt and net-*.belief.bin) except the newest five and any under five minutes old: they are scratch for the evaluation
-        just made (2026-12-18: they filled D: while only finished stages were cleaned). best, last and ema are kept."""
+        just made. ONLY exploiter stages (a fixed pool): a main's pool grows with its own net-*.pt files and plays them as "net vs past net" opponents (2026-12-18: the
+        first version pruned every running stage and crashed island N's round 1 on a deleted net-00280.pt) (2026-12-18: they filled D: while only finished stages were cleaned). best, last and ema are kept."""
         now = time.time()
-        for pat in ("league/r*", "twopop2/r*", "island?/r*", "fresh/r*", "zero/r*", "seedE/r*", "fork?/r*", "adapt/r*", "lm?/r*", "gems8/r*", "exp/*"):
+        for pat in ("league/r*-exploiter", "twopop2/r*-exploiter", "island?/r*-exploiter", "fresh/r*-exploiter", "zero/r*-exploiter", "seedE/r*-exploiter", "fork?/r*-exploiter", "adapt/r*-exploiter", "lm?/r*-exploiter", "gems8/r*-exploiter"):
             for d in gl(f"{F}/{pat}"):
                 if os.path.isfile(f"{d}/last.pt") or not os.path.isdir(d):
                     continue
