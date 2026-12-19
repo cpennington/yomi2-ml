@@ -800,3 +800,6 @@ Cale: a web framework with hot reload. Done in steps so the dashboard keeps work
 
 ### 2026-12-19: Island tab cards "About the islands" and "Shared exploiters" are Svelte components (web/src; dashboard only, no training change)
 Second step of the move to Svelte + Vite with hot reload: AboutIslands.svelte and SharedExploiters.svelte replace the plain-script loaders idLoad and xexLoad in python/dashboard.html. Each fetches its own endpoint (/api/aboutislands, /api/xexp) and refreshes every 30 s; the output is the same. Remaining plain-script parts: Overview, the rest of the Island tab (panel generations, matchups, gem chart), Experiments queue and results, and the More tabs.
+
+### 2026-12-19: markdown rendering in the experiment history (web/src/HistoryCard.svelte; dashboard only, no training change)
+Cale: native markdown in the experiment log. The history card renders each entry's text as markdown (tables, lists, code, headings) with the small `marked` library (new npm dependency of web/); job results stay plain text.
