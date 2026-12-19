@@ -19,6 +19,8 @@ islands first by their score and drops settled ones.
 """
 import argparse, glob, json, os, re, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # python/ (registry.py)
+import registry
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # python/
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # python/yomi/planner.py -> the repo
@@ -51,7 +53,7 @@ def reader_runs(d):
     pat = "r*-m1-main" if d == "league" else "r*-reader-main"
     for p in glob.glob(os.path.join(ROOT, "data", "full", d, pat)):
         if all(os.path.exists(os.path.join(q, "last.pt")) for q in peers(p)):
-            out[int(re.search(r"/r(\d+)-", p.replace(os.sep, "/")).group(1))] = p
+            out[registry.round_of(p)] = p
     return out
 
 

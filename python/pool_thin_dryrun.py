@@ -22,8 +22,7 @@ opps = sorted({o for v in rows.values() for o in v})
 def vec(p):
     v = rows.get(os.path.normpath(p).replace("\\", "/"))
     return None if v is None or any(o not in v for o in opps) else np.array([v[o] for o in opps])
-def rnd(p):
-    m = re.search(r"/r(\d+)-", p.replace("\\", "/")); return int(m.group(1)) if m else 0
+rnd = registry.round_of
 
 print(f"threshold {a.thr} mean abs win-rate difference over {len(opps)} panel opponents; newest {a.keep_last} rounds kept")
 tot = [0, 0]

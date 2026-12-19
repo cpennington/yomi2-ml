@@ -32,7 +32,8 @@ def _norm(p):
 
 
 def _rnd(p):
-    m = re.search(r"/r(\d+)-", p.replace("\\", "/")); return int(m.group(1)) if m else 0
+    import registry
+    return registry.round_of(p)
 
 
 def panel_rows(db):

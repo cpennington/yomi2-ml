@@ -15,7 +15,7 @@ files relative to the current directory (run them from the repo root, as the scr
     python python/registry.py island <I> <key>      # an island's dir, seed, first (round) or anchor ("--anchor" or nothing)
 Output is one space-separated line (LF only), for $(...) in bash.
 """
-import fnmatch, glob, json, os, sys
+import fnmatch, glob, json, os, re, sys
 
 F = "data/full"
 
@@ -153,6 +153,12 @@ def _glob(pattern):
     pattern = pattern.replace("\\", "/")
     names = _load()["nets"] if pattern.endswith(".pt") else _load()["stages"]
     return sorted(n for n in names if fnmatch.fnmatch(n, pattern))
+
+
+def round_of(path):
+    """The league round in a stage or net path (.../r07-reader-main/best.pt -> 7), or 0 when it has none. The one place that reads the round out of a name."""
+    m = re.search(r"/r(\d+)-", str(path).replace("\\", "/"))
+    return int(m.group(1)) if m else 0
 
 
 def _since(state_file):

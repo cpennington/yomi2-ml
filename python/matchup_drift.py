@@ -9,8 +9,10 @@ An island has plateaued when its drift falls to about 0.
 Uses each round's main metrics.jsonl. Label 'all' pools every game type of the round (all rounds have it); a game type ("net vs net", ...)
 comes from the matchups_by field, logged from 2026-12-11.
 """
-import argparse, glob, json, os, re
+import argparse, glob, json, os, re, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import registry
 
 ap = argparse.ArgumentParser(); ap.add_argument("dirs", nargs="+"); ap.add_argument("--label", default="all"); ap.add_argument("--json", default=""); ap.add_argument("--source", default="db", choices=["db", "files"])
 a = ap.parse_args()
@@ -29,7 +31,7 @@ def round_tables_db(d, label):
 def round_tables(d, label):
     out = {}
     for run in sorted(glob.glob(os.path.join(d, "r*-*-main"))):
-        r = int(re.search(r"/r(\d+)-", run.replace(os.sep, "/")).group(1)); M = out.setdefault(r, {})
+        r = registry.round_of(run); M = out.setdefault(r, {})
         for line in open(os.path.join(run, "metrics.jsonl")):
             if '"step"' not in line:
                 continue
