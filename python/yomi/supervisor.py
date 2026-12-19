@@ -479,10 +479,15 @@ class Supervisor:
         return registry.active_islands(default=["A"] if os.path.exists(f"{F}/hooks/after-r30.sh") else ["A", "B", "C"])   # the islands that train (empty: none, the queue still runs)
 
     def take_next(self, cand):
-        """The island named in data/full/NEXT, if it can train now (it is in the candidates); the file is removed either way."""
+        """The island named on the first line of data/full/NEXT (words on one line are alternatives), if it can train now (it is in the candidates). One line is
+        taken per pick and the rest stay, so a list of lines is a queue of rounds (2026-12-18: N, then D three times); the file goes when the last line is taken."""
         try:
-            want = open(f"{F}/NEXT").read().split()
-            os.remove(f"{F}/NEXT")
+            lines = [l for l in open(f"{F}/NEXT").read().splitlines() if l.split()]
+            want = lines[0].split() if lines else []
+            if lines[1:]:
+                open(f"{F}/NEXT", "w").write("\n".join(lines[1:]) + "\n")
+            else:
+                os.remove(f"{F}/NEXT")
         except OSError:
             return None
         now = self.candidates(self.islands())   # the switches may have changed since this pass began (D switched on while another island's round ran)

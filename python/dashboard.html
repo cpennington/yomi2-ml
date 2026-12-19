@@ -594,7 +594,7 @@ function ggDraw() {
   };
   let h = '<table style="border-collapse:collapse;font-size:11px"><tr><td></td>' + chars.map(c => '<td style="writing-mode:vertical-rl;padding:2px;height:78px">' + esc(c) + "</td>").join("") + "</tr>";
   for (const A of chars) {
-    h += '<tr><td style="padding-right:4px;white-space:nowrap;text-align:right">' + esc(A) + (done.includes(A) ? "" : " …") + "</td>";
+    h += '<tr><td style="padding-right:4px;white-space:nowrap;text-align:left">' + esc(A) + (done.includes(A) ? "" : " …") + "</td>";
     for (const B of chars) {
       const p = C.pairs[A + "|" + B];
       if (!p) { h += '<td style="width:40px;height:30px"></td>'; continue; }

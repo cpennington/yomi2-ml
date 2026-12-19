@@ -764,3 +764,6 @@ Island N was pinned with data/full/NEXT twice and both times lost: the superviso
 
 ### 2026-12-18: best-gem card says why when an island has no self-play record (dashboard only)
 Cale had island D selected and saw no live option: the gem-grid endpoint dropped "self-play record (live)" when the chosen island had no per-pairing rows (D's stages ran before the logging of 12-17) and fell back to the stored grid, and the dropdown kept that choice when he switched back. The live option is now always offered and the default; an island without a record shows a note that says why.
+
+### 2026-12-18: island D back into the rotation for a few rounds (data/full/NEXT is now a queue)
+Cale: D is almost settled but not fully, so let it run, at least a few rounds, to log self-play gem pairings (it is the strongest net). D was never switched off (it is in data/full/ISLANDS and in the planner's candidates); its planner share has been 4-6% since it nearly settled, and its last round was 39 (12-17 10:07), before the per-pairing logging, hence no live gem data. data/full/NEXT is now a queue: one line is taken per pick (words on a line are alternatives), the rest stay. It holds N (round 1, retried after its crash), then D three times; D rounds 40, 41 and 42 use D's usual recipe. After those the planner's own shares decide again.
