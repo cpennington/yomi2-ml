@@ -220,12 +220,7 @@ label { cursor: pointer; }
     </div>
   </div>
   <div id="expsView" style="display:none">
-    <div class="card">
-      <h2>Experiment history</h2>
-      <div class="sub" id="expHistSub"></div>
-      <div class="controls"><input id="expHistQ" placeholder="search the research log (title, tags, text)" style="min-width:320px"> <label><input type="checkbox" id="expHistAll"> show all entries (default: entries with a Result or queue jobs)</label></div>
-      <div id="expHist" style="max-height:640px;overflow:auto"></div>
-    </div>
+    <div id="svelteHistory"></div>   <!-- web/src/HistoryCard.svelte -->
     <div class="card">
       <h2>Experiment queue</h2>
       <div class="sub" id="expQueueSub"></div>
@@ -970,16 +965,6 @@ const fmtWhen = ms => new Date(ms).toLocaleString([], {weekday: "short", hour: "
 
 function renderExperiments() {
   const E = expData(), arms = expArms(), pf = (x, d = 1) => x == null ? "–" : pctf(x, d);
-  // ---- history: the research log's entries (database table experiments), newest first
-  {
-    const H = E.history || [], q = ($("expHistQ").value || "").toLowerCase().trim(), all = $("expHistAll").checked;
-    const keep = H.filter(h => (all || /(^|\n)Result/.test(h.body) || h.jobs.length) && (!q || (h.title + " " + h.tags + " " + h.body).toLowerCase().includes(q)));
-    $("expHistSub").textContent = `${keep.length} of ${H.length} entries from docs/research-log.md (imported into the database by yomi sync). Each shows the entry's text and the stored results of the queue jobs it names.`;
-    $("expHist").innerHTML = keep.length ? keep.map(h => `<details style="border-bottom:1px solid var(--border);padding:6px 0"><summary><b>${esc(h.day)}</b> ${esc(h.title)}${h.jobs.length ? ` <span class="badge old">${h.jobs.length} job result${h.jobs.length > 1 ? "s" : ""}</span>` : ""}</summary>` +
-      (h.tags ? `<div class="sub">${esc(h.tags)}</div>` : "") + `<div style="white-space:pre-wrap;margin:6px 0">${esc(h.body)}</div>` +
-      h.jobs.map(j => `<div class="sub mono" style="white-space:pre-wrap"><b>${esc(j.id)}</b> (${esc(j.state)}): ${esc(j.result)}</div>`).join("") + `</details>`).join("") : `<div class="empty">No entries match.</div>`;
-    $("expHistQ").oninput = $("expHistAll").onchange = () => renderExperiments();
-  }
   // ---- queue
   const rank = j => ({running: 0, "started, not finished": 1, queued: 2, held: 3, done: 4})[jobStatus(j)[0]];
   const jobs = E.jobs.slice().sort((a, b) => rank(a) - rank(b) || (a.state === "done" ? b.mtime - a.mtime : a.id.localeCompare(b.id)));
@@ -2043,5 +2028,6 @@ function renderMeta(t, names, ch) {
 ggLoad(); $("ggMode").onchange = ggDraw; $("ggUnc").onchange = ggDraw; $("ggNet").onchange = e => ggLoad(e.target.value); setInterval(() => ggLoad($("ggNet").value), 60000);
 poll();
 </script>
+<script type="module" src="/web/app.js"></script>   <!-- the Svelte pieces (web/, npm run build; npm run dev serves them with hot reload) -->
 </body>
 </html>

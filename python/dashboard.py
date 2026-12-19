@@ -334,10 +334,16 @@ def experiments(root):
         v = json.loads(body)
         if "h2h" in v:
             ladders[os.path.basename(name)[:-5]] = dict(v, mtime=t)
+    return {"jobs": jobs, "panel": rows, "ladders": ladders}
+
+
+def history_rows():
+    """The research log's entries and docs/results write-ups (table experiments), newest first, each with the stored results of the queue jobs it names."""
+    from yomi import db as yomidb
+    db = yomidb.connect()
     res = {jid: (st, rs) for jid, st, rs in db.execute("SELECT id, state, result FROM jobs WHERE result IS NOT NULL AND result != ''")}
-    history = [{"day": d, "title": t, "tags": g, "body": b, "jobs": [{"id": j, "state": res.get(j, ("", ""))[0], "result": res.get(j, ("", ""))[1]} for j in json.loads(js or "[]") if j in res]}
-               for d, t, g, b, js in db.execute("SELECT day, title, tags, body, jobs FROM experiments ORDER BY day DESC, rowid DESC")]
-    return {"jobs": jobs, "panel": rows, "ladders": ladders, "history": history}
+    return [{"day": d, "title": t, "tags": g, "body": b, "jobs": [{"id": j, "state": res[j][0], "result": res[j][1]} for j in json.loads(js or "[]") if j in res]}
+            for d, t, g, b, js in db.execute("SELECT day, title, tags, body, jobs FROM experiments ORDER BY day DESC, rowid DESC")]
 
 
 def isl_match(rid):
@@ -1040,8 +1046,19 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 body = json.dumps({"error": repr(e)}).encode()
             ctype = "application/json"
+        elif self.path.startswith("/api/history"):
+            try:
+                body = json.dumps({"history": history_rows()}).encode()
+            except Exception as e:
+                body = json.dumps({"error": repr(e)}).encode()
+            ctype = "application/json"
+        elif self.path.split("?")[0] in ("/web/app.js", "/web/app.css") and os.path.exists(os.path.join(os.path.dirname(HERE), "web", "dist", self.path.split("?")[0][5:])):
+            body = open(os.path.join(os.path.dirname(HERE), "web", "dist", self.path.split("?")[0][5:]), "rb").read()
+            ctype = "text/javascript; charset=utf-8" if self.path.split("?")[0].endswith(".js") else "text/css"
         elif self.path in ("/", "/index.html"):
             body = open(os.path.join(HERE, "dashboard.html"), "rb").read()
+            if os.path.exists(os.path.join(os.path.dirname(HERE), "web", "dist", "app.css")):
+                body = body.replace(b"</head>", b'<link rel="stylesheet" href="/web/app.css">\n</head>', 1)
             ctype = "text/html; charset=utf-8"
         else:
             self.send_error(404)
@@ -1119,13 +1136,46 @@ def save_cache_loop(every=60):
             print("cache not saved:", e, flush=True)
 
 
+WATCHED = ("dashboard.py", "island_docs.py", "gem_chart.py", "panel_members.py", "registry.py", "trainctl.py", "yomi/db.py", "yomi/planner.py")
+
+
+def reloader():
+    """Run the server as a child process and start it again when one of its Python files changes (or when it dies): no more dashboard restarts by hand.
+    The page itself (dashboard.html, web/) is read per request and needs none; `npm run dev` in web/ adds hot reload to it."""
+    import subprocess
+    def stamp():
+        return tuple(os.path.getmtime(os.path.join(HERE, f)) if os.path.exists(os.path.join(HERE, f)) else 0 for f in WATCHED)
+    while True:
+        seen = stamp()
+        child = subprocess.Popen([sys.executable, os.path.abspath(__file__), *sys.argv[1:]], env=dict(os.environ, YOMI_DASH_CHILD="1"))
+        try:
+            while child.poll() is None and stamp() == seen:
+                time.sleep(2)
+        except KeyboardInterrupt:
+            child.terminate()
+            return
+        if child.poll() is None:
+            print("dashboard: a Python file changed, restarting the server", flush=True)
+            child.terminate()
+            try:
+                child.wait(15)
+            except subprocess.TimeoutExpired:
+                child.kill()
+        else:
+            print(f"dashboard: the server exited ({child.returncode}), restarting in 3 s", flush=True)
+            time.sleep(3)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=os.path.join(os.path.dirname(HERE), "data"))
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to view from other devices on your network")
     ap.add_argument("--dump", action="store_true", help="print the scanned data as JSON and exit")
+    ap.add_argument("--no-reload", action="store_true", help="do not restart the server when its Python files change")
     a = ap.parse_args()
+    if not a.dump and not a.no_reload and not os.environ.get("YOMI_DASH_CHILD"):
+        return reloader()
     root = os.path.abspath(a.root)
     if a.dump:
         json.dump(scan(root), sys.stdout, indent=1)
