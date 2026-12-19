@@ -167,22 +167,14 @@ label { cursor: pointer; }
     </div>
   </div>
   <div id="isdView" style="display:none">
-    <div class="card" id="idCard">
-      <h3 style="margin:0 0 4px">About the islands</h3>
-      <div class="sub">What each island is and how they differ. The facts (status, rounds, start net, pool, trainer options, character opponents) are read from the registry, the island list and the database; the story is the short text in python/island_docs.py, with the details in docs/research-log.md.</div>
-      <div id="idBody"></div>
-    </div>
+    <div id="svelteAbout"></div>   <!-- web/src/AboutIslands.svelte -->
     <div class="card" id="pgCard">
       <h3 style="margin:0 0 4px">Panel generations</h3>
       <div class="sub">The panel's sealed mains change when one saturates (the islands' newest nets beat it 80% of the time): that starts a new generation. Within a generation every net faces the same Hard AI and the same sealed mains, so scores compare across islands and rounds; across generations they do not (every swap rescoring the last six rounds gives each generation a short history). <b>Fixed score</b> = mean of Hard AI and the sealed mains. Exploiters rotate and Field is the other islands' newest mains, so those two are for comparing islands in the same round only.</div>
       <div class="controls"><span>Generation <select id="pgGen"></select></span><span>Score <select id="pgMetric"><option value="fixed">Fixed (Hard + sealed)</option><option value="sealed">Sealed mains</option><option value="hard">Hard AI</option><option value="headline">Headline (with exploiters)</option><option value="xholdout">Exploiters</option><option value="field">Field</option></select></span><span id="pgNote" class="sub"></span></div>
       <div id="pgChart"></div>
     </div>
-    <div class="card" id="xexCard">
-      <h3 style="margin:0 0 4px">Shared exploiters</h3>
-      <div class="sub">The cross-island exploiters (they replaced the league exploiters of L). Each trains 500-iteration chunks against the latest mains of 2 to 4 islands; at 70% against every target it is snapshotted into those islands' pools but keeps training; when it plateaus (or reaches 90%) it is snapshotted again if 5 points stronger, then 25% of the time reset to a random net, otherwise it keeps its weights and gets a new random target set. One runs after every 4th island round, in turn.</div>
-      <div id="xexBody"></div>
-    </div>
+    <div id="svelteXexp"></div>   <!-- web/src/SharedExploiters.svelte -->
     <div class="card">
       <div class="controls" style="margin-top:0"><span>Island <select id="isdSel"></select></span><span id="isdNote" class="sub"></span></div>
       <div id="isdHead"></div>
@@ -570,8 +562,6 @@ function pgRender() {
   }
   $("pgChart").innerHTML = s + `</svg><div class="sub">x: each island's own round number; y: win rate in percent. Same-generation points are directly comparable${m === "xholdout" || m === "field" || m === "headline" ? " only within a round (this score includes rotating opponents)" : ""}.</div>`;
 }
-let xexText = "";
-let idText = "";
 let ggData = null;
 const GG_SELF = "__selfplay";
 function ggOrder(C) {   // the same character order as the matchup chart above (renderGames keeps it in ggNames), else by name
@@ -643,45 +633,8 @@ async function ggLoad(net) {
     ggDraw();
   } catch (e) { $("ggChart").innerHTML = '<div class="sub">' + esc(String(e)) + "</div>"; }
 }
-async function idLoad() {
-  try {
-    const text = await (await fetch("/api/aboutislands", {cache: "no-cache"})).text();
-    if (text === idText) return;
-    idText = text; const D = JSON.parse(text), B = $("idBody");
-    if (D.error) { B.innerHTML = '<div class="sub">' + esc(D.error) + '</div>'; return; }
-    const st = s => /^training/.test(s) ? "var(--good, #2a7)" : "inherit";
-    const row = r => {
-      const rd = r.reader || {}, when = r.last_activity ? new Date(r.last_activity * 1000).toLocaleDateString() : "";
-      const facts = [["Start", r.start], ["Rounds", r.rounds ? `${r.rounds} done, last ${r.last_round}${when ? " (" + when + ")" : ""}` : "none yet"], ["Pool", r.pool],
-        ["Anchored to steady", r.anchored ? "yes" : "no"], ["Critic", rd.critic || "not recorded"], ["Adapters", rd.adapters || "not recorded"],
-        ["Dormant units", rd.dormant || "not recorded"], ["ReDo", rd.redo || "not recorded"], ["Character opponents", r.char_opps ? "on, beta " + r.char_opps : "off"]];
-      return `<details style="margin:6px 0"><summary><b>${esc(r.island)}</b> <span style="color:${st(r.status)}">${esc(r.status)}</span> <span class="sub">${esc(r.story.split(". ")[0].slice(0, 110))}</span></summary>
-        <div style="margin:6px 0 4px 18px">${esc(r.story)}</div>
-        <table style="margin-left:18px"><tbody>${facts.map(f => `<tr><td class="sub">${esc(f[0])}</td><td>${esc(f[1])}</td></tr>`).join("")}</tbody></table></details>`;
-    };
-    B.innerHTML = D.islands.map(row).join("") + `<div class="sub" style="margin-top:8px">${esc(D.shared.exploiters)}</div><div class="sub">${esc(D.shared.panel)}</div>`;
-  } catch (e) { $("idBody").innerHTML = '<div class="sub">' + esc(String(e)) + '</div>'; }
-}
-async function xexLoad() {
-  try {
-    const text = await (await fetch("/api/xexp", {cache: "no-cache"})).text();
-    if (text === xexText) return;
-    xexText = text; const D = JSON.parse(text), B = $("xexBody");
-    if (D.error || !D.exploiters || !D.exploiters.length) { B.innerHTML = '<div class="sub">' + esc(D.error || "No chunk has run yet; the first one starts after the next island round finishes (every 4th round).") + "</div>"; return; }
-    B.innerHTML = D.exploiters.map(e => {
-      const last = e.curve.length ? e.curve[e.curve.length - 1] : null;
-      const per = e.chunks[e.chunks.length - 1].per_target || (last ? Object.fromEntries(Object.entries(last).filter(([k]) => k !== "step")) : {});
-      const nm = k => esc(k.replace(/^vs_/, ""));
-      const rows = e.chunks.slice().reverse().map(c => `<tr><td>g${c.gen} c${c.chunk}</td><td>${esc(c.targets.join(" "))}</td><td>${esc(c.status)}</td><td style="${shade(c.win_rate, 0.3, 0.8)}">${f1(c.win_rate)}</td><td>${Object.entries(c.per_target || {}).map(([k, v]) => nm(k) + " " + Math.round(100 * v)).join(" · ")}</td><td>${new Date(c.t * 1000).toLocaleString()}</td></tr>`).join("");
-      const pills = Object.entries(per).map(([k, v]) => `<span style="padding:2px 8px;border-radius:5px;${shade(v, 0.3, 0.8)}">${nm(k)} ${Math.round(100 * v)}% <span style="opacity:.7">of 70</span></span>`).join("");
-      return `<div style="margin-top:10px"><b>Exploiter ${esc(e.k)}</b> <span class="sub">generation ${e.gen}, chunk ${e.chunk} (${esc(e.status)}), targets ${esc(e.targets.join(" "))}; ${e.snapshots} snapshots, ${e.resets} resets, ${e.retargets} new target sets</span>
-        <div style="display:flex;gap:14px;flex-wrap:wrap;margin:4px 0">${pills}</div>
-        <div class="runs" style="max-height:220px"><table><thead><tr><th>Chunk</th><th>Targets</th><th>Status</th><th>Worst target</th><th>Each target (%)</th><th>When</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
-    }).join("");
-  } catch (e) { $("xexBody").innerHTML = '<div class="sub">not reachable: ' + esc(e.message) + "</div>"; }
-}
 async function isdLoad() {
-  xexLoad(); pgLoad(); idLoad();
+  pgLoad();
   const L = isdLetter(); if (!L) return;
   try {
     const r = await fetch(`/api/island?letter=${L}`, {cache: "no-cache"}), text = await r.text();
