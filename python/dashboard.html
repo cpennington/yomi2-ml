@@ -280,7 +280,7 @@ label { cursor: pointer; }
     <div class="card" id="ggCard">
       <h2>Best gem per matchup</h2>
       <div class="sub" id="ggSub">Each cell: the row character's expected win rate against the column character when both sides play their best gems, from a net playing itself on every character and gem pairing (python/gem_grid.py). Blue = the row character is ahead. The letter is the row character's most likely gem in the equilibrium mix (a + means it mixes).</div>
-      <div class="controls"><span>Net <select id="ggNet"></select></span> <span><label><input type="checkbox" id="ggUnc" checked> show uncertainty (interval bar, fading)</label></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
+      <div class="controls"><span>Net <select id="ggNet"></select></span> <span><label><input type="checkbox" id="ggUnc" checked> show uncertainty (\u00b1, fading)</label></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
       <div class="chart" id="ggChart" style="overflow-x:auto"><div class="tip"></div></div>
       <div id="ggDetail" class="sub" style="margin-top:10px"></div>
     </div>
@@ -605,11 +605,8 @@ function ggDraw() {
       const thin = unc ? "opacity:" + (1 - 0.65 * rk).toFixed(2) + ";" : (p.thin > p.cells / 2 ? "opacity:.55;" : "");
       const ci = po ? " (90% interval " + (po.lo * 100).toFixed(1) + " to " + (po.hi * 100).toFixed(1) + ", +/-" + (w * 50).toFixed(1) + " points)" : "";
       let curve = "";
-      if (unc) {   // a whisker: the 90% interval as a bar whose length is the square root of its width (so small and large widths are both visible), with the interval's half-width in points under it
-        const len = Math.max(2, Math.min(34, 34 * Math.sqrt(w / 0.12)));
-        curve = '<div style="margin:1px auto 0;height:3px;width:' + len.toFixed(0) + 'px;background:currentColor;opacity:.7;border-radius:1px"></div><div style="font-size:8px;opacity:.8">\u00b1' + (w * 50).toFixed(w < 0.02 ? 1 : 0) + "</div>";
-      }
-      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " (" + ga + ") vs " + B + " (" + gb + "): " + (v * 100).toFixed(1) + "%" + ci) + '" style="width:40px;height:' + (unc ? 44 : 30) + 'px;text-align:center;cursor:pointer;line-height:1.1;background:' + col(v) + ";" + thin +
+      if (unc) curve = '<div style="font-size:8px;opacity:.8">\u00b1' + (w * 50).toFixed(w < 0.02 ? 1 : 0) + "</div>";   // the interval's half-width in points
+      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " (" + ga + ") vs " + B + " (" + gb + "): " + (v * 100).toFixed(1) + "%" + ci) + '" style="width:40px;height:' + (unc ? 40 : 30) + 'px;text-align:center;cursor:pointer;line-height:1.1;background:' + col(v) + ";" + thin +
         '"><div style="font-size:11px;font-weight:600;text-shadow:0 0 3px var(--surface-1)">' + Math.round(v * 100) + '</div><div style="font-size:8px;text-shadow:0 0 3px var(--surface-1)">' + esc(ga) + " " + esc(gb) + "</div>" + curve + "</td>";
     }
     const ag = C.aggregate && C.aggregate[A];
@@ -1531,6 +1528,11 @@ function betaCI(w, d) {   // 90% interval of a win rate from w wins in d decisiv
   const m = (w + 0.5) / (d + 1), sd = Math.sqrt(m * (1 - m) / (d + 2));
   return {m, lo: Math.max(0, m - 1.645 * sd), hi: Math.min(1, m + 1.645 * sd), width: Math.min(1, 3.29 * sd)};
 }
+function pm(w, d) {   // the half-width of the 90% interval, in points of win rate, as a short label ("±3", "±0.8")
+  if (!d) return "";
+  const ci = betaCI(w, d), h = 50 * (ci.hi - ci.lo);
+  return h < 0.05 ? "\u00b1<.1" : "\u00b1" + (h < 9.5 ? h.toFixed(h < 1 ? 1 : 0) : Math.round(h));
+}
 function renderGames() {
   const bs = data.batches || [];
   const KINDS = [["training", "Self-play training"], ["imitation", "Imitation data (Hard vs Hard)"], ["validation", "Engine validation runs (not training data)"]];
@@ -1657,7 +1659,9 @@ function renderGames() {
       s += `<rect data-a="${esc(a)}" data-b="${esc(b)}" x="${L + j * cell + 1}" y="${T + i * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" fill="${fill}"/>`;
       if (cell >= 20 && !(store.mx === "win" && a === b)) {   // the number, with a halo in the page colour so it reads on any fill
         const num = store.mx === "games" ? (c.g >= 1e6 ? (c.g / 1e6).toFixed(1) + "M" : c.g >= 1e3 ? Math.round(c.g / 1e3) + "k" : String(c.g)) : c.d ? String(Math.round(100 * c.w / c.d)) : "";
-        if (num) s += `<text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell / 2 + 3}" text-anchor="middle" font-size="${cell >= 26 ? 10 : cell >= 22 ? 9 : 8}" style="pointer-events:none;fill:var(--text-primary);stroke:var(--surface-1);stroke-width:2.5px;paint-order:stroke;stroke-linejoin:round">${num}</text>`;
+        const pmt = store.mx === "win" && a !== b && cell >= 26 && c.d ? pm(c.w, c.d) : "";
+        if (pmt) s += `<text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell - 5}" text-anchor="middle" font-size="7" style="pointer-events:none;fill:var(--text-secondary);stroke:var(--surface-1);stroke-width:2px;paint-order:stroke">${pmt}</text>`;
+        if (num) s += `<text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell / 2 + (pmt ? -1 : 3)}" text-anchor="middle" font-size="${cell >= 26 ? 10 : cell >= 22 ? 9 : 8}" style="pointer-events:none;fill:var(--text-primary);stroke:var(--surface-1);stroke-width:2.5px;paint-order:stroke;stroke-linejoin:round">${num}</text>`;
       }
     }));
     el.insertAdjacentHTML("afterbegin", s + `</svg>`);
@@ -1727,7 +1731,7 @@ function renderGems(t, names, ch) {
     gl.forEach((a, i) => gl.forEach((b, j) => { const x = P[a + "|" + b]; if (!x || !x.d) return;
       const wr = a === b ? 0.5 : x.w / x.d;
       sv += `<rect data-a="${a}" data-b="${b}" x="${L + j * cell + 1}" y="${T + i * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="3" fill="${a === b ? "var(--div-mid)" : divFill(wr - 0.5, x.d, 0.08, 200)}"/>` +
-        (cell >= 34 && a !== b ? `<text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}</text>` : ""); }));
+        (cell >= 34 && a !== b ? `<text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell / 2 + 1}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}</text><text x="${L + j * cell + cell / 2}" y="${T + i * cell + cell / 2 + 13}" text-anchor="middle" font-size="9" style="fill:var(--text-secondary);pointer-events:none">${pm(x.w, x.d)}</text>` : ""); }));
     el.insertAdjacentHTML("afterbegin", sv + "</svg>");
     hoverTips(el, "rect[data-a]", r => { const x = P[r.dataset.a + "|" + r.dataset.b];
       return `<div><b>${esc(r.dataset.a)}</b> vs <b>${esc(r.dataset.b)}</b></div>` + (r.dataset.a === r.dataset.b ? `<div class="row">mirror<b>${x.d} games</b></div>` : `<div class="row">${esc(r.dataset.a)} wins<b>${pctf(x.w / x.d, 1)} of ${x.d}</b></div>`); });
@@ -1746,7 +1750,7 @@ function renderGems(t, names, ch) {
       gemNames.forEach((g, j) => { const x = cg[n + "|" + g]; if (!x || !x[2]) return;
         const wr = x[1] / x[2];
         sv += `<rect data-c="${esc(n)}" data-g="${esc(g)}" x="${L + j * cw + 1}" y="${T + i * rh + 1}" width="${cw - 2}" height="${rh - 2}" rx="2" fill="${divFill(wr - own, x[2])}"/>` +
-          `<text x="${L + j * cw + cw / 2}" y="${T + i * rh + rh / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}</text>`; });
+          `<text x="${L + j * cw + cw / 2}" y="${T + i * rh + rh / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}${cw >= 44 ? ` <tspan font-size="9" style="fill:var(--text-secondary)">${pm(x[1], x[2])}</tspan>` : ""}</text>`; });
     });
     el.insertAdjacentHTML("afterbegin", sv + "</svg>");
     hoverTips(el, "rect[data-c]", r => { const n = r.dataset.c, g = r.dataset.g, x = cg[n + "|" + g], own = ch[n].dec ? ch[n].wins / ch[n].dec : 0.5;
@@ -1780,7 +1784,7 @@ function renderCounter(t, names, gemNames) {
     gemNames.forEach((g, j) => { const x = cell[n + "|" + g]; if (!x || !x[2]) return;
       const wr = x[1] / x[2];
       sv += `<rect data-c="${esc(n)}" data-g="${esc(g)}" x="${L + j * cw + 1}" y="${y + 1}" width="${cw - 2}" height="${rh - 2}" rx="2" fill="${divFill(wr - own, x[2])}"/>` +
-        `<text x="${L + j * cw + cw / 2}" y="${y + rh / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}</text>`; });
+        `<text x="${L + j * cw + cw / 2}" y="${y + rh / 2 + 4}" text-anchor="middle" style="fill:var(--text-primary);pointer-events:none">${Math.round(100 * wr)}${cw >= 44 ? ` <tspan font-size="9" style="fill:var(--text-secondary)">${pm(x[1], x[2])}</tspan>` : ""}</text>`; });
   });
   el.insertAdjacentHTML("afterbegin", sv + "</svg>");
   hoverTips(el, "rect[data-c]", r => { const n = r.dataset.c, g = r.dataset.g, x = cell[n + "|" + g], own = row[n][1] / row[n][2], wr = x[1] / x[2], ci = 1.96 * Math.sqrt(wr * (1 - wr) / x[2]);
