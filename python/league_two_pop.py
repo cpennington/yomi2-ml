@@ -250,8 +250,12 @@ def main():
                 hist = me.get("hist", []) + [last_wr]
                 if a.exploit_rule == "variable":
                     import exploit_rule
-                    dec = exploit_rule.decide(hist, me.get("snap"), a.me_floor, f"{os.path.basename(a.out)}-{p}-{gen}", a.me_threshold)
+                    snap_chunk = (me.get("snaps") or {}).get("@chunk")   # the chunk number of the last snapshot (kept in exploit_snap under the scope "@chunk")
+                    dec = exploit_rule.decide(hist, me.get("snap"), a.me_floor, f"{os.path.basename(a.out)}-{p}-{gen}", a.me_threshold,
+                                              snap_age=(chunks - snap_chunk) if snap_chunk is not None else (99 if me.get("snap") is not None else None))   # a snapshot from before this rule has no chunk number: counts as old
                     done, reset, keep, snap = dec["done"], dec["reset"], dec["snapshot"] is not None, (last_wr if dec["snapshot"] else me.get("snap"))
+                    if keep:
+                        snap_chunk = chunks
                     why = dec["snapshot"]
                 else:
                     stable = len(hist) > a.me_window and max(hist[-a.me_window:]) <= max(hist[:-a.me_window]) + a.me_eps
@@ -265,7 +269,7 @@ def main():
                 # variable rule: a finished run that is not reset keeps its weights, its age in chunks, its last 8 chunk win rates and its last snapshot's win rate: plateau and decline
                 # are judged over the trailing chunks (2026-12-19), a reset to a random net is what starts the history over
                 yomidb.save_exploit(me_k, {"cont": "" if reset else os.path.join(ex_out, "last.pt"), "chunks": 0 if reset else chunks, "iters": 0 if reset else iters_done,
-                                           "hist": [] if reset else hist[-8:], "snap": None if reset else snap, "since": me.get("since", r),
+                                           "hist": [] if reset else hist[-8:], "snap": None if reset else snap, "snaps": {} if reset or not a.main_exploit_start or a.exploit_rule != "variable" or snap_chunk is None else {"@chunk": snap_chunk}, "since": me.get("since", r),
                                            "win_rate": last_wr, "round": r, "gen": gen + 1 if done else gen})
                 print(f"round {r}: main exploiter {p} chunk {chunks}, win rate against the main {last_wr:.3f}: "
                       + ((f"snapshot added to the pool ({why})" if keep else f"not added to the pool ({why or 'too weak'})")

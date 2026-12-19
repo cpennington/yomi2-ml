@@ -817,3 +817,8 @@ Effect now: E (0.70 and falling), I (0.85, 0.83), K (0.80 and falling) end their
 Tags: shared exploiters 1 and 2
 Change: a plateau that the keep/reset draw keeps no longer starts a new target set. The exploiter carries on against the same targets, with its last 8 chunks of win rates (overall and per target) and its snapshot scores, and the plateau test uses trailing windows as for the main exploiters. A new target set, a new generation and cleared histories come only with a reset to a random net. The draw's seed now includes the chunk number, since the generation no longer advances on every plateau. The dashboard's status for such a chunk is "plateau, kept".
 Why: Cale: retarget only when it would be reset, not after every run.
+
+### 2026-12-19: main exploiters snapshot after every chunk, not per run (python/exploit_rule.py, league_two_pop.py; Cale)
+Tags: main exploiters on every island, from their next chunk
+Change: at 70% or more against the island's newest main a snapshot joins the pool when the exploiter has none, or its last snapshot is 5 chunks (rounds) old (`SNAP_GAP`), or this chunk is 5 points above the last snapshot. The chunk number of the last snapshot is kept in the exploit_snap table under the scope "@chunk"; a snapshot from before this change counts as old. The second-snapshot rule at a plateau (floor 0.4, +5 points) is unchanged. Shared exploiters keep their per-target snapshot rule.
+Why: the trailing-window change (earlier today) stopped kept exploiters from snapshotting at 70% against each new main, which their runs ending used to allow. Cale: measure the same rules after each round, a 5-round or 5-point gap.
