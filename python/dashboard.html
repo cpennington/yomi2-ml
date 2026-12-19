@@ -580,7 +580,7 @@ function ggOrder(C) {   // the same character order as the matchup chart above (
 function ggAbbr(g) { return {Blue: "Bu", Black: "Bk"}[g] || g.slice(0, 2); }
 function ggDraw() {
   const D = ggData, el = $("ggChart");
-  if (!D || !D.chart) { el.innerHTML = '<div class="sub">No self-play record or gem grid yet (queue jobs 0341 and later fill a grid; the self-play record fills as stages finish on the new logging).</div>'; return; }
+  if (!D || !D.chart) { el.innerHTML = '<div class="sub">' + esc((D && D.note) || "No self-play record or gem grid yet (queue jobs 0341 and later fill a grid; the self-play record fills as stages finish on the new logging).") + "</div>"; $("ggDetail").innerHTML = ""; $("ggSub").textContent = ""; return; }
   const C = D.chart, mode = $("ggMode").value, done = C.done || [], G = C.gems, chars = ggOrder(C);
   const col = v => { const t = Math.max(-1, Math.min(1, (v - 0.5) / 0.15)); return "color-mix(in srgb, " + (t >= 0 ? "var(--div-pos)" : "var(--div-neg)") + " " + Math.round(Math.abs(t) * 100) + "%, var(--div-mid))"; };
   const top = a => { const i = a.indexOf(Math.max(...a)); return ggAbbr(G[i]) + (a[i] < 0.7 ? "+" : ""); };

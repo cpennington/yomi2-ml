@@ -761,3 +761,6 @@ Cale: carry on with the whole duplicate-logic list. (1) The exploiters' `.state`
 
 ### 2026-12-18: the supervisor checks for its own code change before it reads data/full/NEXT (no change to training)
 Island N was pinned with data/full/NEXT twice and both times lost: the supervisor read (and deleted) NEXT, then noticed its own code had changed and restarted, and the new process planned another island. The restart check now runs before the pick.
+
+### 2026-12-18: best-gem card says why when an island has no self-play record (dashboard only)
+Cale had island D selected and saw no live option: the gem-grid endpoint dropped "self-play record (live)" when the chosen island had no per-pairing rows (D's stages ran before the logging of 12-17) and fell back to the stored grid, and the dropdown kept that choice when he switched back. The live option is now always offered and the default; an island without a record shows a note that says why.

@@ -889,11 +889,12 @@ def gemgrid_json(net, isl=""):
         rows = db.execute("SELECT name, t FROM blobs WHERE name LIKE '%gemgrid/%' ORDER BY t DESC").fetchall()
         names = [r[0].split("gemgrid/", 1)[1] for r in rows]
         key, blob = selfplay_blob(db, isl)
-        if blob is not None:
-            names = [SELFPLAY] + names
-        if not names:
-            return json.dumps({"nets": [], "chart": None}).encode()
-        pick = net if net in names else names[0]
+        names = [SELFPLAY] + names   # always offered: with no data for the island the card says why instead of hiding the option
+        pick = net if net in names else SELFPLAY   # the live record is the default, even for an island that has none (the card says so)
+        if pick == SELFPLAY and blob is None:
+            note = (f"Island {isl} has no per-pairing self-play record: its stages ran before the pairing logging (2026-12-17), or have not finished a stage on it yet. "
+                    "Pick another island or all islands, or the stored grid.") if isl else "No self-play record yet."
+            return json.dumps({"nets": names, "net": SELFPLAY, "isl": isl, "chart": None, "note": note}).encode()
         if pick == SELFPLAY:
             hit = _gg.get((SELFPLAY, isl))
             if hit is None or hit[0] != key:
