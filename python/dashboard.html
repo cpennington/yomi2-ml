@@ -385,7 +385,7 @@ function variants() {
 }
 
 const GAMES = "__games", TRENDS = "__trends", EXPS = "__exps", ISL = "__isl", ISD = "__isd";
-const ISLAND_LETTER = {twopop2: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N"};
+const ISLAND_LETTER = {twopop2: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N", exabP: "P", exabQ: "Q"};
 const islLabel = k => ISLAND_LETTER[k] ? `${ISLAND_LETTER[k]} (${k})` : k;
 const hasIslands = () => !!(data && data.islands && Object.keys(data.islands).length);
 
@@ -1245,7 +1245,7 @@ function leagueCharts(chosen, xs) {
       const s = g.reduce((a, b) => a + b, 0); return {x: xs(p), g, s, wr: names.map(n => n === "other" ? null : p.league[n]?.[2])}; }).filter(q => q.s > 0);
     // The stacked chart: one band per opponent net, grouped by lineage (the island its folder belongs to; exploiters and the fixed base nets are lineages of their own),
     // each lineage a hue, its nets shaded from light (oldest round) to dark (newest).
-    const LIN = {twopop2: "A", twopop: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N"}, HUE = {A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160};
+    const LIN = {twopop2: "A", twopop: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N", exabP: "P", exabQ: "Q"}, HUE = {P: 20, Q: 190, A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160};
     const info = k => { const m = k.match(/^([^/]+)\/r(\d+)-([^/]*)\//); if (!m || !LIN[m[1]]) return {lin: "base nets, Hard AI", rnd: 0, hue: 220, sat: 0};
       const ex = /exploiter/.test(m[3]); return {lin: LIN[m[1]] + (ex ? " exploiters" : ""), rnd: +m[2], hue: (HUE[LIN[m[1]]] + (ex ? 18 : 0)) % 360, sat: 65}; };
     const meta = {}; for (const k of opps) meta[k] = info(k);

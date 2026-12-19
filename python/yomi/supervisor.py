@@ -127,7 +127,7 @@ class Supervisor:
         just made. ONLY exploiter stages (a fixed pool): a main's pool grows with its own net-*.pt files and plays them as "net vs past net" opponents (2026-12-18: the
         first version pruned every running stage and crashed island N's round 1 on a deleted net-00280.pt) (2026-12-18: they filled D: while only finished stages were cleaned). best, last and ema are kept."""
         now = time.time()
-        for pat in ("league/r*-exploiter", "twopop2/r*-exploiter", "island?/r*-exploiter", "fresh/r*-exploiter", "zero/r*-exploiter", "seedE/r*-exploiter", "fork?/r*-exploiter", "adapt/r*-exploiter", "lm?/r*-exploiter", "gems8/r*-exploiter"):
+        for pat in ("league/r*-exploiter", "twopop2/r*-exploiter", "island?/r*-exploiter", "fresh/r*-exploiter", "zero/r*-exploiter", "seedE/r*-exploiter", "fork?/r*-exploiter", "adapt/r*-exploiter", "lm?/r*-exploiter", "gems8/r*-exploiter", "exab?/r*-exploiter"):
             for d in gl(f"{F}/{pat}"):
                 if os.path.isfile(f"{d}/last.pt") or not os.path.isdir(d):
                     continue
@@ -151,7 +151,7 @@ class Supervisor:
             if g >= 20:
                 return
             n = 0   # only folders of FINISHED stages (they hold last.pt): the running stage's hub folder and checkpoints are in use (2026-12-13: removing its _hub crashed a stage)
-            for pat in ("league/r*", "twopop2/r*", "island?/r*", "fresh/r*", "zero/r*", "seedE/r*", "fork?/r*", "adapt/r*", "lm?/r*", "gems8/r*", "exp/*", "xexp/e*-g*-c*"):   # xexp: the shared exploiters' chunks (2026-12-17: their per-eval copies were never cleaned, 1 GB a chunk)
+            for pat in ("league/r*", "twopop2/r*", "island?/r*", "fresh/r*", "zero/r*", "seedE/r*", "fork?/r*", "adapt/r*", "lm?/r*", "gems8/r*", "exab?/r*", "exp/*", "xexp/e*-g*-c*"):   # xexp: the shared exploiters' chunks (2026-12-17: their per-eval copies were never cleaned, 1 GB a chunk)
                 for d in gl(f"{F}/{pat}"):
                     if not os.path.isfile(f"{d}/last.pt"):
                         continue
@@ -197,11 +197,11 @@ class Supervisor:
         if g < 20:
             self.say(f"disk: {g} GB free, deleting per-eval checkpoints and hub caches")
             if not self.dry:
-                for pat in ("league/r*/net-*", "twopop2/r*/net-*", "island?/r*/net-*", "fresh/r*/net-*", "zero/r*/net-*", "seedE/r*/net-*", "fork?/r*/net-*", "adapt/r*/net-*", "lm?/r*/net-*", "gems8/r*/net-*",
+                for pat in ("league/r*/net-*", "twopop2/r*/net-*", "island?/r*/net-*", "fresh/r*/net-*", "zero/r*/net-*", "seedE/r*/net-*", "fork?/r*/net-*", "adapt/r*/net-*", "lm?/r*/net-*", "gems8/r*/net-*", "exab?/r*/net-*",
                             "exp/*/net-*.pt", "exp/*/ema-*.pt", "xexp/e*-g*-c*/net-*"):
                     for f in glob.glob(f"{F}/{pat}"):
                         os.remove(f)
-                for pat in ("league", "twopop2", "island?", "fresh", "zero", "seedE", "fork?", "adapt", "lm?", "gems8"):
+                for pat in ("league", "twopop2", "island?", "fresh", "zero", "seedE", "fork?", "adapt", "lm?", "gems8", "exab?"):
                     for d in glob.glob(f"{F}/{pat}/r*/_hub") + glob.glob(f"{F}/exp/*/_hub"):
                         shutil.rmtree(d, ignore_errors=True)
             g = self.free_gb(); self.say(f"disk: {g} GB free after cleanup")
@@ -553,7 +553,7 @@ class Supervisor:
             if not self.run_hooks():
                 break
             if not self.dry:   # per-eval checkpoints of finished stages
-                for pat in ("league", "twopop2", "island?", "fresh", "zero", "seedE", "fork?", "adapt", "lm?", "gems8"):
+                for pat in ("league", "twopop2", "island?", "fresh", "zero", "seedE", "fork?", "adapt", "lm?", "gems8", "exab?"):
                     for f in glob.glob(f"{F}/{pat}/r*/net-*"):
                         os.remove(f)
             self.round(I)

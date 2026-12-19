@@ -803,3 +803,6 @@ Second step of the move to Svelte + Vite with hot reload: AboutIslands.svelte an
 
 ### 2026-12-19: markdown rendering in the experiment history (web/src/HistoryCard.svelte; dashboard only, no training change)
 Cale: native markdown in the experiment log. The history card renders each entry's text as markdown (tables, lists, code, headings) with the small `marked` library (new npm dependency of web/); job results stay plain text.
+
+### 2026-12-19: islands P and Q were not in the planner's island table (fix: planner.py, supervisor.py, dashboard.html)
+Cale asked whether P and Q had started. They had not: the planner's letter table (`planner.ISL`) did not list them, so `plan_order` and `weights` dropped them and the supervisor never picked them, although data/full/ISLANDS named them. Added P and Q to it, to the supervisor's folder cleanup patterns (`exab?`) and to the dashboard's letter and colour tables, and pinned `data/full/NEXT` to P Q P Q P Q P Q so the A/B starts at once (it alternates the arms, so the 8 rounds each finish about together).
