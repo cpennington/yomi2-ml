@@ -758,3 +758,6 @@ Cale: carry on with the whole duplicate-logic list. (1) The exploiters' `.state`
 
 ### 2026-12-18: duplicate-logic cleanup, fourth part: one reader of the island list and of an island's finished mains (no change to training)
 `registry.active_islands()` (data/full/ISLANDS) and `registry.finished_mains(island)` (reader mains with last.pt and best.pt, from the nets table) replace the copies in supervisor.py, panel.py, panel_members.py (two), shared_exploiter.py and island_docs.py. panel.py and shared_exploiter.py call `registry.refresh()` first so they see a round that has just finished.
+
+### 2026-12-18: the supervisor checks for its own code change before it reads data/full/NEXT (no change to training)
+Island N was pinned with data/full/NEXT twice and both times lost: the supervisor read (and deleted) NEXT, then noticed its own code had changed and restarted, and the new process planned another island. The restart check now runs before the pick.

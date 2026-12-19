@@ -520,6 +520,8 @@ class Supervisor:
         for slot in slots:
             if self.stop():
                 break
+            if not self.dry:
+                self.restart_if_changed()   # before the pick: a restart after data/full/NEXT was read would lose the island it named (island N, 12-18, twice)
             forced = self.take_next(cand)
             if forced:   # 2026-12-16 (Cale): data/full/NEXT names an island to run next, by hand; read once and deleted
                 I = forced; picked.append(I)
