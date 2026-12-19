@@ -481,11 +481,18 @@ MatchSetup SetupWith(int seed, IReadOnlyDictionary<string, string> opts) => Forc
 static MatchSetup ForceChar(MatchSetup s, int seed, IReadOnlyDictionary<string, string> opts)
 {
     var fc = Environment.GetEnvironmentVariable("YOMI_FORCE_CHAR");
+    var fo = Environment.GetEnvironmentVariable("YOMI_FORCE_OPP_CHAR");   // matchup specialists (2026-12-18): the other seat plays this character
     if (string.IsNullOrEmpty(fc)) return s;
     var c = Enum.Parse<YCharacter>(fc, true);
     bool b0 = opts.GetValueOrDefault("agent0", "") == "builtin", b1 = opts.GetValueOrDefault("agent1", "") == "builtin";
     int seat = b0 != b1 ? (b0 ? 1 : 0) : (seed & 1);
-    return seat == 0 ? s with { C0 = c } : s with { C1 = c };
+    s = seat == 0 ? s with { C0 = c } : s with { C1 = c };
+    if (!string.IsNullOrEmpty(fo))
+    {
+        var o = Enum.Parse<YCharacter>(fo, true);
+        s = seat == 0 ? s with { C1 = o } : s with { C0 = o };
+    }
+    return s;
 }
 
 MatchSetup SetupDealt(int seed, IReadOnlyDictionary<string, string> opts)

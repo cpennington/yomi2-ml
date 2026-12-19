@@ -12,6 +12,7 @@ remote workers (`RemoteWorkers.WorkerEnv`); a net only works with the layout it 
 | `YOMI_ORACLE` | off | `=1`: the encoder appends the hidden-information block (hands, draws) for the oracle critic and the hand guesser; the policy never sees it. Required by `--oracle-from`; evaluations unset it (`YOMI_ORACLE=`). In the mini solver (`Yomi.Mini`): exact leaf values instead of the value net |
 | `YOMI_SET_INPUTS` | off | `=1`: set-play inputs (earlier games of a set); only for set-trained nets |
 | `YOMI_FORCE_CHAR` | none | a character name: the net always plays it (spec_test.sh, spec_frozen.sh) |
+| `YOMI_FORCE_OPP_CHAR` | none | with YOMI_FORCE_CHAR: the other seat always plays this character (matchup specialists, spec_d_full.sh with OPP) |
 | `YOMI_DLL_AI` | off | set: the built-in AI is the engine's own AIMove instead of our port (FastAI; same moves, checked by aicheck) |
 
 Which engine and where the repo is.
@@ -77,4 +78,4 @@ Mini-game solver (`src/Yomi.Mini`, research switches).
 | `YOMI_DIAG` | off | set: print the opponent's counterfactual best-response values per subgame root before and after |
 
 Removed 2026-12-09: `YOMI_FRESH` and `BRIDGE_STDERR` (the Python pipe driver full_bridge.py, replaced by the hub).
-`YOMI_FORCE_GEM` and `YOMI_FORCE_OPP_CHAR` are only proposals in docs/future-tests/, not switches.
+`YOMI_FORCE_GEM` is only a proposal in docs/future-tests/, not switches.

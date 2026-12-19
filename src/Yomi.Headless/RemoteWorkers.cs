@@ -44,7 +44,7 @@ public static class RemoteWorkers
     public const string ServeOnly = "serve-only";
     static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Process> workers = new();
     /// <summary>Environment variables that change what a worker plays or encodes; the hub sends its values.</summary>
-    public static readonly string[] WorkerEnv = ["YOMI_ORACLE", "YOMI_SPEED_INPUTS", "YOMI_SET_INPUTS", "YOMI_GEM_INPUTS", "YOMI_GEMS8", "YOMI_FORCE_CHAR", "YOMI_DLL_AI"];
+    public static readonly string[] WorkerEnv = ["YOMI_ORACLE", "YOMI_SPEED_INPUTS", "YOMI_SET_INPUTS", "YOMI_GEM_INPUTS", "YOMI_GEMS8", "YOMI_FORCE_CHAR", "YOMI_FORCE_OPP_CHAR", "YOMI_DLL_AI"];
 
     static readonly object logLock = new();
     internal static void Log(string s) { lock (logLock) Console.Error.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {s}"); }

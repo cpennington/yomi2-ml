@@ -17,6 +17,8 @@ REG() { .venv/Scripts/python.exe python/registry.py "$@"; }   # named nets, pool
 R=${2:-$(ls -d $F/fresh/r*-reader-main | sort | while read d; do [ -f $d/last.pt ] && echo $d/best.pt; done | tail -n 1)}
 RND=$(echo $R | sed 's#.*/r\([0-9]*\)-reader-main.*#\1#' | sed 's/^0*//')
 POOL=$(REG pool D $((RND + 1)))
+O=${SPEC_OPP:-}; o=$(echo $O | tr A-Z a-z)   # SPEC_OPP=<Character>: a matchup specialist, the opponent is always that character (YOMI_FORCE_OPP_CHAR)
+[ -n "$O" ] && export YOMI_FORCE_OPP_CHAR=$O && c=$c-vs-$o
 n=specdfull-$c
 ITERS=${SPEC_ITERS:-600}; GAMES=${SPEC_GAMES:-4096}
 if [ ! -f $X/$n/last.pt ]; then
