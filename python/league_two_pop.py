@@ -232,6 +232,9 @@ def main():
             me = yomidb.load_exploit(me_k) if a.main_exploit_start else None
             cont = me.get("cont") if me and me.get("cont") and os.path.exists(me["cont"]) else ""
             gen = (me or {}).get("gen", 0)
+            if me and me.get("cont") and not cont:   # the weights it should continue from are gone (2026-12-16: the league split moved the folders): a fresh random net, and its counters start over
+                print(f"round {r}: main exploiter {p}: {me['cont']} is gone; starts from a fresh random net, counters reset", flush=True)
+                me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None}; gen += 1
             rnd_init = bool(a.main_exploit_start) and a.exploit_init == "random" and not cont   # a fresh random net: no --init, its own seed per reset
             run([*(["--layernorm", "--init-seed", str(1000 * gen + 100 * list(pops).index(p) + 11)] if rnd_init else ["--init", cont or a.main_exploit_start] if a.main_exploit_start else ["--init", target[p]]),
                  *size, "--pool", target[p], *recipe_argv("exploiter"), "--field", f"target={target[p]}",
