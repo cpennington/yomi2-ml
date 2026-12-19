@@ -312,6 +312,10 @@ class Trainer:
         self.a = a
         torch.manual_seed(a.seed if a.init_seed is None else a.init_seed)   # the random initial weights (--init-seed) apart from the games' seed
         self.fixed_w = None
+        self.elite = set()
+        if a.group_mix and a.elite_list and os.path.exists(a.elite_list):   # 2026-12-19: the elite group of --group-mix
+            import json as _json
+            self.elite = {os.path.normcase(os.path.abspath(m["path"])) for m in _json.load(open(a.elite_list))["members"]}
         if a.league_weights:
             self.fixed_w = {(k if k == "builtin" else os.path.normcase(os.path.abspath(k))): float(v)
                             for k, v in json.load(open(a.league_weights)).items()}
@@ -472,6 +476,8 @@ class Trainer:
         """Iteration it's games: (groups, specs, wgroup, learner_of)."""
         a, pool, rng = self.a, self.pool, self.rng
         # (agent0, agent1, learner seat or None for both, games, opponent checkpoint, label, relative cost per game)
+        if a.group_mix:
+            return self.plan_groups(it)
         if a.league_frac > 0:
             league = ["builtin"] + list(dict.fromkeys(pool))
             if self.fixed_w is not None:   # --league-weights: e.g. the population's Nash mixture (PSRO-style)
@@ -524,6 +530,60 @@ class Trainer:
                                    None, "net vs hard", a.hard_cost))
         groups = [g for g in groups if g[3] > 0]
         # Share the worker processes by expected work, at least one each, and play every group at once.
+        work = np.array([g[3] * g[6] for g in groups]); nw = np.maximum(1, np.floor(work / work.sum() * a.workers)).astype(int)
+        while nw.sum() < a.workers:
+            nw[np.argmax(work / nw)] += 1
+        specs, wgroup = [], []
+        for gi, (g, n_w) in enumerate(zip(groups, nw)):
+            n_w = min(n_w, g[3])
+            for j in range(n_w):
+                specs.append((g[0], g[1], g[3] // n_w + (1 if j < g[3] % n_w else 0))); wgroup.append(gi)
+        wgroup = np.array(wgroup)
+        learner_of = np.array([-1 if g[2] is None else g[2] for g in groups])
+        return groups, specs, wgroup, learner_of
+
+    def group_of(self, o):
+        """The --group-mix group of a pool net: elite (in the elite list), snap (an exploiter snapshot), recent (the rest of this island's own nets: its mains and this stage's
+        checkpoints), or None (other islands' nets that are not elite, base nets: they get no games of their own)."""
+        k = os.path.normcase(os.path.abspath(o))
+        if k in self.elite:
+            return "elite"
+        if os.path.basename(o).startswith("snapshot"):
+            return "snap"
+        own = os.path.normcase(os.path.abspath(os.path.dirname(self.a.out.rstrip("/\\"))))
+        return "recent" if k.startswith(own + os.sep) else None
+
+    def plan_groups(self, it):
+        """--group-mix (2026-12-19, Cale): the games by group with fixed shares, so the number of near-identical entries (this stage's checkpoints) no longer sets the share of
+        the old strong nets. Same return as plan()."""
+        a, rng = self.a, self.rng
+        mix = {k: float(v) for k, v in (kv.split("=") for kv in a.group_mix.split(","))}
+        picks_n = {k: int(v) for k, v in (kv.split("=") for kv in a.group_picks.split(","))}
+        tot = sum(mix.values()); mix = {k: v / tot for k, v in mix.items()}
+        games = a.games
+        n_hard = int(games * mix.get("hard", 0)) // 2 * 2
+        groups = []
+        used = n_hard
+        for g in ("elite", "snap", "recent"):
+            members = [o for o in dict.fromkeys(self.pool) if self.group_of(o) == g]
+            n_g = int(games * mix.get(g, 0)) // 2 * 2
+            if not members or n_g < 2:
+                continue
+            w = np.array([(1 - self.wr.get(o, 0.5)) ** 2 + 0.01 for o in members]); w /= w.sum()
+            if a.league_uniform > 0:
+                w = (1 - a.league_uniform) * w + a.league_uniform / len(members)
+            picks = rng.choice(len(members), size=min(picks_n.get(g, 3), len(members)), replace=False, p=w)
+            share = w[picks] / w[picks].sum()
+            per = np.maximum(2, (share * n_g / 2).round().astype(int) * 2)
+            used += int(per.sum())
+            for pi, n_o in zip(picks, per):
+                for seat in (0, 1):
+                    groups.append(("net", "net", seat, int(n_o) // 2, members[pi], "net vs past net", 1.3))
+        groups.insert(0, ("net", "net", None, max(0, games - used), None, "net vs net", 1.0))   # self-play takes the remainder
+        for seat in (0, 1):
+            if n_hard:
+                groups.append(("net" if seat == 0 else "builtin", "builtin" if seat == 0 else "net", seat, n_hard // 2, None, "net vs hard", a.hard_cost))
+        groups = [g for g in groups if g[3] > 0]
         work = np.array([g[3] * g[6] for g in groups]); nw = np.maximum(1, np.floor(work / work.sum() * a.workers)).astype(int)
         while nw.sum() < a.workers:
             nw[np.argmax(work / nw)] += 1
@@ -731,7 +791,7 @@ class Trainer:
         if paused:
             row["paused_s"] = paused
         row["hub"] = {kk: round(v, 3) if isinstance(v, float) else v for kk, v in game["hub_prof"].items()}
-        if a.league_frac > 0:
+        if a.league_frac > 0 or a.group_mix:
             row["league_hard_share"] = labels.get("net vs hard", 0) / max(1, len(res))
             row["league_wr_hard"] = self.wr.get("builtin", float("nan"))
             # per opponent this iteration: [games, learner wins, learner's running win-rate estimate]

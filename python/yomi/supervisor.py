@@ -256,6 +256,14 @@ class Supervisor:
     def round_cmd(self, I, n):
         """The league_two_pop.py command line of island I's round n (the words the bash supervisor built)."""
         T = self.island(I, "dir"); N, L = f"{n:02d}", f"{n - 1:02d}"
+        if registry.ISLANDS[I].get("elite"):   # 2026-12-19 (Cale): the league by groups with an elite set from every island (python/elite.py, refreshed before the pool is read); shares: data/full/GROUPMIX
+            ef = f"{F}/elite/{I}.json"
+            if not self.dry:
+                self.run([PY, "-u", "python/elite.py", "select", "--out", ef], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
+            try:
+                mix = open(f"{F}/GROUPMIX").read().split()[0]
+            except (OSError, IndexError):
+                mix = "hard=0.15,elite=0.4,snap=0.15,recent=0.15,self=0.15"
         registry.refresh()   # the catalog, then the pool from the database
         pool = registry.pool_for(I, n, record=not self.dry)
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
@@ -270,9 +278,9 @@ class Supervisor:
         else:
             init = ["--init", f"{T}/r{L}-steady-main/best.pt", "--init-reader", f"{T}/r{L}-reader-main/best.pt"]
         pat, exi, mai, lra = ["--patience", "20", "--min-iters", "300"], 500, 1000, []   # exi: an exploiter chunk (2026-12-15: 500, was 400)
-        if I in "EFGHIJKMNPQ":   # new starts: fixed stages like D, own LR schedule from 3e-4
+        if I in "EFGHIJKMNPQR":   # new starts: fixed stages like D, own LR schedule from 3e-4
             pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,6000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
-        if I in "JKMNPQ":    # (N, 2026-12-17: E r23 continued, at the floor) L's mains continued: the learning rate stays where L's schedule ended (its floor, 3e-5)
+        if I in "JKMNPQR":    # (N, 2026-12-17: E r23 continued, at the floor) L's mains continued: the learning rate stays where L's schedule ended (its floor, 3e-5)
             lra = ["--lr-sched", "3e-5,3e-5,1000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
         if I == "L":      # three mains a round: the schedule runs over three times the iterations
             pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,18000", "--lr-file", "data/full/lr-schedule-l.json"]
@@ -286,6 +294,8 @@ class Supervisor:
             extra += ["--main-exploit-start", f"{F}/imitln/net.pt", "--exploit-init", "random", "--me-floor", "0.4"]
         if not registry.ISLANDS[I].get("fast_exploit") and os.path.exists(f"{self.pyd()}/exploit_rule.py"):   # the pinned copy has the variable rule (2026-12-16)
             extra += ["--exploit-rule", "variable"]
+        if registry.ISLANDS[I].get("elite"):
+            extra += ["--group-mix", mix, "--elite-list", ef]
         try:   # 2026-12-15: opponents by skill with the dealt character and gem, per island (python -m yomi charopps on <island> [beta]; default off)
             import charskill
             co = charskill.beta(I)

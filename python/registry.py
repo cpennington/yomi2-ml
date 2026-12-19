@@ -79,6 +79,9 @@ ISLANDS = {
     # P, Q (2026-12-19, Cale): an A/B of the exploiter scheme. Both continue E's round-25 reader main at the LR floor with E's history as pool, 8 rounds each, in nobody's pool and no shared exploiters.
     # P keeps the current scheme (chunked random-start main exploiters); Q uses the old per-round exploiters, a new one every round started from the main it attacks (fast_exploit).
     "P": dict(dir=f"{F}/exabP", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=(f"{F}/seedE", 25)),
+    # R (2026-12-19, Cale): P's other arm: the same fork and exploiter scheme, but the league is played by groups with an elite set of strong, different nets from every island
+    # (python/elite.py: hard / elite / snapshots / recent / self shares, data/full/GROUPMIX), not one hardness-weighted list that this stage's own checkpoints fill.
+    "R": dict(dir=f"{F}/exabR", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=(f"{F}/seedE", 25), elite=True),
     "Q": dict(dir=f"{F}/exabQ", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=(f"{F}/seedE", 25), fast_exploit=True),
     "F": dict(dir=f"{F}/zero", seed=f"{F}/randln/net.pt", first=1, anchor=True, isolated=True, nobase=True),   # nobase: not even the BASE nets   # nobase: not even the BASE nets   # the fresh-start league (2026-12-09): LayerNorm imitation net
 }
@@ -249,6 +252,11 @@ def pool_for(island, rnd, record=False, thin=True):
         for j in ISLANDS:
             if j != island:
                 pool += [m + "/best.pt" for m in _glob(ISLANDS[j]["dir"] + "/r*-reader-main") if _exists(m + "/last.pt")]
+    if me.get("elite"):   # 2026-12-19: the elite set's members (every island's strong, different mains; python/elite.py writes data/full/elite/<island>.json each round)
+        try:
+            pool += [m["path"] for m in json.load(open(f"{F}/elite/{island}.json"))["members"] if _exists(m["path"])]
+        except (OSError, ValueError, KeyError):
+            pass
     g = guests(island, rnd, record)
     if thin:   # 2026-12-15: near-duplicate mains (python/yomi/thin.py) leave the draw of an island whose switch is on; guests and base nets stay
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

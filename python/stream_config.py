@@ -102,6 +102,12 @@ def build_parser():
     ap.add_argument("--out", required=True)
     ap.add_argument("--no-pause", action="store_true", help="keep training while a game is running on this PC")
     ap.add_argument("--pause-procs", nargs="*", default=[], help="extra exe names that pause training (besides Steam games)")
+    ap.add_argument("--group-mix", default="", help="2026-12-19 (Cale): the league by groups instead of one weighted list: shares of the games for hard, elite (the nets in --elite-list), snap (exploiter "
+                                                   "snapshots), recent (every other pool net: the island's own mains and this stage's checkpoints) and self (net against itself), e.g. "
+                                                   "hard=0.15,elite=0.4,snap=0.15,recent=0.15,self=0.15 (they should add up to 1); each group's share is split over its --group-picks nets, drawn by "
+                                                   "(1 - win rate)^2 with --league-uniform mixed in; replaces --league-frac/--hard-frac")
+    ap.add_argument("--group-picks", default="elite=4,snap=2,recent=3", help="with --group-mix: how many nets each group plays per iteration")
+    ap.add_argument("--elite-list", default="", help="with --group-mix: python/elite.py's JSON file (its members are the elite group)")
     ap.add_argument("--league-weights", default="",
                     help="JSON {checkpoint or \"builtin\": weight}: fixed league opponent weights instead of the "
                          "(1 - win rate)^2 rule (opponents left out get ~0)")

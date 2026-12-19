@@ -1,0 +1,92 @@
+"""The elite set: a few strong nets from every island that play differently from each other (2026-12-19, Cale: keep a diverse set of high-quality nets as the main pool).
+
+  python python/elite.py select --out data/full/elite/R.json [--size 12] [--cutoff 0.05] [--band 0.02] [--bank data/full/bank/bank1.pt]
+  python python/elite.py show data/full/elite/R.json
+
+Quality of a net = its held-out panel mean (python/panel.py rows in the database; the opponents are ones no net trains on). Style distance of two nets = the mean Jensen-Shannon
+divergence of their move distributions over the position bank (python/style_bank.py: 0 identical, 0.693 disjoint; 0.003 for one island's consecutive rounds, 0.04 for ten rounds
+apart, 0.14 to 0.31 between islands). Every finished main of every island with a panel row is a candidate (best.pt, the file the pools use; sealed panel members and nets of a
+"nobody's pool" island are included: the elite set is a choice among all nets).
+
+Selection, strongest first: a candidate within BAND of the best net's quality joins when its distance to every member is at least CUTOFF; if it is closer than CUTOFF to a member and
+is stronger than it, it replaces that member (and may then displace others it is close to); otherwise it is skipped. At most SIZE members; a full set keeps the SIZE strongest.
+"""
+import argparse, json, os, sys
+import numpy as np
+
+SIZE, CUTOFF, BAND = 12, 0.05, 0.04
+
+
+def select(cands, dist, size=SIZE, cutoff=CUTOFF, band=BAND):
+    """cands: [(path, quality)]; dist(a, b) -> style distance. Returns the member paths, strongest first. (Pure: tested without nets.)"""
+    cands = sorted(cands, key=lambda c: -c[1])
+    if not cands:
+        return []
+    top = cands[0][1]
+    members = []   # [(path, quality)]
+    for path, q in cands:
+        if q < top - band:
+            break
+        close = [m for m in members if dist(path, m[0]) < cutoff]
+        if not close:
+            members.append((path, q))
+        elif q > max(m[1] for m in close):   # stronger than every net it copies: it replaces them
+            members = [m for m in members if m not in close] + [(path, q)]
+        if len(members) > size:
+            members = sorted(members, key=lambda m: -m[1])[:size]
+    return [m[0] for m in sorted(members, key=lambda m: -m[1])]
+
+
+def panel_candidates(db):
+    """{best.pt path: held-out mean} of every main with a panel row of the current panel generation (the newest row of a net wins; with a single generation, every row)."""
+    ts = [r[0] for r in db.execute("SELECT t FROM panel_gen ORDER BY gen")]
+    since = ts[-1] if len(ts) > 1 else 0
+    out = {}
+    for path, q in db.execute("SELECT path, held_out_mean FROM panel WHERE held_out_mean IS NOT NULL AND path LIKE '%-main/best.pt' AND t >= ? ORDER BY id", (since,)):
+        path = path.replace("\\", "/")
+        if os.path.exists(path):
+            out[path] = float(q)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("select"); s.add_argument("--out", required=True); s.add_argument("--size", type=int, default=SIZE); s.add_argument("--cutoff", type=float, default=CUTOFF)
+    s.add_argument("--band", type=float, default=BAND); s.add_argument("--bank", default="data/full/bank/bank1.pt"); s.add_argument("--top", type=int, default=40, help="only the strongest N candidates are compared")
+    h = sub.add_parser("show"); h.add_argument("file")
+    a = ap.parse_args()
+    if a.cmd == "show":
+        d = json.load(open(a.file))
+        for m in d["members"]:
+            print(f"{m['quality']:.3f}  {m['path']}")
+        return
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import torch
+    from yomi import db as yomidb
+    from nets import load_net
+    from style_bank import probs_on, distance
+    db = yomidb.connect()
+    cand = sorted(panel_candidates(db).items(), key=lambda kv: -kv[1])[:a.top]
+    B = torch.load(a.bank, map_location="cpu")
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    X, M, C = B["X"].to(dev), B["M"].to(dev), B["char"].long().to(dev)
+    probs = {}
+    for p, _ in cand:
+        probs[p] = probs_on(load_net(p, B["F"], B["A"], dev).eval(), X, M)
+    cache = {}
+    def dist(x, y):
+        k = (x, y) if x < y else (y, x)
+        if k not in cache:
+            cache[k] = distance(probs[x], probs[y], C)[0]
+        return cache[k]
+    chosen = select(cand, dist, a.size, a.cutoff, a.band)
+    q = dict(cand)
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+    json.dump(dict(size=a.size, cutoff=a.cutoff, band=a.band, candidates=len(cand), members=[dict(path=p, quality=q[p]) for p in chosen]), open(a.out, "w"), indent=1)
+    print(f"{len(chosen)} members of {len(cand)} candidates")
+    for p in chosen:
+        print(f"  {q[p]:.3f}  {p}")
+
+
+if __name__ == "__main__":
+    main()
