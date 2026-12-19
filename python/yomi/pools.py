@@ -30,7 +30,11 @@ def use_db(refresh=False):
 
     def _glob(pattern):
         pattern = pattern.replace("\\", "/")
-        return sorted(s for s in stages if fnmatch.fnmatch(s, pattern)) if pattern.startswith("data/full/") else _orig[1](pattern)
+        if not pattern.startswith("data/full/"):
+            return _orig[1](pattern)
+        if pattern.endswith(".pt"):   # a file pattern (shared exploiters' snapshot.pt): answered from the nets table, not the stage folders
+            return sorted(n for n in nets if fnmatch.fnmatch(n, pattern))
+        return sorted(s for s in stages if fnmatch.fnmatch(s, pattern))
 
     registry._exists, registry._glob = _exists, _glob
 
