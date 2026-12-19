@@ -281,7 +281,7 @@ label { cursor: pointer; }
       <h2>Best gem per matchup</h2>
       <div class="sub" id="ggSub">Each cell: the row character's expected win rate against the column character when both sides play their best gems, from a net playing itself on every character and gem pairing (python/gem_grid.py). Blue = the row character is ahead. The letter is the row character's most likely gem in the equilibrium mix (a + means it mixes).</div>
       <div class="controls"><span>Net <select id="ggNet"></select></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
-      <div class="chart" id="ggChart"><div class="tip"></div></div>
+      <div class="chart" id="ggChart" style="overflow-x:auto"><div class="tip"></div></div>
       <div id="ggDetail" class="sub" style="margin-top:10px"></div>
     </div>
     <div class="card">
