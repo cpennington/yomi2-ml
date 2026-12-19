@@ -262,9 +262,10 @@ def main():
                 if keep:
                     shutil.copy(os.path.join(ex_out, "last.pt"), os.path.join(ex_out, "snapshot.pt"))
                     exploiters.append(os.path.join(ex_out, "snapshot.pt"))
-                # variable rule: a finished run that is not reset keeps its weights (and its age in chunks) and starts a new run against the island's next main
+                # variable rule: a finished run that is not reset keeps its weights, its age in chunks, its last 8 chunk win rates and its last snapshot's win rate: plateau and decline
+                # are judged over the trailing chunks (2026-12-19), a reset to a random net is what starts the history over
                 yomidb.save_exploit(me_k, {"cont": "" if reset else os.path.join(ex_out, "last.pt"), "chunks": 0 if reset else chunks, "iters": 0 if reset else iters_done,
-                                           "hist": [] if done else hist, "snap": None if done else snap, "since": me.get("since", r),
+                                           "hist": [] if reset else hist[-8:], "snap": None if reset else snap, "since": me.get("since", r),
                                            "win_rate": last_wr, "round": r, "gen": gen + 1 if done else gen})
                 print(f"round {r}: main exploiter {p} chunk {chunks}, win rate against the main {last_wr:.3f}: "
                       + ((f"snapshot added to the pool ({why})" if keep else f"not added to the pool ({why or 'too weak'})")
