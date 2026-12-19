@@ -1,6 +1,6 @@
 """One place for the league's named nets, opponent sets, island layout and the standard training recipe.
 
-Used by full_stream (--recipe), league_two_pop, panel, and (through the CLI below) scripts/league.sh, arm.sh and the
+Used by full_stream (--recipe), league_two_pop, panel, and (through the CLI below) the supervisor (python/yomi/supervisor.py), arm.sh and the
 spec scripts. Paths are relative to the repo root, exactly as the scripts wrote them, and the pool functions look for
 files relative to the current directory (run them from the repo root, as the scripts do).
 
@@ -120,6 +120,7 @@ def _load(ttl=3.0):
         c = D.connect()
         _cache["nets"] = {r[0]: r[1] for r in c.execute("SELECT path, mtime FROM nets WHERE state='present'")}
         _cache["stages"] = [F + "/" + r[0] for r in c.execute("SELECT dir FROM stages")]
+        _cache["state"] = {r[0]: (r[1] if r[1] is not None else 1) for r in c.execute("SELECT key, since FROM exploit_state")}   # exploiters that train across rounds: key -> first round
         _cache["snap"] = {}
         for stage, isl in c.execute("SELECT stage, island FROM snapshot_targets"):
             _cache["snap"].setdefault(F + "/" + stage, []).append(isl)
@@ -128,10 +129,10 @@ def _load(ttl=3.0):
     return _cache
 
 
-def use_fixture(nets=(), stages=(), snap=None):
+def use_fixture(nets=(), stages=(), snap=None, state=None):
     """For tests: answer the pool questions from these nets ({path: mtime} or paths), stage folders and snapshot targets instead of the database.
     Call with no arguments, or set `_cache["t"] = 0`, to go back to the database."""
-    _cache.update(t=float("inf"), nets=dict(nets) if isinstance(nets, dict) else {n: 0 for n in nets}, stages=list(stages), snap=dict(snap or {}))
+    _cache.update(t=float("inf"), nets=dict(nets) if isinstance(nets, dict) else {n: 0 for n in nets}, stages=list(stages), snap=dict(snap or {}), state=dict(state or {}))
 
 
 def refresh():
@@ -143,9 +144,15 @@ def refresh():
 
 
 def _exists(p):
-    """A net file (.pt) exists when the nets table has it present. Exploiter .state files are still read from the file system (see _since)."""
+    """A net file (.pt) exists when the nets table has it present; other paths are asked of the file system."""
     p = p.replace("\\", "/")
     return p in _load()["nets"] if p.endswith(".pt") else os.path.exists(p)
+
+
+def _exploiter_since(d, name):
+    """The first round of the exploiter `name` (reader-exploiter, league-exploiter1) of the league folder d when it trains across rounds (a row in the
+    exploit_state table; was <d>/<name>.state), else None."""
+    return _load()["state"].get(os.path.relpath(d, F).replace("\\", "/") + "/" + name)
 
 
 def _glob(pattern):
@@ -159,13 +166,6 @@ def round_of(path):
     """The league round in a stage or net path (.../r07-reader-main/best.pt -> 7), or 0 when it has none. The one place that reads the round out of a name."""
     m = re.search(r"/r(\d+)-", str(path).replace("\\", "/"))
     return int(m.group(1)) if m else 0
-
-
-def _since(state_file):
-    try:
-        return int(json.load(open(state_file)).get("since", 1))
-    except Exception:
-        return 1
 
 
 HOLDOUT_FROM, HOLDOUT_EVERY = 9, 3   # 2026-12-14: from round 9 of a snapshot-taking island, every 3rd exploiter snapshot is kept out of every pool (the panel plays it)
@@ -199,7 +199,8 @@ def finished_rounds(d, upto):
             if _exists(f"{d}/r{r:02d}-{p}-main/best.pt"):
                 out.append(f"{d}/r{r:02d}-{p}-main/best.pt")
             ex = f"{d}/r{r:02d}-{p}-exploiter"
-            if _exists(f"{d}/{p}-exploiter.state") and r >= _since(f"{d}/{p}-exploiter.state"):   # main exploiters that train across rounds: only their snapshots join
+            since = _exploiter_since(d, f"{p}-exploiter")
+            if since is not None and r >= since:   # main exploiters that train across rounds: only their snapshots join
                 if _exists(ex + "/snapshot.pt") and ex + "/snapshot.pt" not in held:
                     out.append(ex + "/snapshot.pt")
             elif _exists(ex + "/last.pt"):
@@ -207,7 +208,7 @@ def finished_rounds(d, upto):
     for r in range(1, upto + 1):   # league exploiters (island L)
         for k in (1, 2, 3):
             e = f"{d}/r{r:02d}-league-exploiter{k}"
-            if r >= 3 and _exists(f"{d}/league-exploiter{k}.state"):   # snapshot mode (from L round 3): only the snapshots taken at 70% join the pool
+            if r >= 3 and _exploiter_since(d, f"league-exploiter{k}") is not None:   # snapshot mode (from L round 3): only the snapshots taken at 70% join the pool
                 if _exists(e + "/snapshot.pt") and e + "/snapshot.pt" not in held:
                     out.append(e + "/snapshot.pt")
             elif _exists(e + "/last.pt"):   # rounds 1-2: one fresh exploiter a round, all in the pool

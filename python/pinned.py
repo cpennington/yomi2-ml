@@ -1,7 +1,7 @@
 """The league's pinned training code: the python/ modules that league stages run, i.e. the import closure of the
-scripts that scripts/league.sh, arm.sh and the spec scripts start from the pinned copy (data/code/<hash>/python).
+scripts that the supervisor (python/yomi/supervisor.py), arm.sh and the spec scripts start from the pinned copy (data/code/<hash>/python).
 
-    python python/pinned.py          # prints the file names, one per line (scripts/league.sh code_check copies these)
+    python python/pinned.py          # prints the file names, one per line (the supervisor (python/yomi/supervisor.py) code_check copies these)
 
 Only these files are hashed and smoke-tested, so editing the dashboard, a mini-game script or an analysis tool does
 not start a smoke test. A module the stages load some other way than `import` must be listed in ROOTS.

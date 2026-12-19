@@ -1,5 +1,5 @@
 #!/bin/bash
-# Called by run_queue (scripts/league.sh) when a queue job ends: bash scripts/job_done.sh <job name> <exit code>
+# Called by run_queue (the supervisor (python/yomi/supervisor.py)) when a queue job ends: bash scripts/job_done.sh <job name> <exit code>
 # Stores the job's result (exit code and a short summary) in the database (jobs.result) and, if the job file carries
 #   # owner-session: <id>      the session that queued it
 #   # expect: <hours>          how long it should take (shown in the result)

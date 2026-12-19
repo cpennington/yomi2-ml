@@ -10,7 +10,7 @@
   python python/trainctl.py stop --now      # stop at once; the cut-off stage restarts from scratch at the next start
   python python/trainctl.py start           # start (or resume) the league and the game watcher
 
-Everything is resumable: the league supervisor (scripts/league.sh) picks up at the first unfinished round, reusing its
+Everything is resumable: the league supervisor (python/yomi/supervisor.py) picks up at the first unfinished round, reusing its
 finished stages. Files: data/full/PAUSE (hold), PAUSE.user (a pause by hand, which the game watcher leaves alone),
 STOP (stop after the round; its text says why), league.pid / gamewatch.pid, league.log (supervisor log).
 """
@@ -80,7 +80,7 @@ def _detach(script, log):
 
 
 def _detach_python(log):
-    """The Python supervisor (python/yomi/supervisor.py, a port of scripts/league.sh), detached the same way."""
+    """The Python supervisor (python/yomi/supervisor.py, the only supervisor since 2026-12-18), detached the same way."""
     flags = 0x00000008 | 0x00000200
     out = open(os.path.join(F, log), "ab")
     env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "python"))
@@ -161,7 +161,7 @@ def status():
 
 
 def _code():
-    """Which training code the league runs (scripts/league.sh pins the last copy of python/ that passed its smoke
+    """Which training code the league runs (the supervisor pins the last copy of python/ that passed its smoke
     test), and a warning if newer code failed it."""
     cur = os.path.join(ROOT, "data", "code", "current.txt")
     pin = open(cur).read().strip() if os.path.exists(cur) else None
@@ -266,14 +266,7 @@ def start():
     _flag("STOP")
     if not _alive(_pid("gamewatch.pid")):
         _detach("scripts/gamewatch.sh", "gamewatch.out"); msgs.append("game watcher started")
-    try:   # data/full/SUPERVISOR holds "python" once the Python port is the supervisor (bash scripts/league.sh otherwise)
-        which = open(os.path.join(F, "SUPERVISOR")).read().strip()
-    except OSError:
-        which = "bash"
-    if which == "python":
-        _detach_python("league.out"); msgs.append("league started (python supervisor)")
-    else:
-        _detach("scripts/league.sh", "league.out"); msgs.append("league started")
+    _detach_python("league.out"); msgs.append("league started")   # the bash supervisor (scripts/league.sh) was retired 2026-12-18
     if os.path.exists(os.path.join(F, "PAUSE")):
         msgs.append("note: training is paused (resume to continue)")
     return "; ".join(msgs)

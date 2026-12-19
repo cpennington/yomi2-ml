@@ -5,14 +5,13 @@ import registry as R
 
 
 def _island(tmp, rounds, snap_rounds):
-    d = str(tmp).replace("\\", "/")
-    json.dump({"since": 1}, open(f"{d}/m1-exploiter.state", "w"))   # the state file is still a file (registry._since)
+    d = R.F + "/zz-holdout"   # a made-up league folder: the pools answer from the fixture, nothing is read from disk
     nets, stages = [], []
     for r in rounds:
         nets.append(f"{d}/r{r:02d}-m1-main/best.pt"); stages += [f"{d}/r{r:02d}-m1-main", f"{d}/r{r:02d}-m1-exploiter"]
         if r in snap_rounds:
             nets.append(f"{d}/r{r:02d}-m1-exploiter/snapshot.pt")
-    R.use_fixture(nets, stages)   # the pools answer from the database; the test gives them its own nets and stages
+    R.use_fixture(nets, stages, state={"zz-holdout/m1-exploiter": 1})   # the pools answer from the database; the test gives them its own nets and stages
     return d
 
 

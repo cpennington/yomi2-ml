@@ -1,7 +1,7 @@
 # python/attic
 
 Finished one-off analysis scripts, kept for reference. Nothing live (the league, queue jobs, the dashboard) uses them,
-and they are not part of the league's pinned training code (scripts/league.sh code_check copies only what the league
+and they are not part of the league's pinned training code (the supervisor (python/yomi/supervisor.py) code_check copies only what the league
 stages import). They find the live modules one level up, but some were written for the old pipe workers
 (full_bridge.run / Worker) and may not run as they are any more.
 

@@ -1,4 +1,4 @@
-# Disk hygiene for finished rounds (run by league.sh after each round): drop mid-round ema-0*/net-* copies and NTFS-compress big metrics.jsonl (3:1, transparent to readers).
+# Disk hygiene for finished rounds (run by the supervisor after each round): drop mid-round ema-0*/net-* copies and NTFS-compress big metrics.jsonl (3:1, transparent to readers).
 # A round folder counts as finished when it holds last.pt and nothing in it changed for 3 hours.
 $F = Join-Path (Split-Path -Parent $PSScriptRoot) "data\full"; $cut = (Get-Date).AddHours(-3)
 Get-ChildItem $F -Directory -Recurse -Depth 2 | Where-Object { $_.Name -match '^r\d' -or $_.Name -match '^e\d-g\d+-c\d+$' -or $_.FullName -like "*\exp\*" } | ForEach-Object {

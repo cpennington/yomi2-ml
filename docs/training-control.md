@@ -1,6 +1,6 @@
 # Running the league without chat
 
-The league runs under one supervisor, `scripts/league.sh`. It trains one round at a time, forever, and resumes
+The league runs under one supervisor, `python -m yomi supervise` (python/yomi/supervisor.py; the old bash version's design notes are in docs/supervisor-design.md). It trains one round at a time, forever, and resumes
 where it left off after any stop. It runs three island leagues in turn: A (the main line, `data/full/twopop2`),
 B (seeded from sp6, `data/full/islandB`) and C (seeded from the vs-Hard specialist, `data/full/islandC`). Each
 island's mains join the other islands' training pools. After every round, both new mains play the held-out panel
@@ -53,7 +53,7 @@ supervisor swaps it in at the start of its next turn.
 `python/registry.py` is the one place for the fixed nets (sp6, twopop r04 steady/reader, imitw, sp1, sp2, vshard),
 the BASE pool every training pool starts with, the eval field, the panel's net opponents, the islands (directory,
 seed, first round, anchoring), how a league round's / an arm's / a spec test's pool is built, and the training
-recipes. scripts/league.sh, arm.sh and the spec scripts call its CLI (`python python/registry.py pool A 38`,
+recipes. the supervisor (python/yomi/supervisor.py), arm.sh and the spec scripts call its CLI (`python python/registry.py pool A 38`,
 `arm-pool`, `field`, `recipe league`, ...; see the module docstring); league_two_pop and panel import it.
 
 `full_stream --recipe league` starts from the standard main-stage flags (hub, 24 workers, 1024x3, GAE 0.95,

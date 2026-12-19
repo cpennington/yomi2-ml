@@ -337,20 +337,22 @@ def experiments(root):
     return {"jobs": jobs, "panel": rows, "ladders": ladders}
 
 
-ISL_RE = re.compile(r"^full/([^/]+)/r(\d+)-(?:(steady|reader|m[123])-)?(main|exploiter)$")
-LE_RE = re.compile(r"^full/([^/]+)/r(\d+)-league-exploiter([12])$")
-
-
 def isl_match(rid):
-    """(island, round, population or None, role) of an island stage folder, or None. A league exploiter (L) is population
-    "le1"/"le2" with role "exploiter"; what it tries to beat is the three mains, so its win rate is its eval field_min."""
-    m = ISL_RE.match(rid)
-    if m:
-        return m.group(1), int(m.group(2)), m.group(3), m.group(4)
-    m = LE_RE.match(rid)
-    if m:
-        return m.group(1), int(m.group(2)), "le" + m.group(3), "exploiter"
-    return None
+    """(island dir, round, population or None, role) of an island stage folder ("full/<dir>/rNN-..."), or None. A league exploiter (L) is population
+    "le1"/"le2" with role "exploiter"; what it tries to beat is the three mains, so its win rate is its eval field_min. The folder name is read by
+    yomi.db.classify, the same parser the stages table is built with (2026-12-18: the dashboard's own two regexes are gone)."""
+    from yomi import db as yomidb
+    if not rid.startswith("full/") or rid.count("/") != 2:
+        return None
+    top, rnd, pop, role, _ = yomidb.classify(rid[5:])
+    if not rnd or ".broken" in rid:
+        return None
+    if role == "league-exploiter":
+        return (top, rnd, pop, "exploiter") if pop in ("le1", "le2") else None
+    if role not in ("main", "exploiter"):
+        return None
+    pop = None if pop == role else pop
+    return (top, rnd, pop, role) if pop in (None, "steady", "reader", "m1", "m2", "m3") else None
 
 
 def island_matchups(runs):

@@ -227,8 +227,9 @@ def main():
         t0 = time.time(); row = {}
         for p in pops:
             ex_out = os.path.join(a.out, f"r{r:02d}-{p}-exploiter")
-            me_f = os.path.join(a.out, f"{p}-exploiter.state")   # main-exploit mode: {"cont": last.pt to continue from, "chunks": n, "since": first round}
-            me = (json.load(open(me_f)) if os.path.exists(me_f) else {}) if a.main_exploit_start else None
+            from yomi import db as yomidb
+            me_k = yomidb.exploit_key(a.out, f"{p}-exploiter")   # main-exploit mode: the database row (was a .state file): cont (last.pt to continue from), chunks, since (first round), ...
+            me = yomidb.load_exploit(me_k) if a.main_exploit_start else None
             cont = me.get("cont") if me and me.get("cont") and os.path.exists(me["cont"]) else ""
             gen = (me or {}).get("gen", 0)
             rnd_init = bool(a.main_exploit_start) and a.exploit_init == "random" and not cont   # a fresh random net: no --init, its own seed per reset
@@ -259,10 +260,9 @@ def main():
                     shutil.copy(os.path.join(ex_out, "last.pt"), os.path.join(ex_out, "snapshot.pt"))
                     exploiters.append(os.path.join(ex_out, "snapshot.pt"))
                 # variable rule: a finished run that is not reset keeps its weights (and its age in chunks) and starts a new run against the island's next main
-                json.dump({"cont": "" if reset else os.path.join(ex_out, "last.pt"), "chunks": 0 if reset else chunks, "iters": 0 if reset else iters_done,
-                           "hist": [] if done else hist, "snap": None if done else snap, "since": me.get("since", r),
-                           "win_rate": last_wr, "round": r, "gen": gen + 1 if done else gen},
-                          open(me_f, "w"))
+                yomidb.save_exploit(me_k, {"cont": "" if reset else os.path.join(ex_out, "last.pt"), "chunks": 0 if reset else chunks, "iters": 0 if reset else iters_done,
+                                           "hist": [] if done else hist, "snap": None if done else snap, "since": me.get("since", r),
+                                           "win_rate": last_wr, "round": r, "gen": gen + 1 if done else gen})
                 print(f"round {r}: main exploiter {p} chunk {chunks}, win rate against the main {last_wr:.3f}: "
                       + ((f"snapshot added to the pool ({why})" if keep else f"not added to the pool ({why or 'too weak'})")
                          + ((", reset to a random net" if a.exploit_init == "random" else ", reset to the outside start net") if reset else
@@ -280,8 +280,9 @@ def main():
             # of every population and all earlier mains, plus the snapshots of league exploiters). Only when its win rate against every population's latest
             # main reaches --le-threshold is a snapshot of it (snapshot.pt) added to the pool and the exploiter reset to the start net.
             le_out = os.path.join(a.out, f"r{r:02d}-league-exploiter{k + 1}")
-            state_f = os.path.join(a.out, f"league-exploiter{k + 1}.state")   # {"cont": path of the chunk to continue from, or ""}
-            st = json.load(open(state_f)) if os.path.exists(state_f) else {}
+            from yomi import db as yomidb
+            le_k = yomidb.exploit_key(a.out, f"league-exploiter{k + 1}")   # cont: the chunk to continue from, or ""
+            st = yomidb.load_exploit(le_k)
             cont = st.get("cont", ""); gen = st.get("gen", 0)
             start = cont if cont and os.path.exists(cont) else a.init
             rnd_init = a.exploit_init == "random" and not (cont and os.path.exists(cont))
@@ -296,7 +297,7 @@ def main():
             if passed:
                 shutil.copy(os.path.join(le_out, "last.pt"), os.path.join(le_out, "snapshot.pt"))
                 exploiters.append(os.path.join(le_out, "snapshot.pt"))
-            json.dump({"cont": "" if passed else os.path.join(le_out, "last.pt"), "win_rate": wr, "round": r, "gen": gen + 1 if passed else gen}, open(state_f, "w"))
+            yomidb.save_exploit(le_k, {"cont": "" if passed else os.path.join(le_out, "last.pt"), "win_rate": wr, "round": r, "gen": gen + 1 if passed else gen})
             row[f"league_exploiter{k + 1}_worst_vs_mains"] = wr
             print(f"round {r}: league exploiter {k + 1} chunk done, worst win rate against the populations' latest mains {wr:.3f}: "
                   + ("snapshot added to the pool, reset to " + ("a random net" if a.exploit_init == "random" else "the start net") if passed else "keeps training"), flush=True)

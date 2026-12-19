@@ -1,11 +1,11 @@
-"""The league supervisor, ported from scripts/league.sh (2026-12-13): island rounds one at a time, least settled island first, the test queue between
-passes, until data/full/STOP exists. Same files, same log (data/full/league.log), same commands for the stages, so the two are interchangeable.
+"""The league supervisor (ported from the bash scripts/league.sh on 2026-12-13, which was retired on 2026-12-18; its header is in docs/supervisor-design.md):
+island rounds one at a time, least settled island first, the test queue between passes, until data/full/STOP exists.
 
     python -m yomi supervise                 # the real thing (what python python/trainctl.py start will run once it is switched)
     python -m yomi supervise --dry-run       # one look at the current state: what it would run next and with which command; touches nothing
                                              #   (compares that command with the league_two_pop.py process that is running now)
 
-Read scripts/league.sh's header for the design (rounds, pools, pinned code, queue, hooks, disk guard). Differences: the round counter and the plan come
+Read docs/supervisor-design.md for the design (rounds, pools, pinned code, queue, hooks, disk guard). Differences: the round counter and the plan come
 from the run database (yomi.db / yomi.planner) in-process, registry pools come from python/registry.py directly, and everything runs with the same
 working directory, environment and relative paths the bash version used. Test-queue jobs are still shell scripts (run with bash) and so are the
 three job_*.sh helpers; those port later.
@@ -254,7 +254,7 @@ class Supervisor:
 
     # ---- one island round
     def round_cmd(self, I, n):
-        """The league_two_pop.py command line of island I's round n (the same words league.sh built)."""
+        """The league_two_pop.py command line of island I's round n (the words the bash supervisor built)."""
         T = self.island(I, "dir"); N, L = f"{n:02d}", f"{n - 1:02d}"
         registry.refresh()   # the catalog, then the pool from the database
         pool = registry.pool_for(I, n, record=not self.dry)

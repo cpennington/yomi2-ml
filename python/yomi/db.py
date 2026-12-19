@@ -73,6 +73,10 @@ CREATE TABLE IF NOT EXISTS thinned(path TEXT PRIMARY KEY, island TEXT, round INT
 CREATE TABLE IF NOT EXISTS pool_thin(island TEXT PRIMARY KEY, on_ INTEGER);   -- per island: 1 = pool_for leaves the thinned nets out (default off)
 CREATE TABLE IF NOT EXISTS thin_keep(path TEXT PRIMARY KEY, t REAL);          -- thinned nets a cross-play check found different: never thinned again
 CREATE TABLE IF NOT EXISTS char_opps(island TEXT PRIMARY KEY, beta REAL);   -- per island: beta > 0 draws league opponents by skill with the dealt character and gem (python/charskill.py; default off)
+CREATE TABLE IF NOT EXISTS exploit_state(key TEXT PRIMARY KEY, cont TEXT, chunks INTEGER, iters INTEGER, gen INTEGER, since INTEGER, snap REAL, win_rate REAL, round INTEGER, t REAL);   -- an exploiter that trains across rounds (key: dir/reader-exploiter, dir/league-exploiter1, xexp/e1); was a .state file
+CREATE TABLE IF NOT EXISTS exploit_hist(key TEXT, scope TEXT, ix INTEGER, win_rate REAL, PRIMARY KEY(key, scope, ix));   -- its win rates this run (scope '' = the run's own measure, else one target island)
+CREATE TABLE IF NOT EXISTS exploit_snap(key TEXT, scope TEXT, win_rate REAL, PRIMARY KEY(key, scope));   -- the win rate of the last snapshot (scope '' or a target island)
+CREATE TABLE IF NOT EXISTS exploit_target(key TEXT, ix INTEGER, island TEXT, PRIMARY KEY(key, ix));   -- a shared exploiter's current target set
 CREATE TABLE IF NOT EXISTS snapshot_targets(stage TEXT, island TEXT, PRIMARY KEY(stage, island));   -- the islands a shared exploiter's snapshot joined (registry.pool_for)
 CREATE TABLE IF NOT EXISTS shared_exploit(k INTEGER, gen INTEGER, chunk INTEGER, t REAL, stage TEXT, targets TEXT, iters INTEGER, status TEXT, win_rate REAL, per_target TEXT, PRIMARY KEY(k, gen, chunk));   -- python/shared_exploiter.py: one row per chunk of a shared exploiter (status: running, training, snapshot, dropped)
 CREATE TABLE IF NOT EXISTS panel_sealed(name TEXT PRIMARY KEY, path TEXT, since REAL, retired REAL, note TEXT);   -- sealed panel members (python/panel_members.py): strong nets no pool contains; retired = unsealed, may join pools again
@@ -503,6 +507,64 @@ def stage_points(out_dir, db=None):
     return [json.loads(l) for l in open(p, encoding="utf-8") if '"step"' in l] if os.path.exists(p) else []
 
 
+def exploit_key(out, name):
+    """The key of an exploiter's state: its league folder (relative to data/full) and its name (reader-exploiter, league-exploiter1, e1 in xexp)."""
+    return os.path.relpath(os.path.abspath(out), F).replace("\\", "/") + "/" + name
+
+
+def load_exploit(key, db=None):
+    """An exploiter's state as a dict (cont, chunks, iters, gen, since, snap, win_rate, round, t, hist, hists, snaps, targets), or {} when it has none yet.
+    Missing numbers are left out of the dict, as the old .state files left them out."""
+    db = db or connect()
+    r = db.execute("SELECT cont, chunks, iters, gen, since, snap, win_rate, round, t FROM exploit_state WHERE key=?", (key,)).fetchone()
+    f = os.path.join(F, key + ".state")   # a stage still running the code from before the table existed keeps writing the file: a file newer than the row wins
+    if os.path.exists(f) and (not r or os.path.getmtime(f) > (r[8] or 0) + 1):
+        try:
+            save_exploit(key, json.load(open(f)), db, t=os.path.getmtime(f))
+            r = db.execute("SELECT cont, chunks, iters, gen, since, snap, win_rate, round, t FROM exploit_state WHERE key=?", (key,)).fetchone()
+        except (OSError, ValueError):
+            pass
+    if not r:
+        return {}
+    out = {k: v for k, v in zip(("cont", "chunks", "iters", "gen", "since", "snap", "win_rate", "round", "t"), r) if v is not None}
+    out.setdefault("cont", ""); out["snap"] = r[5]
+    hist, hists = [], {}
+    for scope, wr in db.execute("SELECT scope, win_rate FROM exploit_hist WHERE key=? ORDER BY scope, ix", (key,)):
+        (hist if scope == "" else hists.setdefault(scope, [])).append(wr)
+    out["hist"], out["hists"] = hist, hists
+    out["snaps"] = {sc: wr for sc, wr in db.execute("SELECT scope, win_rate FROM exploit_snap WHERE key=? AND scope!=''", (key,))}
+    tg = [i for (i,) in db.execute("SELECT island FROM exploit_target WHERE key=? ORDER BY ix", (key,))]
+    out["targets"] = tg or None
+    return out
+
+
+def save_exploit(key, st, db=None, t=None):
+    """Replace an exploiter's state (the dict load_exploit returns; the same keys the old .state files had)."""
+    db = db or connect()
+    with db:
+        db.execute("INSERT OR REPLACE INTO exploit_state VALUES(?,?,?,?,?,?,?,?,?,?)", (key, st.get("cont") or "", st.get("chunks"), st.get("iters"), st.get("gen"), st.get("since"),
+                                                                                    st.get("snap"), st.get("win_rate"), st.get("round"), t or time.time()))
+        for t in ("exploit_hist", "exploit_snap", "exploit_target"):
+            db.execute(f"DELETE FROM {t} WHERE key=?", (key,))
+        db.executemany("INSERT INTO exploit_hist VALUES(?,?,?,?)", [(key, "", i, w) for i, w in enumerate(st.get("hist") or [])]
+                       + [(key, sc, i, w) for sc, ws in (st.get("hists") or {}).items() for i, w in enumerate(ws)])
+        db.executemany("INSERT INTO exploit_snap VALUES(?,?,?)", [(key, sc, w) for sc, w in (st.get("snaps") or {}).items()])
+        db.executemany("INSERT INTO exploit_target VALUES(?,?,?)", [(key, i, t) for i, t in enumerate(st.get("targets") or [])])
+
+
+def import_exploit_states(db):
+    """The .state files the exploiters wrote before they used the database (files in, rows out; a row newer than its file is not overwritten)."""
+    for f in glob.glob(os.path.join(F, "*", "*exploiter*.state")) + glob.glob(os.path.join(F, "xexp", "e*.state")):
+        key = os.path.relpath(f, F).replace("\\", "/")[:-len(".state")]
+        r = db.execute("SELECT t FROM exploit_state WHERE key=?", (key,)).fetchone()
+        if r and os.path.getmtime(f) <= (r[0] or 0) + 1:
+            continue
+        try:
+            save_exploit(key, json.load(open(f)), db, t=os.path.getmtime(f))
+        except (OSError, ValueError):
+            pass
+
+
 def record_snapshot(stage, islands):
     """A shared exploiter's snapshot (stage xexp/e<K>-g<gen>-c<chunk>) and the islands whose pools take it."""
     db = connect()
@@ -606,7 +668,7 @@ def catalog(db=None):
     for sid, rel in db.execute("SELECT id, dir FROM stages WHERE status='running'").fetchall():
         if os.path.exists(os.path.join(F, rel, "last.pt")):
             db.execute("UPDATE stages SET status='done' WHERE id=?", (sid,))
-    import_nets(db, rels, letters); import_snapshot_targets(db); import_jobs(db)
+    import_nets(db, rels, letters); import_snapshot_targets(db); import_exploit_states(db); import_jobs(db)
     db.commit()
     return db
 

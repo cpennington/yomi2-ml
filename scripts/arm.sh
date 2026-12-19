@@ -27,7 +27,7 @@ F=data/full; T=$F/twopop2; P=$F/twopop; X=$F/exp
 n=${1:?name}; iters=${2:?iterations}; shift 2
 export YOMI_HUB_TF32=1   # hub GEMMs in TF32 (2026-12-10: panel within 0.2 point of fp32 on 2 seeds, iterations ~12% faster)
 export YOMI_SPEED_INPUTS=1 YOMI_ORACLE=1 YOMI_ROOT=$(pwd -W)
-PYD=${PYD:-$(cat data/code/current.txt 2>/dev/null || echo python)}   # the league's pinned training code (scripts/league.sh) (PYD=python: the working tree)
+PYD=${PYD:-$(cat data/code/current.txt 2>/dev/null || echo python)}   # the league's pinned training code (the supervisor (python/yomi/supervisor.py)) (PYD=python: the working tree)
 PANELHAS() { PYTHONPATH=python .venv/Scripts/python.exe -m yomi db panel-has "$1"; }   # the held-out panel table of the run database (2026-12-13; it used to grep panel.jsonl)
 REG() { .venv/Scripts/python.exe python/registry.py "$@"; }   # named nets, pools and the standard recipe (python/registry.py)
 RECIPE=league   # the standard recipe has the oracle critic and hand guesser; NOORACLE turns both off

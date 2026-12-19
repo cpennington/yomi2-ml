@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.." && { [ -f scripts/local.env ] && . scripts/local.env; cd
 H=${YOMI_ARCHIVE_HOST:?set YOMI_ARCHIVE_HOST (ssh user@host) in the environment or scripts/local.env}; D=${YOMI_ARCHIVE_DIR:?set YOMI_ARCHIVE_DIR}; S="ssh -o BatchMode=yes -o ConnectTimeout=20 $H"; day=$(date +%F)
 $S "mkdir -p $D" || exit 1
 for top in fresh twopop2 zero seedE forkG forkH islandB islandC league twopop exp; do
-  grep "^data/full/$top/" scratch/archlist.txt | grep -v '/last\.pt$' |   # never last.pt: league.sh's next_round, finished_rounds and island_status look for it
+  grep "^data/full/$top/" scratch/archlist.txt | grep -v '/last\.pt$' |   # never last.pt: the supervisor's next_round, finished_rounds and island_status look for it
     sed 's#^data/##' > scratch/arch.$top.lst
   [ -s scratch/arch.$top.lst ] || continue
   n=unused-$top-$day; h=archive.$n.sha; rm -f $h

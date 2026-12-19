@@ -18,7 +18,7 @@
 #    than REPLAY_MIN (102 of 108 when it was first made to work; see docs/replay-check.md)
 # 6. python/ppo_update_check.py: the PPO update bit for bit against the reference loop (GPU, ~30 s)
 # 7. python/nets_check.py: the hub's C# network vs nets.Net on a league net (GPU, ~25 s)
-# With --smoke: 8. the league's smoke test on this tree's pinned files (python/pinned.py), as scripts/league.sh runs it.
+# With --smoke: 8. the league's smoke test on this tree's pinned files (python/pinned.py), as the supervisor (python/yomi/supervisor.py) runs it.
 # Hubs started here do not listen for remote workers (YOMI_HUB_LISTEN=off). Nothing is written under data/ except
 # the smoke test's output (data/full/smoke-check/<time>, deleted when it passes).
 SMOKE=; QUICK=
