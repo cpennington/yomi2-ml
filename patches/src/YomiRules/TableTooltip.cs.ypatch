@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TableTooltip.cs
+final-newline 1
+bom 0
+eol crlf
+base TableTooltip.cs ee5fa5ed44314f81e42ed5b17640e7443ee94c0187fdd61ee2bd42fd21d8abc3
+ops
+= TableTooltip.cs 1 15

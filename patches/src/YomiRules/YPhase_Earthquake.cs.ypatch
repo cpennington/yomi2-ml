@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Earthquake.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Earthquake.cs 3834394d029199337d6c9f0b0434aa274774fcf86214f0e7ee16e68f58351602
+ops
+= YPhase_Earthquake.cs 1 60
+~ YPhase_Earthquake.cs 61 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Earthquake.cs 62 5
+~ YPhase_Earthquake.cs 61 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Earthquake.cs 68 37

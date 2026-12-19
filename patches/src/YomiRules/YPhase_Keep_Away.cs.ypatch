@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Keep_Away.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Keep_Away.cs 2e7ba6f1bb1682c3903a7605a1162cb0966b4bc5f1cef4a29f230cfcc02687bf
+ops
+= YPhase_Keep_Away.cs 1 49
+~ YPhase_Keep_Away.cs 50 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Keep_Away.cs 51 23

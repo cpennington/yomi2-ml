@@ -1,0 +1,14 @@
+# ypatch 1
+target src/YomiRules/YPhase_GemStormConfirm.cs
+final-newline 1
+bom 0
+eol crlf
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_GemStormConfirm.cs 0f910dfabcbe1f6cdf8a1c9321ca5a249521436e2deea79088ce1f834c7f472e
+ops
+= YPhase_GemStormConfirm.cs 1 85
+~ YPhase_GemStormConfirm.cs 86 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 96], " }"]
+= YPhase_GemStormConfirm.cs 87 29
+~ YPhase_GemStormConfirm.cs 116 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 59], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_GemStormConfirm.cs 118 101

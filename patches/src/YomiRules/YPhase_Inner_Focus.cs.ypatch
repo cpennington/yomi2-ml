@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_Inner_Focus.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Inner_Focus.cs 22c636a563705f5053def3e0ad497d6d15c29fc26ca55c7e382a371733a4c604
+ops
+= YPhase_Inner_Focus.cs 1 180

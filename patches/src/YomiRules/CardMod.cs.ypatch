@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CardMod.cs
+final-newline 1
+bom 0
+eol crlf
+base CardMod.cs 43ec12122a814afce829177f6a796983902d822947ff730b233a05e560a1c478
+ops
+= CardMod.cs 1 70

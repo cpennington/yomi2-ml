@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/ComboHit.cs
+final-newline 1
+bom 0
+eol crlf
+base ComboHit.cs f9425ac385aea2068c60cbc0fbdb55d2a33dbac85f3c561b00cccd91c9054c86
+ops
+= ComboHit.cs 1 108

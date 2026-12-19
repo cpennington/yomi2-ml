@@ -1,0 +1,3 @@
+# .ypatch files are exact bytes (a CR inside one of our lines is text): no line-end conversion
+*.ypatch -text
+scripts/hooks/* text eol=lf

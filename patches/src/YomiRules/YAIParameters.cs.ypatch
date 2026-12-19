@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YAIParameters.cs
+final-newline 1
+bom 0
+eol crlf
+base YAIParameters.cs 04758bd7b3fc1af606356243f50bd91140c9def347fc6ca84576a47663c35741
+ops
+= YAIParameters.cs 1 232

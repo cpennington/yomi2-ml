@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialConditionAny.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialConditionAny.cs 1c08510147ee64401e110f9ea34c31d78fbb6d0ae7f9c35008bb3c2a49d4f7c6
+ops
+= TutorialConditionAny.cs 1 18

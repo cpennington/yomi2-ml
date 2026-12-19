@@ -1,0 +1,5 @@
+# Python packages for training, the bridge and tools. For PyTorch with CUDA, install torch from pytorch.org first.
+numpy
+torch
+# only for building the drop-in winhttp.dll (python/build_dropin.py)
+ziglang

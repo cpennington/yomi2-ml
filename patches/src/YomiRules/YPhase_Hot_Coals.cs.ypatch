@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Hot_Coals.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Hot_Coals.cs 67781ea5c2707ca5e16ea465a4d0fee45d4434ff9f241882603c6aaff5714d86
+ops
+= YPhase_Hot_Coals.cs 1 68
+~ YPhase_Hot_Coals.cs 69 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Hot_Coals.cs 70 25

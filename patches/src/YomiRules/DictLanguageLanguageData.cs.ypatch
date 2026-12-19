@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/DictLanguageLanguageData.cs
+final-newline 1
+bom 0
+eol crlf
+base DictLanguageLanguageData.cs 5f7d0adbf28187d92a7c2637cb4ad5b79884d09659503b3a4bc0a0bfdd94b4d3
+ops
+= DictLanguageLanguageData.cs 1 9

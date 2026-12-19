@@ -1,0 +1,31 @@
+#!/bin/bash
+# Refuses a commit that would publish game-derived or machine-local data, or stale patches.
+# Installed by python/setup_game.py (git config core.hooksPath scripts/hooks).
+cd "$(git rev-parse --show-toplevel)" || exit 1
+fail=0
+
+# 1. Files that are derived from the game or local to this machine (all git-ignored; this catches git add -f).
+files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E \
+  '^(decompiled|dumps|data|game-dlls)/|\.(dll|exe|replay|pt|npy|assets|zip)$|(^|/)game\.local\.props$|^scripts/local\.env$|^src/YomiRules/[^/]*\.cs$|^src/Yomi\.Headless/FastAI/(OpenerAI|ComboAI|ComboMoveAI)\.cs$')
+if [ -n "$files" ]; then
+  echo "pre-commit: these files are derived from the game or local to this machine and must not be committed:"; echo "$files" | sed 's/^/  /'
+  fail=1
+fi
+
+# 2. Machine-local values (every value in scripts/local.env, and your git email) in the added lines.
+added=$(git diff --cached -U0 --no-color | grep '^+' | grep -v '^+++')
+vals=$( { [ -f scripts/local.env ] && sed -n 's/^[A-Za-z_][A-Za-z0-9_]*=\(..*\)$/\1/p' scripts/local.env | tr -d '\r'; git config user.email; } | grep -v '^$')
+if [ -n "$vals" ] && [ -n "$added" ] && printf '%s\n' "$added" | grep -qF -f <(printf '%s\n' "$vals"); then
+  echo "pre-commit: a staged line contains a machine-local value (from scripts/local.env or your git email)"
+  fail=1
+fi
+
+# 3. patches/ must rebuild the engine and AI-port sources on disk exactly (needs decompiled/ from setup_game.py).
+PY=.venv/Scripts/python.exe; [ -x "$PY" ] || PY=python
+if [ -d decompiled/YomiRulesAssembly ] && ! "$PY" python/ypatch.py check >/dev/null; then
+  "$PY" python/ypatch.py check
+  fail=1
+fi
+
+[ $fail = 0 ] || echo "pre-commit: commit refused (fix the above; git commit --no-verify skips this check)"
+exit $fail

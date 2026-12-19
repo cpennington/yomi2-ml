@@ -1,0 +1,40 @@
+# ypatch 1
+target src/YomiRules/YPhase_SecondOpener.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_Bag_of_Tricks.cs 22b33d3d155216125493564bb3349cd968bddb019b8de5537aab2b7ed745e763
+base YPhase_SecondOpener.cs 25f3749b94e215707628d73f7164756184fd972a8e032cb2140c03a299414ce1
+ops
+= YPhase_SecondOpener.cs 1 63
+~ YPhase_SecondOpener.cs 64 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 112], " }"]
+= AICardPlay.cs 34 1
+= YPhase_SecondOpener.cs 66 16
+~ YPhase_SecondOpener.cs 82 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 132], " }"]
+= YPhase_Bag_of_Tricks.cs 80 4
+~ YPhase_SecondOpener.cs 87 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 145], " }"]
+= YPhase_SecondOpener.cs 88 63
+~ YPhase_SecondOpener.cs 151 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 120], " }"]
+= YPhase_SecondOpener.cs 152 16
+~ YPhase_SecondOpener.cs 168 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 102], " }"]
+= YPhase_SecondOpener.cs 169 23
+~ YPhase_SecondOpener.cs 192 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 102], " }"]
+= YPhase_SecondOpener.cs 193 193
+~ YPhase_SecondOpener.cs 386 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 113], " }"]
+= CardData.cs 434 1
+= YPhase_SecondOpener.cs 388 102
+~ YPhase_SecondOpener.cs 490 [[0, 7], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [7, 135], " }"]
+= YPhase_SecondOpener.cs 491 24
+~ YPhase_SecondOpener.cs 515 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 138], " }"]
+= YPhase_SecondOpener.cs 516 24
+~ YPhase_SecondOpener.cs 540 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 165], " }"]
+= CardData.cs 434 1
+= YPhase_SecondOpener.cs 542 29
+~ YPhase_SecondOpener.cs 571 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 136], " }"]
+= YPhase_SecondOpener.cs 572 20
+~ YPhase_SecondOpener.cs 592 [[0, 7], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [7, 137], " }"]
+= YPhase_SecondOpener.cs 593 15
+~ YPhase_SecondOpener.cs 608 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 137], " }"]
+= YPhase_SecondOpener.cs 609 8

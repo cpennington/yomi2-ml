@@ -1,0 +1,39 @@
+# ypatch 1
+target src/YomiRules/FastArrayEx.cs
+final-newline 1
+bom 0
+eol lf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base CardInstanceEx.cs 8f6e40b5b98e347c0b0bc9208aa830091d9a65acee7ddfc69b55c1695779e190
+ops
++ /// <summary>
++ /// Non-generic versions of GenericUtilAssembly's Util.GetIndexOf/Contains for the element types the rules use. Util's
++ /// generic versions call Equals(object) and box the element at every comparison; C# picks these instead wherever the
++ /// array type matches, with the same results (enum, char and int equality are value equality).
++ /// </summary>
+~ AICardPlay.cs 1 [[0, 4], "ic stat", [4, 9], "FastArrayEx"]
+= AICardPlay.cs 2 1
+~ AICardPlay.cs 24 [[0, 10], "atic int GetIndexOf(this", [14, 5], "[] array, Rank element)"]
+= AICardPlay.cs 8 1
+~ CardInstanceEx.cs 32 [[0, 22], "array", [26, 13], " if (array[i] == element) return i;"]
+= CardInstanceEx.cs 27 3
+~ CardInstanceEx.cs 6 [[0, 28], [34, 6], "Rank[] array, Rank element) => GetIndexOf(array, element) != -1;"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 24 [[0, 10], "atic int GetIndexOf(this char[] array, char element)"]
+= AICardPlay.cs 8 1
+~ CardInstanceEx.cs 32 [[0, 22], "array", [26, 13], " if (array[i] == element) return i;"]
+= CardInstanceEx.cs 27 3
+~ CardInstanceEx.cs 6 [[0, 28], [34, 6], "char[] array, char element) => GetIndexOf(array, element) != -1;"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 24 [[0, 10], "atic int GetIndexOf(this int[] array, int element)"]
+= AICardPlay.cs 8 1
+~ CardInstanceEx.cs 32 [[0, 22], "array", [26, 13], " if (array[i] == element) return i;"]
+= CardInstanceEx.cs 27 3
+~ CardInstanceEx.cs 6 [[0, 28], [34, 6], "int[] array, int element) => GetIndexOf(array, element) != -1;"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 7 [[0, 8], "static int GetIndexOf(this ", [10, 4], "Type[] array, ", [19, 4], "Type element)"]
+= AICardPlay.cs 8 1
+~ CardInstanceEx.cs 32 [[0, 22], "array", [26, 13], " if (array[i] == element) return i;"]
+= CardInstanceEx.cs 27 3
+~ CardInstanceEx.cs 6 [[0, 28], [34, 6], [45, 4], "Type[] array", [63, 6], "Type element) => GetIndexOf(array, element) != -1;"]
+= AICardPlay.cs 37 1

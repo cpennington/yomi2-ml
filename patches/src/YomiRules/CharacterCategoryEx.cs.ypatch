@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CharacterCategoryEx.cs
+final-newline 1
+bom 0
+eol crlf
+base CharacterCategoryEx.cs 402b1b89139bb93d9afe1a02f4e546fb2e0e76b86d3557eb9b0a847ff6e56704
+ops
+= CharacterCategoryEx.cs 1 24

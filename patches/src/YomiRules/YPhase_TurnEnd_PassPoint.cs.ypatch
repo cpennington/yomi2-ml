@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_TurnEnd_PassPoint.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_TurnEnd_PassPoint.cs 69943df39365a2ec22be63d70987b272e5ddbdffbbdb5f6589363d64e177fa97
+ops
+= YPhase_TurnEnd_PassPoint.cs 1 45
+~ YPhase_TurnEnd_PassPoint.cs 46 ["\t\t\t{ if (YRulesGame.allowLog) ", [3, 129], " }"]
+= YPhase_TurnEnd_PassPoint.cs 47 12

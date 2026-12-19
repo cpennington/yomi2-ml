@@ -1,0 +1,22 @@
+# ypatch 1
+target src/YomiRules/YPhase_Jail.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_Jail.cs 6d4eba2c2056a64b1099f5faa85be83aa75ba13d825018065ba8e9be7d218473
+ops
+= YPhase_Jail.cs 1 67
+~ YPhase_Jail.cs 68 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 130], " }"]
+= YPhase_Jail.cs 69 93
+~ YPhase_Jail.cs 162 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 82], " }"]
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Jail.cs 166 19
+~ YPhase_Jail.cs 185 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 81], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Jail.cs 188 10

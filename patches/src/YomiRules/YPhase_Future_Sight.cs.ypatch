@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Future_Sight.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Future_Sight.cs d4ef88d7be6a34281c14f4e5c4456495b06cb6b33b0f53836a46d90ea0396d5d
+ops
+= YPhase_Future_Sight.cs 1 175
+~ YPhase_Future_Sight.cs 176 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 125], " }"]
+= YPhase_Future_Sight.cs 177 158

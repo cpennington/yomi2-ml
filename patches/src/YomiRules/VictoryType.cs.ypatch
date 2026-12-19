@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/VictoryType.cs
+final-newline 1
+bom 0
+eol crlf
+base VictoryType.cs 2c6f60d97953c758c7a0242bd79a7c97adc5308759c1369557ac06e440256c20
+ops
+= VictoryType.cs 1 6

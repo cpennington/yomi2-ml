@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/ArrayElementTitleToStringAttribute.cs
+final-newline 1
+bom 0
+eol crlf
+base ArrayElementTitleToStringAttribute.cs 1d800402d8bacf8af861e9ad66553e5f4bf0d06e50fe15dafef64f0c5c16e82a
+ops
+= ArrayElementTitleToStringAttribute.cs 1 5

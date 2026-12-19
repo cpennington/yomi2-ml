@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/Scores.cs
+final-newline 1
+bom 0
+eol crlf
+base Scores.cs 0f7d67cc6f22a7dcfaf4e0c500fb58884fe1dcc69e35b68691e532f576f718ff
+ops
+= Scores.cs 1 18

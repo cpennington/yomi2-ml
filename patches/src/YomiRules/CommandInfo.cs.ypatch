@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CommandInfo.cs
+final-newline 1
+bom 0
+eol crlf
+base CommandInfo.cs 8f3e9ac84924eb6d5df4acf2543f6937792f4978df95e19569b5b826dd216e32
+ops
+= CommandInfo.cs 1 54

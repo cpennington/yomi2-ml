@@ -1,0 +1,17 @@
+# ypatch 1
+target src/YomiRules/YPhase_Ghostly_Doctrine_Discard.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Bag_of_Tricks.cs 22b33d3d155216125493564bb3349cd968bddb019b8de5537aab2b7ed745e763
+base YPhase_Ghostly_Doctrine_Discard.cs 73b440f4715b68dfa1dd720408828450e6fabf0b1896371f0c1842d447c71710
+ops
+= YPhase_Ghostly_Doctrine_Discard.cs 1 78
+~ YPhase_Ghostly_Doctrine_Discard.cs 79 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 149], " }"]
+= YPhase_Bag_of_Tricks.cs 80 4
+~ YPhase_Bag_of_Tricks.cs 84 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 162], " }"]
+= YPhase_Ghostly_Doctrine_Discard.cs 85 28
+~ YPhase_Ghostly_Doctrine_Discard.cs 113 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 43], " }"]
+= YPhase_Ghostly_Doctrine_Discard.cs 114 88
+~ YPhase_Ghostly_Doctrine_Discard.cs 202 ["\t\t\t{ if (YRulesGame.allowLog) ", [3, 137], " }"]
+= YPhase_Ghostly_Doctrine_Discard.cs 203 4

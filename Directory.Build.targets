@@ -1,0 +1,7 @@
+<Project>
+  <!-- A clear message instead of a page of missing-type errors when the game isn't where the build looks. -->
+  <Target Name="CheckYomiInstall" BeforeTargets="ResolveAssemblyReferences"
+          Condition="'$(MSBuildProjectName)' != 'Yomi.AssetDump' And !Exists('$(YomiManagedDir)\YomiRulesAssembly.dll')">
+    <Error Text="Yomi 2 not found at $(YomiGameDir). Run: python python/setup_game.py --game &quot;&lt;your Yomi 2 folder&gt;&quot; (it writes game.local.props), or build with -p:YomiGameDir=..." />
+  </Target>
+</Project>

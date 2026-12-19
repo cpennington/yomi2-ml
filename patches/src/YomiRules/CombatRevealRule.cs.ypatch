@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CombatRevealRule.cs
+final-newline 1
+bom 0
+eol crlf
+base CombatRevealRule.cs 6786b9a98d1472cf2b32402b791bbe5621830fb5dc24a85e4b0271e243922d7c
+ops
+= CombatRevealRule.cs 1 114

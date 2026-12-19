@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Bare_Your_Soul.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Bare_Your_Soul.cs 3272d1046dff7b38564a4415e3bf64fc93369531c1d5c043c598e91dadf0dc79
+ops
+= YPhase_Bare_Your_Soul.cs 1 188
+~ YPhase_Bare_Your_Soul.cs 189 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 119], " }"]
+= YPhase_Bare_Your_Soul.cs 190 213

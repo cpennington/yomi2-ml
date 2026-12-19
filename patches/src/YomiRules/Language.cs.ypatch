@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/Language.cs
+final-newline 1
+bom 0
+eol crlf
+base Language.cs eee20e0063e94e153765819967f960cb6199993938da248efb5d351aa72a04a8
+ops
+= Language.cs 1 12

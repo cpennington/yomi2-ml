@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Mind_Drain.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Mind_Drain.cs 44a96c1fa41b3547ef7b00a3a8c02d0f0ad31c6f8c6f2d6ecdb29395eea18236
+ops
+= YPhase_Mind_Drain.cs 1 52
+~ YPhase_Mind_Drain.cs 53 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Mind_Drain.cs 54 3
+~ YPhase_Mind_Drain.cs 53 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Mind_Drain.cs 58 35

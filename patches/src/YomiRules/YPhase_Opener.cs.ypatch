@@ -1,0 +1,68 @@
+# ypatch 1
+target src/YomiRules/YPhase_Opener.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_ContinueCombo.cs a71030c54592a584bb6bd688e0aa1df067004b952f4f3f8096857ff983d8de22
+base YPhase_Opener.cs 97c215ce031f2ce16a88beb8c4ef15faada169561a2b83674811d06d72b50a73
+ops
+= YPhase_Opener.cs 1 67
+~ YPhase_Opener.cs 68 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 111], " }"]
+= YPhase_Opener.cs 69 14
+~ YPhase_Opener.cs 83 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 145], " }"]
+= YPhase_Opener.cs 84 5
+~ YPhase_Opener.cs 89 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 132], " }"]
+= YPhase_Opener.cs 90 312
+~ YPhase_Opener.cs 402 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 125], " }"]
+= YPhase_Opener.cs 403 31
+~ YPhase_Opener.cs 434 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 113], " }"]
+= CardData.cs 434 1
+= YPhase_Opener.cs 436 76
+~ YPhase_Opener.cs 512 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 119], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Opener.cs 514 1008
+~ YPhase_Opener.cs 1522 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 246], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 1524 854
+~ YPhase_Opener.cs 2378 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 63], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Opener.cs 2380 43
+~ YPhase_Opener.cs 2423 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 45], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2425 9
+~ YPhase_Opener.cs 2434 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 167], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2436 54
+~ YPhase_Opener.cs 2490 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 46], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2492 9
+~ YPhase_Opener.cs 2501 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 73], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2503 15
+~ YPhase_Opener.cs 2518 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 68], " }"]
+= AICardPlay.cs 34 1
+= YPhase_ContinueCombo.cs 1690 2
+~ YPhase_ContinueCombo.cs 1692 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 18], "> ", [40, 5], "to do", [49, 5], "aIMoveAnalysis3.card?.ToString() + ((aIMoveAnalysis3.oppCardToForceAgainstThis == null) ? \"\" : (\" and force opp \" + aIMoveAnalysis3.oppCardToForceAgainstThis)) + \" then [\" + aIMoveAnalysis3.followUpPlan", [85, 20], "] (score", [106, 5], "$\"{aIMoveAnalysis3.score:0.0}\" + \"): play \" + aIMoveAnalysis3.card.RankSuit()); }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2524 21
+~ YPhase_Opener.cs 2545 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 27], " }"]
+= AIMoveAnalysis.cs 82 1
+~ AIMoveAnalysis.cs 62 ["\t\t\t{ if (YRulesGame.clientOutput) yPlayer.lastAIDesc +=", [229, 4], "100f * weightedRollsAsRatios[num127]", [288, 5], "%: \"; }"]
+~ AIMoveAnalysis.cs 65 ["\t\t\t{ if (YRulesGame.clientOutput) yPlayer.lastAIDesc += list9[num127].", [15, 20], "; }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2550 8
+~ YPhase_Opener.cs 2545 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 27], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Opener.cs 2560 10
+~ YPhase_Opener.cs 2570 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 66], " }"]
+~ YPhase_Opener.cs 2571 ["\t\t{ if (YRulesGame.allowLog) ", [2, 41], " }"]
+~ YPhase_Opener.cs 2572 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 172], " }"]
+= AICardPlay.cs 11 2
+= YPhase_Opener.cs 2575 105
+~ YPhase_Opener.cs 2680 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 109], " }"]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 1
+= AICardPlay.cs 37 1

@@ -1,0 +1,172 @@
+# ypatch 1
+target src/Yomi.Headless/FastAI/OpenerAI.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_Alternative_Facts.cs 52a7c3d8de4127d5222f15fd847cc2750fe6cefe756bb66657869360244ca6ef
+base YPhase_ContinueCombo.cs a71030c54592a584bb6bd688e0aa1df067004b952f4f3f8096857ff983d8de22
+base YPhase_GemStormConfirm.cs 0f910dfabcbe1f6cdf8a1c9321ca5a249521436e2deea79088ce1f834c7f472e
+base YPhase_Main.cs 8b86b77a221527b39655924737ca59e0f122f49110b750b824343012a236cd2d
+base YPhase_Opener.cs 97c215ce031f2ce16a88beb8c4ef15faada169561a2b83674811d06d72b50a73
+base YPhase_SecondOpener.cs 25f3749b94e215707628d73f7164756184fd972a8e032cb2140c03a299414ce1
+ops
+= YPhase_Opener.cs 1 6
++ namespace Yomi.Headless.FastAI;
+= AICardPlay.cs 4 1
++ /// <summary>Port of YPhase_Opener.AIMove_ (the Hard AI for openers, phases 25 and 26), starting from the decompiled
++ /// DLL code; checked against the DLL move by move (aicheck).</summary>
+~ AICardPlay.cs 1 [[0, 4], "ic stat", [4, 9], "OpenerAI"]
+= AICardPlay.cs 2 1
+~ AICardPlay.cs 24 [[0, 10], "atic readonly AITimer PTotal = new(), PCalc = new(), PCopy = new(), PSim = new(), PPlan = new(), PRun0 = new();"]
+~ AICardPlay.cs 24 [[0, 10], "atic long NCalc;"]
+= AICardPlay.cs 4 1
+= YPhase_Opener.cs 450 55
+~ YPhase_Opener.cs 503 ["\t\tPTotal.Start(); try {", [19, 8], "_(", [39, 5], [48, 14], [69, 10], "; } finally { PTotal.Stop(); }"]
+= AICardPlay.cs 11 2
++ 	static void AIMove__(YRulesGame game, int myPlayerIdx, YPhase fromPhase)
+= AICardPlay.cs 8 1
+= YPhase_Opener.cs 505 7
+~ YPhase_Opener.cs 512 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 119], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Opener.cs 514 1008
+~ YPhase_Opener.cs 1522 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 246], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 1524 854
+~ YPhase_Opener.cs 2378 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 63], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Opener.cs 2380 43
+~ YPhase_Opener.cs 2423 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 45], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2425 9
+~ YPhase_Opener.cs 2434 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 167], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2436 54
+~ YPhase_Opener.cs 2490 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 46], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2492 9
+~ YPhase_Opener.cs 2501 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 73], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2503 15
+~ YPhase_Opener.cs 2518 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 68], " }"]
+= AICardPlay.cs 34 1
+= YPhase_ContinueCombo.cs 1690 2
+~ YPhase_ContinueCombo.cs 1692 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 18], "> ", [40, 5], "to do", [49, 5], "aIMoveAnalysis3.card?.ToString() + ((aIMoveAnalysis3.oppCardToForceAgainstThis == null) ? \"\" : (\" and force opp \" + aIMoveAnalysis3.oppCardToForceAgainstThis)) + \" then [\" + aIMoveAnalysis3.followUpPlan", [85, 20], "] (score", [106, 5], "$\"{aIMoveAnalysis3.score:0.0}\" + \"): play \" + aIMoveAnalysis3.card.RankSuit()); }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2524 21
+~ YPhase_Opener.cs 2545 [[0, 4], "{ if (AITimer.Desc) ", [4, 27], " }"]
+= AIMoveAnalysis.cs 82 1
+~ AIMoveAnalysis.cs 62 ["\t\t\t{ if (AITimer.Desc) yPlayer.lastAIDesc +=", [229, 4], "100f * weightedRollsAsRatios[num127]", [288, 5], "%: \"; }"]
+~ AIMoveAnalysis.cs 65 ["\t\t\t{ if (AITimer.Desc) yPlayer.lastAIDesc += list9[num127].", [15, 20], "; }"]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2550 8
+~ YPhase_Opener.cs 2545 [[0, 4], "{ if (AITimer.Desc) ", [4, 27], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Opener.cs 2560 10
+~ YPhase_Opener.cs 2570 ["\t\t{ if (AITimer.Desc) ", [2, 66], " }"]
+~ YPhase_Opener.cs 2571 ["\t\t{ if (YRulesGame.allowLog) ", [2, 41], " }"]
+~ YPhase_Opener.cs 2572 ["\t\t{ if (AITimer.Desc) ", [2, 172], " }"]
+= AICardPlay.cs 11 2
+= YPhase_Opener.cs 2575 2
++ 		PCalc.Start(); NCalc++;
+~ YPhase_Opener.cs 2575 ["\t\tvar tok_ = !AIProf.On ? default : AIProf.Begin(1,", [55, 7], [77, 4], ".card.RankSuit() + (", [123, 18], "? \"B\" : \"H\") + my", [161, 4], "erIdx + op", [174, 4], "yerIdx);"]
+~ YPhase_Opener.cs 2575 ["\t\t", [45, 11], "rented_", [186, 7], ";"]
++ 		try {
+= YPhase_Opener.cs 2577 2
++ 		PCopy.Start();
+~ YPhase_Opener.cs 2579 [[0, 26], [36, 4], "Pool.Rent", [40, 4], [85, 34], ", isHypothetical: false);"]
+~ YPhase_Opener.cs 2581 ["\t\trented_", [26, 13], ";"]
+~ YPhase_Opener.cs 2568 ["\t\tPCopy", [11, 8]]
+= YPhase_Opener.cs 2580 47
++ 		PRun0.Start();
+= YPhase_Opener.cs 2627 1
++ 		PRun0.Stop();
++ 		PSim.Start();
+= YPhase_Opener.cs 2628 19
++ 		PSim.Stop();
+= YPhase_Opener.cs 2647 19
++ 			PPlan.Start();
+~ YPhase_Opener.cs 2666 [[0, 16], [31, 5], "AI", [36, 193]]
++ 			PPlan.Stop();
+= YPhase_Opener.cs 2667 13
+~ YPhase_Opener.cs 2680 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 109], " }"]
+= AICardPlay.cs 34 1
++ 	} finally { PCalc.Stop(); GamePool.Return(rented_); AIProf.End(tok_); }
+= AICardPlay.cs 11 2
++ 	static readonly List<LogEvent> noLog = new();
+= AICardPlay.cs 4 1
++ 	/// <summary>As Match.AIMove (the AI on a copy, leaving g untouched), but the copy leaves out the game log, which
++ 	/// only feeds the client's display: copying it was a large share of every AI move late in a game, and every
++ 	/// playout copy of the AI's copy paid for it again.</summary>
+~ AICardPlay.cs 19 [[0, 8], "static", [16, 8], "AIMoveOnCopy(YRulesGame g, int p)"]
+= AICardPlay.cs 8 1
++ 		var saved = g.log; g.log = noLog;
++ 		YRulesGame copy;
+~ AICardPlay.cs 13 ["\t\ttry { copy = GamePool.Rent(g, doUpdateCachedLegal", [10, 4], "s: false, isHyp", [30, 4], "tical: false); }"]
++ 		finally { g.log = saved; }
++ 		if (ReferenceEquals(copy.log, noLog)) copy.log = new List<LogEvent>();   // (SetFrom keeps its own list, now empty)
++ 		try { return AIMove(copy, p); }
++ 		finally { GamePool.Return(copy); }
+= AICardPlay.cs 11 2
++ 	/// <summary>As YRulesGame.AIMove: the move the built-in AI picks for this player (call it on a copy).</summary>
+~ AICardPlay.cs 19 [[0, 8], "static", [16, 8], "AIMove(YRulesGame game, int forPlayerIdx)"]
+= AICardPlay.cs 8 1
+= YPhase_Alternative_Facts.cs 136 1
+= YPhase_Main.cs 667 1
+~ YPhase_Main.cs 679 ["\t\tvar ph = ", [41, 16], "Last();"]
+~ YPhase_Main.cs 687 [[0, 6], "ph is Y", [32, 5], "_SecondOpener so) SecondOpenerMove(so, ", [54, 18], ");"]
+~ YPhase_Main.cs 687 ["\t\telse ", [2, 4], "ph is Y", [32, 5], "_Opener op) OpenerMove(op, ", [54, 18], ");"]
+~ YPhase_Main.cs 687 ["\t\telse ", [2, 4], "ph is Y", [32, 5], "_ContinueCombo cc) ComboMoveAI.ContinueComboMove(cc, ", [54, 18], ");"]
+~ YPhase_Main.cs 670 ["\t\telse ph.AIMove(", [53, 5], [62, 14], ";"]
+~ YPhase_Main.cs 632 ["\t\treturn ", [6, 12], ";"]
+= AICardPlay.cs 11 2
++ 	static void OpenerMove(YPhase_Opener phase, YRulesGame game, int forPlayerIdx)
+= AICardPlay.cs 8 1
+= YPhase_Opener.cs 383 2
+~ YPhase_Opener.cs 385 [[0, 6], "phase.", [6, 52]]
+= AICardPlay.cs 32 1
+= YPhase_Opener.cs 387 8
+~ YPhase_Opener.cs 395 [[0, 34], "phase.", [34, 23]]
+= YPhase_Opener.cs 396 6
+~ YPhase_Opener.cs 402 [[0, 6], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [6, 125], " }"]
+= YPhase_GemStormConfirm.cs 105 4
+~ YPhase_Opener.cs 407 [[0, 34], "phase.", [34, 32]]
+= YPhase_Opener.cs 408 17
+~ YPhase_Opener.cs 425 [[0, 19], "phase.", [19, 56]]
+= YPhase_Opener.cs 426 8
+~ YPhase_Opener.cs 434 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 28], "phase.", [33, 85], " }"]
+= CardData.cs 434 1
+= YPhase_Opener.cs 436 10
+~ YPhase_Opener.cs 446 [[0, 31], "phase);"]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
++ 	static void SecondOpenerMove(YPhase_SecondOpener phase, YRulesGame game, int forPlayerIdx)
+= AICardPlay.cs 8 1
+~ AICardPlay.cs 3 ["\t\t", [8, 13], "moveForTutorial = phase.AIMoveFromTutorialAIRules(game, forCheatReplace: false);"]
+~ AICardPlay.cs 7 ["\t\tif (moveForTutorial != null && phase.GetLegalFor(game, for", [14, 4], "erIdx).Any(", [18, 15], ") => c.SameAs(moveForTutorial)))"]
+= AICardPlay.cs 32 1
+= YPhase_SecondOpener.cs 314 11
+~ YPhase_Opener.cs 521 [[0, 33], "p", [38, 28]]
+= YPhase_Opener.cs 522 9
+~ YPhase_Opener.cs 531 [[0, 34], "p", [39, 28]]
+= YPhase_Opener.cs 532 7
+~ YPhase_Opener.cs 539 ["\t\tif (p", [38, 8], "PlayerIndexToMove", [54, 5], ") != for", [63, 10]]
+= AICardPlay.cs 32 1
+= YPhase_SecondOpener.cs 345 6
+~ YPhase_SecondOpener.cs 351 [[0, 7], "phase.", [7, 89]]
+= AIMoveAnalysis.cs 80 1
+= YPhase_SecondOpener.cs 353 6
+~ YPhase_SecondOpener.cs 359 [[0, 34], "phase.", [34, 32]]
+= YPhase_SecondOpener.cs 360 17
+~ YPhase_SecondOpener.cs 377 [[0, 19], "phase.", [19, 56]]
+= YPhase_SecondOpener.cs 378 8
+~ YPhase_SecondOpener.cs 386 [[0, 5], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [5, 28], "phase.", [33, 85], " }"]
+= CardData.cs 434 1
+= YPhase_SecondOpener.cs 388 4
+= YPhase_Opener.cs 440 6
+~ YPhase_Opener.cs 446 [[0, 31], "phase);"]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 1
+= AICardPlay.cs 37 1

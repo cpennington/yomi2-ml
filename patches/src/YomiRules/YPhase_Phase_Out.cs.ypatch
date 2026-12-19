@@ -1,0 +1,19 @@
+# ypatch 1
+target src/YomiRules/YPhase_Phase_Out.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_Phase_Out.cs 296a562b336e51cb204f2a856f2ad80e7151f02fbef4cb6f682fdbcb2eabe3e4
+ops
+= YPhase_Phase_Out.cs 1 75
+~ YPhase_Phase_Out.cs 76 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 112], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Phase_Out.cs 79 21
+~ YPhase_Phase_Out.cs 100 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 106], " }"]
+= YPhase_Phase_Out.cs 101 109
+~ YPhase_Phase_Out.cs 210 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 75], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Phase_Out.cs 212 27

@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Dreadlands_Portal.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Dreadlands_Portal.cs 044bd81c5fc94f5c3fd8729d4c6169fc890e8ff08da9237f691aa270c4e96fcb
+ops
+= YPhase_Dreadlands_Portal.cs 1 49
+~ YPhase_Dreadlands_Portal.cs 50 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Dreadlands_Portal.cs 51 27

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialConditionMustHaveAllRanksInHand.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialConditionMustHaveAllRanksInHand.cs 00b7babcb0d77eecbaa769671514302ce0f116c23b32e92e7057dd8b7522f0db
+ops
+= TutorialConditionMustHaveAllRanksInHand.cs 1 25

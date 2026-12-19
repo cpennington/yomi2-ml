@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Poison.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Poison.cs 6a69caae0137def18de5155dae35e9990ade5d9bf6a4070ad1feabf398ca5b29
+ops
+= YPhase_Poison.cs 1 45
+~ YPhase_Poison.cs 46 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Poison.cs 47 21

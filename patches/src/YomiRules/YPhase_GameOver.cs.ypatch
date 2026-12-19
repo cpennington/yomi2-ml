@@ -1,0 +1,13 @@
+# ypatch 1
+target src/YomiRules/YPhase_GameOver.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base YPhase_GameOver.cs bf79489502fd3b829527d1228d646ca2149893262f752c0a666c103a9c1a2359
+ops
+= YPhase_GameOver.cs 1 53
+~ YPhase_GameOver.cs 54 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 59], " }"]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YPhase_GameOver.cs 58 31

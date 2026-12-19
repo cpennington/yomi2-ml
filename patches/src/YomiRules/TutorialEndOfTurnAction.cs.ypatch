@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialEndOfTurnAction.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialEndOfTurnAction.cs e7c56bf8eb339e49c752ebd2040470e48973eaed04de310989055784fdd5ce4a
+ops
+= TutorialEndOfTurnAction.cs 1 43

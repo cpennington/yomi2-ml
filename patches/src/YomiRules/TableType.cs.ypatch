@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TableType.cs
+final-newline 1
+bom 0
+eol crlf
+base TableType.cs bdf8958a594279b7403bbc21869f884cf2ee5dcb70da698e2d057c729ae078b2
+ops
+= TableType.cs 1 11

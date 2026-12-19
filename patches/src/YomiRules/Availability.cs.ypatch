@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/Availability.cs
+final-newline 1
+bom 0
+eol crlf
+base Availability.cs 7618d0edb8fa2d580d61090aa73b6dad3b72fb478aa1c4bfb2f39c8478a61950
+ops
+= Availability.cs 1 8

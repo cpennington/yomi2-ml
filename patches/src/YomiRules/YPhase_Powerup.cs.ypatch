@@ -1,0 +1,25 @@
+# ypatch 1
+target src/YomiRules/YPhase_Powerup.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Ability.cs 8ad652badb564de27d1961d9b39463a5657606073cf92c499234e66bfcd9afdf
+base YPhase_Powerup.cs 41900c334a5b92b739689aae4d0fa62ce6f0ad8dfb88eb277c8b55ff6d756e70
+ops
+= YPhase_Powerup.cs 1 83
+~ YPhase_Powerup.cs 84 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 65], " }"]
+= YPhase_Powerup.cs 85 11
+~ YPhase_Powerup.cs 96 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 121], " }"]
+= YPhase_Powerup.cs 97 4
+~ YPhase_Powerup.cs 101 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 132], " }"]
+= YPhase_Powerup.cs 102 4
+~ YPhase_Powerup.cs 106 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 134], " }"]
+= YPhase_Powerup.cs 107 9
+~ YPhase_Powerup.cs 116 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 137], " }"]
+= YPhase_Powerup.cs 117 16
+~ YPhase_Powerup.cs 133 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 44], " }"]
+= YPhase_Powerup.cs 134 13
+~ YPhase_Powerup.cs 147 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 58], " }"]
+= YPhase_Powerup.cs 148 178
+~ YPhase_Powerup.cs 326 [[0, 5], "{ if (YRulesGame.allowLog) ", [5, 89], " }"]
+= YPhase_Ability.cs 354 10

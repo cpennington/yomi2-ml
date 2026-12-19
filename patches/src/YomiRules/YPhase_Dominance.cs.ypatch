@@ -1,0 +1,22 @@
+# ypatch 1
+target src/YomiRules/YPhase_Dominance.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_Dominance.cs 3fd298199c9ffd3c7e13ebea9e8cddb029cde52bd2c6f790f13797fbad97ef1e
+ops
+= YPhase_Dominance.cs 1 98
+~ YPhase_Dominance.cs 99 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 112], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Dominance.cs 101 16
+~ YPhase_Dominance.cs 117 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 103], " }"]
+= YPhase_Dominance.cs 118 6
+~ YPhase_Dominance.cs 124 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 124], " }"]
+= YPhase_Dominance.cs 125 16
+~ YPhase_Dominance.cs 141 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 59], " }"]
+= YPhase_Dominance.cs 142 116
+~ YPhase_Dominance.cs 258 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 75], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Dominance.cs 260 31

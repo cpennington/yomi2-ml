@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_Paused.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Paused.cs 523f0348758258a4ca8b3f0a9c9d338c1ff3eab17c70be149c37092295d8f6dc
+ops
+= YPhase_Paused.cs 1 97

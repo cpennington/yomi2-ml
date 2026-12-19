@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CharacterCategory.cs
+final-newline 1
+bom 0
+eol crlf
+base CharacterCategory.cs 08a605baf469c417e411a90aa1e58ca777efffb402d8b4f77b51296fddb2e59e
+ops
+= CharacterCategory.cs 1 8

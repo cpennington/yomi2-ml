@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/DisableElementsRule.cs
+final-newline 1
+bom 0
+eol crlf
+base DisableElementsRule.cs b7c821f5a6b670ad4c7f7479f3a479966787bfc119f2d5200067f2f566dfd54d
+ops
+= DisableElementsRule.cs 1 79

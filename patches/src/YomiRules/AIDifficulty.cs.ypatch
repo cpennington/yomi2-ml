@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/AIDifficulty.cs
+final-newline 1
+bom 0
+eol crlf
+base AIDifficulty.cs 5d3bdc3207360c319dced6cea3246c6c455eb62cd920bd98f82e70b50c41ab76
+ops
+= AIDifficulty.cs 1 13

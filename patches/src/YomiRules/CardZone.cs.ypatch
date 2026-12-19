@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CardZone.cs
+final-newline 1
+bom 0
+eol crlf
+base CardZone.cs 8651e0d7efb808d5fd66cd8d3724b19bb29359a08090af68614df809a69b518d
+ops
+= CardZone.cs 1 16

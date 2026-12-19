@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- BepInEx 5 plugin for the game client (Unity Mono): the trained network plays the CPU seat offline.
+       Build: dotnet build src\Yomi.NetBot -c Release   (output bin\Release\netstandard2.1\Yomi.NetBot.dll)
+       Package with net.bin + vocab.txt: python/export_netbot.py. See docs/netbot.md. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);NO_JSON</DefineConstants>
+    <AssemblyName>Yomi.NetBot</AssemblyName>
+    <RootNamespace>Yomi.NetBot</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Yomi.Headless\FullEncoder.cs" Link="Shared\FullEncoder.cs" />
+    <Compile Include="..\Yomi.Headless\Actions.cs" Link="Shared\Actions.cs" />
+  </ItemGroup>
+
+  <!-- Compile-time only: BepInEx and Harmony come from the BepInEx install, the game's assemblies from the game. -->
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="YomiRulesAssembly" HintPath="$(YomiManagedDir)\YomiRulesAssembly.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(YomiManagedDir)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="PcgRandom" HintPath="$(YomiManagedDir)\PcgRandom.dll" Private="false" />
+    <Reference Include="GenericUtilAssembly" HintPath="$(YomiManagedDir)\GenericUtilAssembly.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(YomiManagedDir)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(YomiManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/ForceComboWhenPossible.cs
+final-newline 1
+bom 0
+eol crlf
+base ForceComboWhenPossible.cs a3753122bf7a9570eecfb11e0a71ca3b5a1c1194a935bba820d1ba1372f3d104
+ops
+= ForceComboWhenPossible.cs 1 89

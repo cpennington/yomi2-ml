@@ -1,0 +1,26 @@
+# ypatch 1
+target src/YomiRules/YPhase_Purple_Burst.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_Purple_Burst.cs 456ac44a5f326fbd4c916e8c6f99e60d4673e51e6f4d2008bd39fecef19cfaed
+ops
+= YPhase_Purple_Burst.cs 1 81
+~ YPhase_Purple_Burst.cs 82 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 63], " }"]
+= AICardPlay.cs 34 1
+= YPhase_Purple_Burst.cs 84 11
+~ YPhase_Purple_Burst.cs 95 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 112], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPhase_Purple_Burst.cs 98 9
+~ YPhase_Purple_Burst.cs 107 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 116], " }"]
+= YPhase_Purple_Burst.cs 108 10
+~ YPhase_Purple_Burst.cs 118 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 64], " }"]
+= YPhase_Purple_Burst.cs 119 12
+~ YPhase_Purple_Burst.cs 118 ["\t\t\t{ if (YRulesGame.clientOutput) ", [4, 64], " }"]
+= YPhase_Purple_Burst.cs 132 91
+~ YPhase_Purple_Burst.cs 223 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 75], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Purple_Burst.cs 225 23

@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/AIRule.cs
+final-newline 1
+bom 0
+eol crlf
+base AIRule.cs 37f1ed375d61d23a0fc1a613da5533bde02840b104975f795771f65429bd1376
+ops
+= AIRule.cs 1 62

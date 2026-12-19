@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/LumItem.cs
+final-newline 1
+bom 0
+eol crlf
+base LumItem.cs d76b438325ab9adf9720504c68a2090c06076c6a76df3873047cfe6661471732
+ops
+= LumItem.cs 1 12

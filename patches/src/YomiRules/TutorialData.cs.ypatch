@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialData.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialData.cs 71e47368958730b83114ca2d99285ba79e80ea99c65ef55d978dc9f7ac15ba83
+ops
+= TutorialData.cs 1 27

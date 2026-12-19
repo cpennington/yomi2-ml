@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Healing_Sphere.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Healing_Sphere.cs cb4d48bf5a148ae7211f1f4e4ecb3443ed3e35cf478382c9e5f6f572e49868ee
+ops
+= YPhase_Healing_Sphere.cs 1 51
+~ YPhase_Healing_Sphere.cs 52 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Healing_Sphere.cs 53 21

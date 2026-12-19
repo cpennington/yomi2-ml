@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/DisableAsOpener.cs
+final-newline 1
+bom 0
+eol crlf
+base DisableAsOpener.cs fd7a2b397ae8f8f3e887cdaf78840b17107166612755312760e39f509c62d08c
+ops
+= DisableAsOpener.cs 1 83

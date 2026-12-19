@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TrophyEventType.cs
+final-newline 1
+bom 0
+eol crlf
+base TrophyEventType.cs 1260b74eb235624dd50cae94a2bddbd5f659693b8e079613bb5da38605dac8b7
+ops
+= TrophyEventType.cs 1 54

@@ -1,0 +1,74 @@
+"""What each island is (the dashboard's "About the islands" card, 2026-12-16, Cale).
+
+The facts come from the registry, the island list in data/full/ISLANDS, each island's reader-args file, the char_opps table and the database (rounds run, last
+round, last activity), so they stay current. The story of where an island came from is the short text below; when a new island is added to python/registry.py
+add its line here (tests/test_island_docs.py fails if one is missing) and give the details in docs/research-log.md.
+"""
+import os, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+STORY = {
+    "A": "The original two-population league (folder twopop2; steady and reader populations), joined at round 27. Anchored, with character adapters. Old line, not trained any more.",
+    "B": "Second early island, started from the strong self-play net sp6 without the anchor to a steady population, to see whether another start ends elsewhere. Old line, not trained any more.",
+    "C": "Third early island, started from the vshard net with the anchor. Old line, not trained any more.",
+    "D": "The first fresh-start island (folder fresh), 2026-12-09: a LayerNorm net imitating the Hard AI, then league training (anchored, isolated from the new islands). Character and gem adapters from round 24, a warm learning-rate restart from round 18. Still draws on the base nets and the old islands' nets.",
+    "E": "2026-12-10: D's recipe again from a different Hard-imitation net (new seeds), to see whether imitation ends in the same place. Isolated. The strongest island on the cross-play so far.",
+    "F": "2026-12-10: zero start. A random LayerNorm net with no Hard imitation, to see whether self-play bootstraps past the Hard AI. Isolated and without the base nets; its pool is its own rounds plus guests. Periodic redo of part of the net.",
+    "G": "2026-12-11: fork of E from its round-2 reader main, with fresh seeds, to see whether the same run diverges. Eight rounds, then finished (kept as a reference, no longer trained or targeted by shared exploiters).",
+    "H": "2026-12-11: fork of E from its round-4 reader main, same idea as G. Eight rounds, then finished.",
+    "I": "2026-12-15: F's start again (random LayerNorm net, new weights) with the character and gem adapters on from round 1, and every current procedure (AlphaStar mix, exploiters that reset, guests, stopping rule). Isolated, without the base nets.",
+    "J": "2026-12-15: the first of L's three mains split off as its own island, history included (L's rounds up to 23 are its history). Single population, F-style, with its own main exploiter. L's league exploiters were replaced by the shared exploiters.",
+    "K": "2026-12-15: the second of L's three mains split off as its own island (see J).",
+    "L": "2026-12-12: AlphaStar-style league with three mains from three random starts in one league, plus main and league exploiters. Retired 2026-12-15, split into the islands J, K and M.",
+    "N": "2026-12-17 (Cale): the eight-gem island. The game client offers eight gems (Orange and Diamond besides the six base ones) and the other islands never saw those two. N continues E's round-23 main with six new encoder inputs for them (appended after the speed block, so E's weights load with zeros there) and games that draw all eight gems, about a quarter with Orange or Diamond. Its panel plays the six base gems so it compares with the others. E's rounds are its pool. Not in other islands' pools, no shared exploiters.",
+    "M": "2026-12-15: the third of L's three mains split off as its own island (see J).",
+}
+
+
+def reader_flags(path):
+    """Human description of an island's reader trainer options from its <folder>.reader-args file."""
+    try:
+        t = open(path, encoding="utf-8").read().split()
+    except OSError:
+        return {}
+    has = lambda f: f in t
+    val = lambda f: t[t.index(f) + 1] if f in t and t.index(f) + 1 < len(t) else None
+    return dict(
+        critic=("no separate oracle critic (baselines from the policy's own value head)" if has("--no-critic") else "separate oracle critic"),
+        adapters=(f"character and gem adapters, rank {val('--adapter-rank') or 'default'}" if has("--char-adapters") else "none"),
+        dormant=(f"dormant units logged every {val('--dormant-every')} iterations" if has("--dormant-every") else "off"),
+        redo=(f"ReDo: dormant hidden units reset every {val('--redo-every')} iterations" if has("--redo-every") else "off"),
+        raw=" ".join(t))
+
+
+def island_docs():
+    import registry
+    from yomi import db as yomidb
+    import charskill
+    db = yomidb.connect(); root = yomidb.ROOT
+    active = registry.active_islands()
+    out = []
+    for I, c in registry.ISLANDS.items():
+        d = os.path.basename(c["dir"]); fo = os.path.join(root, "data", "full", d + ".reader-args")
+        rounds, last_round, t_last = db.execute("SELECT COUNT(DISTINCT round), MAX(round), MAX(t_last) FROM stages WHERE island=? AND role='main' AND status='done'", (I,)).fetchone()
+        cap = c.get("maxround")
+        if I not in active:
+            status = "retired" if I == "L" else "not trained any more"
+        elif cap and last_round and last_round >= cap:
+            status = f"finished ({cap} rounds)"
+        else:
+            status = "training"
+        seed = c.get("seed")
+        start = "none (continues the earlier population)" if not seed else os.path.relpath(seed, os.path.join(root, "data", "full")).replace("\\", "/")
+        pool = "its own rounds only" if c.get("nobase") and c.get("isolated") else (("its own rounds, the base nets and the old islands' nets" if I in ("D", "E") else "its own rounds plus the base nets") if c.get("isolated") else "shared with the other old islands plus the base nets")
+        inh = c.get("inherit")
+        if inh:
+            inh = inh if isinstance(inh, list) else [inh]
+            pool += "; history inherited from " + ", ".join(os.path.basename(p) + f" r1-{n}" for p, n in inh)
+        out.append(dict(island=I, status=status, story=STORY.get(I, ""), start=start, folder=d, rounds=rounds or 0, last_round=last_round,
+                        last_activity=t_last, anchored=bool(c.get("anchor")), pool=pool, cap=cap, char_opps=charskill.beta(I, db) or None,
+                        reader=reader_flags(fo), share_all=bool(c.get("share_all"))))
+    shared = dict(exploiters="Main exploiters (every island): a net trained against the island's current main in chunks, snapshotted into the pool at 70% against it, then reset or kept by the variable rule. Shared exploiters: two nets that train against the latest mains of 2 to 4 islands at once.",
+                  panel="Every island is scored on the same held-out panel (Hard AI, scripted bots, old nets, sealed mains, held-out exploiters, other islands' mains).")
+    return dict(islands=out, shared=shared)

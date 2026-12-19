@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/RulesetEx.cs
+final-newline 1
+bom 0
+eol crlf
+base RulesetEx.cs 7884ef741470a85208b902ed2db60a1b8b40587ec0c3572294e6be3fdd934692
+ops
+= RulesetEx.cs 1 20

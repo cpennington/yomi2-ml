@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TooltipType.cs
+final-newline 1
+bom 0
+eol crlf
+base TooltipType.cs 2ece563be23657899ab31240df7847ee2889c59019ea9f5c38e4499cbb10d708
+ops
+= TooltipType.cs 1 6

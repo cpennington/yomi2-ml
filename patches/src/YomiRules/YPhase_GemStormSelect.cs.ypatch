@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_GemStormSelect.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_GemStormSelect.cs 7e92287feeedb52e8ba258a6ece0a48ee7f861c72dadc1119f277b5d92976de6
+ops
+= YPhase_GemStormSelect.cs 1 73
+~ YPhase_GemStormSelect.cs 74 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 133], " }"]
+= YPhase_GemStormSelect.cs 75 27
+~ YPhase_GemStormSelect.cs 102 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 59], " }"]
+= YPhase_GemStormSelect.cs 103 90

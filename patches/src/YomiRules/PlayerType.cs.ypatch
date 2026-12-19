@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/PlayerType.cs
+final-newline 1
+bom 0
+eol crlf
+base PlayerType.cs 20b541e13c5035534099f4e4949ffe13d94c52800cf03124867044e22ecf9c32
+ops
+= PlayerType.cs 1 6

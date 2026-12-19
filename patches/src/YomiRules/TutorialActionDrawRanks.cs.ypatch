@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/TutorialActionDrawRanks.cs
+final-newline 1
+bom 0
+eol crlf
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base TutorialActionDrawRanks.cs a510e0995578eca74f6c17926f70b71d4cc2542cd9c7bfe66c3324b1a2e1873a
+ops
+= TutorialActionDrawRanks.cs 1 85
+~ TutorialActionDrawRanks.cs 86 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 110], " }"]
+= AIMoveAnalysis.cs 82 1
+= TutorialActionDrawRanks.cs 88 7

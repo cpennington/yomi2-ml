@@ -1,0 +1,22 @@
+# ypatch 1
+target src/YomiRules/CardModEx.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base CardModEx.cs e9612dd495e5e8bc4349825d4c513e937db0c7b8002449ee5f1161314001dd17
+ops
+= CardModEx.cs 1 46
+~ CardModEx.cs 47 ["\t/// <summary>a.S", [23, 8], "() == b.Serialize(): each mod is one stat ", [53, 4], "acter, its value and a comma, so the", [58, 4], "ings"]
+~ AICardPlay.cs 26 ["\t/// match exactly when the lists have the same length and the same (c", [27, 8], ", value) pairs.</summary>"]
+~ CardModEx.cs 83 [[0, 21], "erializesSame(", [32, 14], "a", [50, 16], "b)"]
+= AICardPlay.cs 8 1
++ 		int na = a?.Count ?? 0, nb = b?.Count ?? 0;
+~ AICardPlay.cs 35 ["\t\tif (na != nb) ", [2, 13]]
++ 		for (int i = 0; i < na; i++)
+= AICardPlay.cs 32 1
+~ AICardPlay.cs 35 ["\t\t\tif (a[i].value != b[i].value || a[i].stat.ToChar() != b[i].stat.ToChar()) ", [2, 13]]
+= AICardPlay.cs 34 1
+= CardData.cs 387 3
+= CardModEx.cs 47 116

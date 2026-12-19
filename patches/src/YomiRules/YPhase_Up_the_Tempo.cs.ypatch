@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Up_the_Tempo.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Up_the_Tempo.cs c9bcad5b811a52a9ae3bee5f947be84b228e9441df97700da0ac8eef6179a817
+ops
+= YPhase_Up_the_Tempo.cs 1 75
+~ YPhase_Up_the_Tempo.cs 76 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 125], " }"]
+= YPhase_Up_the_Tempo.cs 77 152

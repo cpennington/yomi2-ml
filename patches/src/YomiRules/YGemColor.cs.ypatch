@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YGemColor.cs
+final-newline 1
+bom 0
+eol crlf
+base YGemColor.cs 55df644f29bc4ea008ed99aa2535b3b333934f85126353cc0b9c8e4e40301a71
+ops
+= YGemColor.cs 1 14

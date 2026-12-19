@@ -1,0 +1,562 @@
+# ypatch 1
+target src/YomiRules/YRulesGame.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base CardModEx.cs e9612dd495e5e8bc4349825d4c513e937db0c7b8002449ee5f1161314001dd17
+base ForceComboWhenPossible.cs a3753122bf7a9570eecfb11e0a71ca3b5a1c1194a935bba820d1ba1372f3d104
+base YPhase_CombatReveal.cs 67a9faf82346736a5d22ca58cd4a01b35821e7ccf61e6aa7c55eaf3624014031
+base YPhase_Main.cs 8b86b77a221527b39655924737ca59e0f122f49110b750b824343012a236cd2d
+base YPhase_Powerup_Reward.cs cf80d9b1843c8bf08ea2155f777c87527c1d6f04824e562c9182c5654f3b94a4
+base YRulesGame.cs bfba2e94a8da2d92e49bf1e11077d96c37dca3f42b0789f26bf1cf8aafaa776e
+ops
+= YRulesGame.cs 1 67
+~ YRulesGame.cs 88 ["\t\t// Most of these lists are empty outs", [14, 4], "the tutorial: copy", [21, 4], "an empty list onto an empty one is skipped."]
+~ YRulesGame.cs 45 ["\t\tstat", [6, 8], "Copy<T>(List<T> a, List<T> b)"]
+= AICardPlay.cs 32 1
++ 			if (a.Count != 0 || b.Count != 0) a.SetFrom(b);
+= AICardPlay.cs 34 1
+= AICardPlay.cs 4 1
+= YRulesGame.cs 68 4
+~ YRulesGame.cs 72 ["\t\t\tCopy(", [3, 24], ", ", [36, 32]]
+~ YRulesGame.cs 73 ["\t\t\tCopy(", [3, 25], ", ", [37, 33]]
+~ YRulesGame.cs 74 ["\t\t\tCopy(", [3, 29], ", ", [41, 37]]
+~ YRulesGame.cs 75 ["\t\t\tCopy(", [3, 26], ", ", [38, 34]]
+~ YRulesGame.cs 76 ["\t\t\tCopy(", [3, 26], ", ", [38, 34]]
+~ YRulesGame.cs 77 ["\t\t\tCopy(", [3, 33], ", ", [45, 41]]
+~ YRulesGame.cs 78 ["\t\t\tCopy(", [3, 33], ", ", [45, 41]]
+~ YRulesGame.cs 79 ["\t\t\tCopy(", [3, 29], ", ", [41, 37]]
+~ YRulesGame.cs 80 ["\t\t\tCopy(", [3, 31], ", ", [43, 39]]
+~ YRulesGame.cs 81 ["\t\t\tCopy(", [3, 30], ", ", [42, 38]]
+~ YRulesGame.cs 82 ["\t\t\tCopy(", [3, 34], ", ", [46, 42]]
+~ YRulesGame.cs 83 ["\t\t\tCopy(", [3, 16], ", ", [28, 24]]
+= YRulesGame.cs 84 1
+~ YRulesGame.cs 85 ["\t\t\tCopy(", [3, 25], ", ", [37, 33]]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 4 1
+= YRulesGame.cs 88 69
+~ YRulesGame.cs 157 [[0, 31], "clientOutput ? ", [31, 12], " : default;   // shown by the client only; reading the clock was ~2% of AI time (every copy)"]
+= AICardPlay.cs 4 1
+= YRulesGame.cs 159 64
++ 	// Set by each constructor (the default one seeds it; a copy takes the state of the game it copies).
+~ YRulesGame.cs 223 [[0, 27], ";"]
+= AICardPlay.cs 4 1
+= YRulesGame.cs 225 36
++ 	/// <summary>Build the display commands for the game client (commandsToClient) and the texts they carry. Headless
++ 	/// play turns this off: the rules never read those commands, so game states stay the same.</summary>
+~ YRulesGame.cs 259 [[0, 20], "clientOutput", [28, 8]]
+= AICardPlay.cs 4 1
+= YRulesGame.cs 261 184
+~ YRulesGame.cs 436 ["\t\t// ", [16, 7], " overwrites the generator's whole s", [39, 4], " (one ulong), so skip the default constructor's Guid seed."]
+~ YRulesGame.cs 405 [[0, 11], " = new PcgR", [33, 5], "(0);"]
+= YRulesGame.cs 445 3
+~ YRulesGame.cs 443 ["\t/// <summary>Makes this object what new", [7, 12], [30, 7], [77, 6], [88, 25], ",", [126, 15], ") would be,"]
++ 	/// reusing its lists (for the AI's lookahead copies): fields SetFrom leaves alone first get the values a newly
++ 	/// built copy has.</summary>
+~ YRulesGame.cs 443 [[0, 8], "void CopyAsNewFrom", [18, 17], [82, 31], [120, 21], ")"]
+= AICardPlay.cs 8 1
++ 		noiseSeed = 100000;
+= YRulesGame.cs 3132 1
+= YRulesGame.cs 678 1
+= YRulesGame.cs 355 2
+= YRulesGame.cs 615 1
+= YRulesGame.cs 677 1
+= YRulesGame.cs 633 1
+~ YRulesGame.cs 596 ["\t\t", [8, 24], " = true;"]
+~ YRulesGame.cs 596 ["\t\t", [8, 19], "Life = true;"]
+~ YRulesGame.cs 596 ["\t\t", [8, 13], "DummyBehavior = default;"]
+~ YRulesGame.cs 672 [[1, 6], "Started = clientOutput ? Date", [12, 4], ".Now : default;"]
+= YRulesGame.cs 1621 12
+~ YRulesGame.cs 1632 ["\t\t\tlastUsingMouse", [29, 12]]
++ 			lastDiscardFetchDescSelf[i] = "";
++ 			lastDiscardFetchDescOpp[i] = "";
++ 			lastSubdesc[i] = "";
++ 			lastConfirmationText[i] = "";
+= AICardPlay.cs 34 1
+~ YRulesGame.cs 352 [[0, 4], "neralCombatRevealRule", [20, 4], "null;"]
+~ YRulesGame.cs 367 ["\t\textra", [26, 8], "ableRanks_cached", [37, 9]]
+= YRulesGame.cs 375 3
+~ YRulesGame.cs 409 [[1, 11], ".Clear();   // a new copy clones them; ", [16, 7], " would ", [24, 5], "wise overwrite these objects in place"]
+~ YRulesGame.cs 391 [[0, 13], "layer p", [22, 4], "players)"]
+= AICardPlay.cs 32 1
++ 			p.ResetForCopy();
+= AICardPlay.cs 34 1
++ 		SetFrom(other, includingPreviousUndoStates: false, doUpdateCachedLegalCards, isHypothetical);
+= AICardPlay.cs 11 2
+= YRulesGame.cs 448 91
+~ YRulesGame.cs 539 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 36], " }"]
+= AICardPlay.cs 11 2
+= YRulesGame.cs 542 2
+~ YRulesGame.cs 544 ["\t\t{ if (YRulesGame.allowLog) ", [2, 318], " }"]
+= YRulesGame.cs 545 86
++ #if PROF
+= YRulesGame.cs 631 2
++ 		bool top = Prof.depth++ == 0;
+~ YRulesGame.cs 636 [[0, 6], "top) Prof.S(\"HandleMove\").Start(); else Prof", [16, 6], "(\"nested HandleMove\");"]
+~ YRulesGame.cs 631 ["\t\ttry { return", [14, 11], "_(", [33, 5], [42, 16], [63, 15], [95, 25], [125, 15], ",", [153, 20], "); }"]
+~ YRulesGame.cs 631 ["\t\tfinally { Prof.depth--; if (top) Prof.S(\"", [15, 10], "\").Stop(); }"]
+= AICardPlay.cs 11 2
+~ YRulesGame.cs 631 ["\tprivate", [7, 18], "_", [25, 154]]
++ #else
+= YRulesGame.cs 631 1
++ #endif
+= AICardPlay.cs 8 1
+= YRulesGame.cs 633 108
+~ YRulesGame.cs 741 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 46], " }"]
+= YRulesGame.cs 742 4
+~ YRulesGame.cs 746 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 44], " }"]
+= YRulesGame.cs 747 15
+~ YRulesGame.cs 762 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 42], " }"]
+= YRulesGame.cs 763 5
+~ YRulesGame.cs 768 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 47], " }"]
+= YRulesGame.cs 769 6
+~ YRulesGame.cs 775 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 49], " }"]
+= YRulesGame.cs 776 11
+~ YRulesGame.cs 787 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 42], " }"]
+= YRulesGame.cs 788 4
+~ YRulesGame.cs 792 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 44], " }"]
+= YRulesGame.cs 793 36
+~ YRulesGame.cs 829 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 95], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 831 22
+~ YRulesGame.cs 853 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 83], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 855 2
++ 		PT.On("pre: clone+getters");
+= YRulesGame.cs 857 2
+~ YRulesGame.cs 864 ["\t\t// What the client shows (table, ", [4, 4], ",", [8, 5], "s), kept only to send changes to the client."]
+~ YRulesGame.cs 845 ["\t\tbool flag4 =", [43, 8], "flag5 =", [65, 8], "flag6 =", [137, 6], ";"]
+~ YRulesGame.cs 862 [[0, 22], "default;"]
+~ YRulesGame.cs 863 [[0, 24], "default;"]
+~ YRulesGame.cs 864 [[0, 17], "null;"]
++ 		if (clientOutput)
+= AICardPlay.cs 32 1
++ 			flag4 = IsOppTableFaceDown();
++ 			flag5 = MustFocusCenterCardConfirm();
++ 			flag6 = MustShowComboCounter();
++ 			ringType = yPhase.GetRingType(this);
++ 			tableType = yPhase.GetTableType(this);
++ 			text2 = yPhase.GetDesc(this);
+= AICardPlay.cs 34 1
+= YRulesGame.cs 865 1
+~ YRulesGame.cs 866 [[0, 23], " && clientOutput", [23, 6]]
+= AICardPlay.cs 32 1
+= YRulesGame.cs 868 5
++ 		PT.Off("pre: clone+getters");
+= YRulesGame.cs 873 18
+~ YRulesGame.cs 892 [[0, 4], "PT.On(\"loop: new", [13, 5], "+c", [32, 4], "\"); PT.Count(\"loop iterations > 1\");"]
+~ YRulesGame.cs 891 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 70], " }"]
+= YRulesGame.cs 892 1
+~ YRulesGame.cs 892 [[0, 4], "PT.Off(\"loop: new", [13, 5], "+c", [32, 4], "\");"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 894 12
+~ YRulesGame.cs 906 ["\t\t\tif (allowLog) ", [3, 33]]
+~ YRulesGame.cs 906 ["\t\t\tPT.On(\"run ", [19, 9], ");"]
+= YRulesGame.cs 907 1
+~ YRulesGame.cs 906 ["\t\t\tPT.Off(\"run ", [19, 9], ");"]
+= YRulesGame.cs 908 10
+~ YRulesGame.cs 918 [[0, 4], "PT.On(\"loop: CheckGameOver\"); ", [4, 16], " PT.Off(\"loop: CheckGameOver\");"]
+= AIMoveAnalysis.cs 82 1
++ 			PT.On("loop: client getters");
+= YRulesGame.cs 920 1
+~ YRulesGame.cs 894 [[0, 8], "lientOutput)"]
+= AIMoveAnalysis.cs 80 1
+= YRulesGame.cs 921 4
+~ YRulesGame.cs 925 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 68], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 927 4
+~ YRulesGame.cs 931 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 78], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 933 4
+~ YRulesGame.cs 937 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 69], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 939 19
+~ YRulesGame.cs 958 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 41], " }"]
+= YRulesGame.cs 959 8
+~ YRulesGame.cs 967 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 65], " }"]
+= YRulesGame.cs 968 4
+~ YRulesGame.cs 972 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 69], " }"]
+= YRulesGame.cs 973 5
+~ YRulesGame.cs 978 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 57], " }"]
+= YRulesGame.cs 979 5
+~ YRulesGame.cs 984 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 54], " }"]
+= YRulesGame.cs 985 3
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 988 4
+~ YRulesGame.cs 992 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 52], " }"]
+= AIMoveAnalysis.cs 82 1
++ 			PT.Off("loop: client getters");
+~ YRulesGame.cs 994 ["\t\t\tif (allowLog) ", [3, 80]]
+= YRulesGame.cs 995 18
++ 			PT.On("loop: tutorial+isEqual");
+= YRulesGame.cs 1013 3
+~ YRulesGame.cs 1016 [[0, 9], "PT_Off(\"loop: tutorial+isEqual\", ", [9, 101], ");"]
+= YRulesGame.cs 1017 14
+~ YRulesGame.cs 1031 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 69], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+~ YRulesGame.cs 1036 ["\t\tPT.On(\"post: ", [10, 14], "\");"]
+= YRulesGame.cs 1034 4
+~ YRulesGame.cs 1036 ["\t\tPT.Off(\"post: ", [10, 14], "\");"]
+= YRulesGame.cs 1038 22
+~ YRulesGame.cs 1060 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 37], " }"]
+~ YRulesGame.cs 1061 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 41], " }"]
+= YPhase_Main.cs 760 2
+~ YPhase_Main.cs 744 [[0, 4], "{ ", [4, 4], "YRulesG", [11, 4], "clientOutput) useCommandsToClient.Append(' '); }"]
+~ YPhase_Main.cs 759 [[0, 4], "{ if (YRulesG", [6, 4], "clientOutput) useCommandsToClient.Append(", [47, 4], [58, 16], " }"]
+~ YPhase_Main.cs 734 [[0, 4], "{ ", [4, 4], "YRulesGame.clientOutput) useCommandsToClient.Append(value.Seri", [21, 5], "()); }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YRulesGame.cs 1071 116
+~ YRulesGame.cs 1187 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 108], " }"]
+= YRulesGame.cs 1188 4
+~ YRulesGame.cs 1192 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 38], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YRulesGame.cs 1195 4
+~ YRulesGame.cs 1199 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 89], " }"]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YRulesGame.cs 1203 104
+~ YRulesGame.cs 1307 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 112], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1309 2
+~ YRulesGame.cs 1311 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 114], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1313 2
+~ YRulesGame.cs 1315 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 116], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1317 2
+~ YRulesGame.cs 1319 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 120], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1321 2
+~ YRulesGame.cs 1323 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 114], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1325 2
+~ YRulesGame.cs 1327 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 114], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1329 2
+~ YRulesGame.cs 1331 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 114], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1333 2
+~ YRulesGame.cs 1335 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 118], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1337 2
+~ YRulesGame.cs 1339 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 114], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1341 2
+~ YRulesGame.cs 1343 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 108], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 1345 2
+~ YRulesGame.cs 1347 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 116], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YRulesGame.cs 1352 13
+~ AICardPlay.cs 5 ["\tprivate stat", [5, 8], "PT_Off(string k, bool v) { PT.Off(k); return v; }"]
+= AICardPlay.cs 4 1
+= YRulesGame.cs 1365 295
+~ YRulesGame.cs 1660 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 63], " }"]
+= AICardPlay.cs 11 2
+= YRulesGame.cs 1663 97
+~ YRulesGame.cs 1760 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 73], " }"]
+= YRulesGame.cs 1761 27
+~ YRulesGame.cs 1788 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 74], " }"]
+= YRulesGame.cs 1789 20
+~ YRulesGame.cs 1809 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 73], " }"]
+= YRulesGame.cs 1810 23
+~ YRulesGame.cs 1833 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 61], " }"]
+= YRulesGame.cs 1834 9
+~ YRulesGame.cs 1843 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 55], " }"]
+= YRulesGame.cs 1844 19
+~ YRulesGame.cs 1863 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 47], " }"]
+= YRulesGame.cs 1864 13
+~ YRulesGame.cs 1877 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 59], " }"]
+= YRulesGame.cs 1878 12
+~ YRulesGame.cs 1890 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 53], " }"]
+= YRulesGame.cs 1891 228
+~ YRulesGame.cs 2119 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 101], " }"]
+= CardData.cs 434 1
+= YRulesGame.cs 2121 2
+~ YRulesGame.cs 2123 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 106], " }"]
+= CardData.cs 434 1
+= CardData.cs 1300 2
+~ CardData.cs 433 [[0, 5], "{ if (YRulesGame.clientOutput) commandsToClient.Append(\"|errortooltipdone \" + playerIdx + \" tip_gem_s", [26, 6], "s_disabled_restraining_order\"); }"]
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2130 22
+~ YRulesGame.cs 2152 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 124], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2154 6
+~ YRulesGame.cs 2160 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 97], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2162 6
+~ YRulesGame.cs 2168 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 90], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2170 6
+~ YRulesGame.cs 2176 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 107], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2178 6
+~ YRulesGame.cs 2184 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 107], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2186 8
+~ YRulesGame.cs 2194 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 102], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2196 6
+~ YRulesGame.cs 2202 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 96], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2204 6
+~ YRulesGame.cs 2210 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 96], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2212 6
+~ YRulesGame.cs 2218 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 100], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2220 6
+~ YRulesGame.cs 2226 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 107], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 2228 126
+~ YRulesGame.cs 2354 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 53], " }"]
+= YRulesGame.cs 2355 42
+~ YRulesGame.cs 2397 [[0, 7], "{ if (YRulesGame.clientOutput) ", [7, 67], " }"]
+= YRulesGame.cs 2398 3
+~ YRulesGame.cs 2401 [[0, 7], "{ if (YRulesGame.clientOutput) ", [7, 67], " }"]
+= YRulesGame.cs 2402 312
+~ YRulesGame.cs 2714 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 51], " }"]
+= YRulesGame.cs 2715 63
+~ YRulesGame.cs 2778 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 148], " }"]
+= YRulesGame.cs 2779 14
+~ YRulesGame.cs 2793 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 40], " }"]
+= AICardPlay.cs 34 1
+= CardData.cs 258 2
+~ CardData.cs 293 ["\t\t\t{ if (YRulesGame.clientOutput) useCommandsToClient", [17, 9], "|waitinfo \" + waitDurationMs + \"|hideinf", [36, 4], " }"]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YRulesGame.cs 2801 161
+~ YRulesGame.cs 2962 [[0, 6], "move.IsTimeSpiral() && ", [6, 36], ")"]
+= AICardPlay.cs 32 1
+= YRulesGame.cs 2964 17
+~ YRulesGame.cs 2962 [[0, 6], "move.IsTimeSpiral() && ", [6, 36], ")"]
+= AICardPlay.cs 32 1
+= YRulesGame.cs 2983 150
+~ YRulesGame.cs 3133 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 38], " }"]
+= YRulesGame.cs 3134 313
+~ YRulesGame.cs 3447 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 53], " }"]
+= YRulesGame.cs 3448 32
+~ YRulesGame.cs 3480 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 53], " }"]
+= YRulesGame.cs 3481 265
+~ YRulesGame.cs 3746 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 84], " }"]
+= YRulesGame.cs 3747 9
+~ YRulesGame.cs 3756 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 156], " }"]
+= YRulesGame.cs 3757 57
+~ YRulesGame.cs 3814 [[0, 7], "{ if (YRulesGame.clientOutput) ", [7, 48], " }"]
+= YRulesGame.cs 3815 136
+~ YRulesGame.cs 3951 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 123], " }"]
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YRulesGame.cs 3955 36
+~ YRulesGame.cs 3991 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 48], " }"]
+= YRulesGame.cs 3992 28
+~ YRulesGame.cs 4020 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 48], " }"]
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 4023 8
+~ YRulesGame.cs 4031 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 46], " }"]
+= YRulesGame.cs 4032 6
+~ YRulesGame.cs 4038 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 46], " }"]
+= CardData.cs 434 1
+= YRulesGame.cs 4040 16
+~ YRulesGame.cs 4056 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 48], " }"]
+= CardData.cs 434 1
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 4059 8
+~ YRulesGame.cs 4067 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 48], " }"]
+= YRulesGame.cs 4068 44
+~ YRulesGame.cs 4112 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 53], " }"]
+= CardData.cs 434 1
+= YRulesGame.cs 4114 39
+~ YRulesGame.cs 4153 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 49], " }"]
+~ YRulesGame.cs 4154 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 91], " }"]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 4156 219
+~ YRulesGame.cs 4375 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 41], " }"]
+= YRulesGame.cs 4376 83
+~ YRulesGame.cs 4459 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 38], " }"]
+= YRulesGame.cs 4460 188
+~ YRulesGame.cs 4648 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 44], " }"]
+= YRulesGame.cs 4649 191
+~ YRulesGame.cs 4840 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 87], " }"]
+= AICardPlay.cs 34 1
+= ForceComboWhenPossible.cs 47 2
+~ YRulesGame.cs 4844 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 118], " }"]
+= YRulesGame.cs 4845 94
+~ YRulesGame.cs 4939 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 112], " }"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 4941 96
+~ YRulesGame.cs 5037 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 64], " }"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 5039 59
+~ YRulesGame.cs 5098 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 119], " }"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 5100 95
+~ YRulesGame.cs 5195 [[0, 27], [36, 30]]
+= YRulesGame.cs 5196 3
+~ YRulesGame.cs 5199 [[0, 30], [39, 24]]
+= YRulesGame.cs 5200 74
+~ YRulesGame.cs 5274 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 100], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YRulesGame.cs 5277 7
+~ YRulesGame.cs 5284 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 86], " }"]
+= CardData.cs 434 1
+= YRulesGame.cs 5286 4
+~ YRulesGame.cs 5290 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 92], " }"]
+= YPhase_CombatReveal.cs 487 3
+~ YRulesGame.cs 5294 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 87], " }"]
+= YRulesGame.cs 5295 4
+~ YRulesGame.cs 5290 [[0, 5], "{ if (YRulesGame.clientOutput) ", [6, 34], [46, 52], " }"]
+= CardData.cs 434 1
+= CardData.cs 1300 2
+~ CardData.cs 427 ["\t\t\t\t\t{ ", [2, 4], "YRulesGame.clientOutput) useCommandsToClient.Append(string.Format(\"|\" + (forceSecret ? \"fetchsecret\" : \"fetch\") + \" {0}{1}{2}{3}\", playerIdx, ", [43, 5], "To", [92, 9], "(), suit, toCardIdx)); }"]
+= CardData.cs 434 1
+= YRulesGame.cs 5305 2
+~ YRulesGame.cs 5307 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 86], " }"]
+= YRulesGame.cs 5308 4
+~ YRulesGame.cs 5312 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 160], " }"]
+= CardData.cs 434 1
+= CardData.cs 1300 2
+~ YRulesGame.cs 5316 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 155], " }"]
+= YRulesGame.cs 5317 4
+~ YRulesGame.cs 5321 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 86], " }"]
+= YRulesGame.cs 5322 2
+~ YRulesGame.cs 5324 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 91], " }"]
+= YRulesGame.cs 5325 2
+~ YRulesGame.cs 5327 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 92], " }"]
+= YRulesGame.cs 5328 2
+~ YRulesGame.cs 5330 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 89], " }"]
+= YRulesGame.cs 5331 2
+~ YRulesGame.cs 5333 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 89], " }"]
+= YRulesGame.cs 5334 2
+~ YRulesGame.cs 5336 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 95], " }"]
+= YRulesGame.cs 5337 4
+~ YRulesGame.cs 5341 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 91], " }"]
+= CardData.cs 434 1
+= CardData.cs 1300 2
+~ YRulesGame.cs 5345 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 157], " }"]
+= YRulesGame.cs 5346 100
+~ YRulesGame.cs 5446 [[0, 23], [32, 25]]
+= YRulesGame.cs 5447 3
+~ YRulesGame.cs 5450 [[0, 29], [38, 24]]
+= YRulesGame.cs 5451 9
+~ YRulesGame.cs 5460 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 106], " }"]
+= YRulesGame.cs 5461 13
+~ YRulesGame.cs 5474 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 59], " }"]
+= AICardPlay.cs 11 2
+= YRulesGame.cs 5477 11
+~ YRulesGame.cs 5474 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 59], " }"]
+= YRulesGame.cs 5489 9
+~ YRulesGame.cs 5498 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 93], " }"]
+= YRulesGame.cs 5499 12
+~ YRulesGame.cs 5511 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 71], " }"]
+= YRulesGame.cs 5512 17
+~ YRulesGame.cs 5529 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 57], " }"]
+= YRulesGame.cs 5530 20
+~ YRulesGame.cs 5550 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 35], " }"]
+~ YRulesGame.cs 5551 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 35], " }"]
+~ YRulesGame.cs 5552 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 63], " }"]
+~ YRulesGame.cs 5553 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 29], " }"]
+~ YRulesGame.cs 5554 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 35], " }"]
+= YRulesGame.cs 5555 63
+~ YRulesGame.cs 5618 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 88], " }"]
+= YRulesGame.cs 5619 21
+~ YRulesGame.cs 5640 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 81], " }"]
+= AICardPlay.cs 11 2
+= YRulesGame.cs 5643 14
+~ YRulesGame.cs 5657 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 50], " }"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 5659 32
+~ YRulesGame.cs 5691 [[0, 6], "{ if (YRulesGame.clientOutput) ", [6, 93], " }"]
+= YRulesGame.cs 5692 9
+~ YRulesGame.cs 5701 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 82], " }"]
+= YRulesGame.cs 5702 63
+~ YRulesGame.cs 5765 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 133], " }"]
+= YRulesGame.cs 5766 188
+~ YRulesGame.cs 5954 ["\t\t\t{ if (YRulesGame.allowLog) ", [3, 47], " }"]
+= YRulesGame.cs 5955 48
+~ YRulesGame.cs 6003 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 89], " }"]
+= YRulesGame.cs 6004 7
+~ YRulesGame.cs 6003 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 89], " }"]
+= YRulesGame.cs 6012 180
+~ YRulesGame.cs 6192 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 82], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YRulesGame.cs 6197 24
+~ YRulesGame.cs 6221 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 41], " }"]
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YRulesGame.cs 6225 8
+~ YRulesGame.cs 6233 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 45], " }"]
+= YRulesGame.cs 6234 17
+~ YRulesGame.cs 6251 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 86], " }"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= AICardPlay.cs 11 2
+= YRulesGame.cs 6256 591
+~ YRulesGame.cs 6299 ["\t\t// Scratch lists instead of per-call copies (s", [18, 4], "contents); indexed by depth", [31, 4], "case of re-entry."]
+~ YRulesGame.cs 6852 ["\t\takcPool ??", [8, 24], "[16];"]
++ 		int akcD = akcDepth * 2;
+~ YRulesGame.cs 6330 [[1, 6], "akcD + 1 >= akcPool.Length) Array.Resize(ref akcPool, akcPool", [12, 8], "* 2);"]
++ 		akcDepth++;
+= YRulesGame.cs 6309 2
+= YRulesGame.cs 6847 5
+~ YRulesGame.cs 6852 [[0, 8], "= akcPool[akcD] ??", [8, 25], "16);"]
+= CardModEx.cs 139 1
+~ YRulesGame.cs 6852 [[0, 7], ".AddRange", [32, 14]]
+= YRulesGame.cs 6853 9
+~ YRulesGame.cs 6862 [[0, 29], [52, 4], ";"]
+= YRulesGame.cs 6863 2
+= YPhase_Powerup_Reward.cs 111 2
+~ YPhase_Powerup_Reward.cs 113 [[0, 16], "data.", [16, 4], [22, 4], "data.", [26, 5]]
+= CardData.cs 432 1
+~ YRulesGame.cs 6852 ["\t\t", [0, 7], "2 = akcPool[akcD + 1] ??", [8, 25], "16);"]
+~ YRulesGame.cs 6869 [[0, 11], "Clear();"]
+~ YRulesGame.cs 6862 ["\t\t\t\t\t", [21, 5], ".AddRange", [51, 7]]
+= YRulesGame.cs 6869 136
+~ YRulesGame.cs 7011 [[0, 12], "0", [13, 5]]
+~ YRulesGame.cs 7005 [[0, 4], "foreach ", [28, 15], " in list2) { if (", [48, 22], " num10++; }"]
+= YRulesGame.cs 7006 33
+= YRulesGame.cs 2630 1
+~ YRulesGame.cs 7039 [[0, 4], "foreach ", [28, 15], " in list2) { if (", [48, 30], " num13++; }"]
+= YRulesGame.cs 7040 8
+~ YRulesGame.cs 7011 [[0, 12], "4", [13, 5]]
+~ YRulesGame.cs 7048 [[0, 4], "foreach ", [28, 15], " in list2) { if (", [48, 30], " num14++; }"]
+= YRulesGame.cs 7049 38
+~ YRulesGame.cs 7087 [[0, 16], "false, flag6 = false;"]
+~ YRulesGame.cs 7087 ["\t\t\tforeach ", [26, 15], " in list2) { if (", [46, 80], " { flag5 = true; break; } }"]
+~ YRulesGame.cs 7088 ["\t\t\tforeach ", [26, 15], " in list2) { if (", [46, 80], " { flag6 = true; break; } }"]
+= YRulesGame.cs 7089 8
+~ YRulesGame.cs 7097 [[0, 16], "false, flag7 = false;"]
+~ YRulesGame.cs 7097 ["\t\t\tforeach ", [26, 15], " in list2) { if (", [46, 28], " { num17 = true; break; } }"]
+~ YRulesGame.cs 7098 ["\t\t\tforeach ", [26, 15], " in list2) { if (", [46, 28], " { flag7 = true; break; } }"]
+= YRulesGame.cs 7099 79
+~ YRulesGame.cs 7178 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 608], " }"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 7180 2
+= AICardPlay.cs 34 1
++ 		finally { akcDepth--; }
+= AICardPlay.cs 11 2
+~ AICardPlay.cs 3 ["\t[ThreadStatic] private static List<", [8, 12], ">[] akcPool;"]
++ 	[ThreadStatic] private static int akcDepth;
+= AICardPlay.cs 4 1
+= YRulesGame.cs 7184 575
+~ YRulesGame.cs 7759 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 52], " }"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 7761 10
+~ YRulesGame.cs 7771 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 138], " }"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 7773 3

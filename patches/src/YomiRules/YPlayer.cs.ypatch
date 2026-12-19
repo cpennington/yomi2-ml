@@ -1,0 +1,156 @@
+# ypatch 1
+target src/YomiRules/YPlayer.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPlayer.cs 206ec3f4c906b525b2d950bef42a2519836a98f1b13cc3c2c6c334f457eb9ec0
+ops
+= YPlayer.cs 1 350
+~ YPlayer.cs 351 [[0, 70], "11);"]
+= AICardPlay.cs 4 1
+= YPlayer.cs 353 48
+~ YPlayer.cs 399 ["\t// Copy on write for", [39, 15], ": SetFrom shares the other player's d", [62, 9], " (both marked shared) and a write"]
+~ YPlayer.cs 401 ["\t// first takes a ", [1, 8], "copy. Only YPlayer writes it; everyone else reads with TryGetValue."]
++ 	bool modsShared;
+~ YPlayer.cs 399 ["\tstatic readonly", [7, 33], "no", [50, 45]]
+= AICardPlay.cs 4 1
++ 	void OwnMods()
+= AICardPlay.cs 8 1
+~ AICardPlay.cs 7 ["\t\tif (modsShared) { cached", [10, 4], "Mods = new Dictionary<Rank, List<", [19, 4], "Mod>>(cachedCardMods); modsShared = false; }"]
+= AICardPlay.cs 11 2
+~ AICardPlay.cs 29 ["\tstat", [5, 12], "Mods(List<", [22, 4], "Mod> a, List<CardMod> b)"]
+= AICardPlay.cs 8 1
+~ CardData.cs 379 [[0, 6], "a == null", [25, 4], "b", [641, 4], "null) return a == b;"]
+~ AICardPlay.cs 35 ["\t\tif (a.Count != b.Count) ", [2, 13]]
+~ CardData.cs 379 ["\t\tfor (int i = 0; i < a.Count; i++) ", [2, 4], "a[i].stat", [20, 4], "b[i].stat", [25, 4], "a[i].value", [33, 4], "b[i].value) return false;"]
+= CardData.cs 387 3
+= YPlayer.cs 401 48
+~ YPlayer.cs 449 [[0, 8], " newPlayerIdx switch { 0 => \"P0\", 1 => \"P1\", _ =>", [8, 19], " };"]
+= YPlayer.cs 450 23
+~ YPlayer.cs 473 [[0, 16], " = noMods; modsShared = true;"]
+= AICardPlay.cs 11 2
++ 	/// <summary>Before SetFrom on a reused player: the fields SetFrom leaves alone get the values a new player has.</summary>
+~ AICardPlay.cs 3 [[0, 8], "void ResetForCopy()"]
+= AICardPlay.cs 8 1
+= YPlayer.cs 466 1
+~ YPlayer.cs 466 [[0, 8], "Intents = new float[4] { 0.4f, 0.3f, 0.2f, 0.1f };"]
+~ YPlayer.cs 473 [[0, 16], " = noMods; modsShared = true;"]
+= AICardPlay.cs 11 2
+= YPlayer.cs 476 10
++ 	/// <summary>dst becomes a copy of src (same as Clear then AddRange), without the per-call overhead of AddRange;
+~ YPlayer.cs 514 ["\t/// two empty", [22, 5], "s are left al", [55, 4], "</summary>"]
+~ YPlayer.cs 514 ["\tstatic void Copy", [4, 5], "T>(List<T> dst,", [34, 6], "T> src)"]
+= AICardPlay.cs 8 1
++ 		int n = src.Count;
+~ AICardPlay.cs 31 [[0, 6], "n", [14, 4], "0 && dst.Count == 0) return;"]
++ 		System.Runtime.InteropServices.CollectionsMarshal.SetCount(dst, n);
++ 		System.Runtime.InteropServices.CollectionsMarshal.AsSpan(src).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(dst));
+= AICardPlay.cs 11 2
+= YPlayer.cs 486 16
+~ YPlayer.cs 501 [[0, 4], "Copy", [4, 4], "(", [36, 8], ", list);"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPlayer.cs 510 4
+~ YPlayer.cs 514 [[0, 4], "zones.Add(", [31, 27], "));"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPlayer.cs 522 8
+~ YPlayer.cs 531 ["\t\tCopyList(", [2, 7], ", ", [19, 15]]
+~ YPlayer.cs 533 ["\t\tCopyList(", [2, 13], ", ", [25, 21]]
+= YPlayer.cs 534 9
+~ YPlayer.cs 543 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 30], " }"]
+~ YPlayer.cs 545 ["\t\tCopyList(", [2, 17], ", ", [29, 25]]
+= YPlayer.cs 546 5
+~ YPlayer.cs 563 ["\t\t// Shared, not copied (copy on write, see OwnMods): nothing changes a", [9, 7], " list in place (Update", [16, 8], " replaces"]
++ 		// them, and everyone else copies or only reads them), so the copy sees the same values.
+~ YPlayer.cs 559 ["\t\t", [6, 14], " ", [28, 22], ";"]
+~ AICardPlay.cs 15 ["\t\tmodsShare", [5, 10], "modsShared = true;"]
+= AICardPlay.cs 11 2
+= YPlayer.cs 573 477
+~ YPlayer.cs 1050 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 84], " }"]
+= AIMoveAnalysis.cs 82 1
+= CardData.cs 295 2
+~ CardData.cs 260 ["\t\t\t\t{ if (YRulesGame.clientOutput) pCommandsToClient", [16, 8], "$\"|fetch {playerIdx}{rank.To", [28, 9], "()}{suit}{toCardIdx}\"); }"]
+= AIMoveAnalysis.cs 82 1
+= YPlayer.cs 1056 2
+~ YPlayer.cs 1058 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 84], " }"]
+= YPlayer.cs 1059 2
+~ YPlayer.cs 1061 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 87], " }"]
+= YPlayer.cs 1062 2
+~ YPlayer.cs 1064 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 84], " }"]
+= YPlayer.cs 1065 201
+~ YPlayer.cs 1266 [[0, 6], "(Pre", [6, 11], ", ", [30, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1268 6
+~ YPlayer.cs 1266 ["\t/// <summary>Same as e", [17, 13], "p) (ordinal StartsWith), but most ", [30, 6], "s differ in the first character, which is checked inline.</summary>"]
++ 	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+~ YPlayer.cs 1301 ["\tstat", [5, 8], "Pre", [34, 9], ", string p) => p.Length == 0 ? e != null && e.StartsWith(p, System.StringComparison.Ordinal) : e.Length >= p.Length && e[0] == p[0] && e.StartsWith(p, System.StringComparison.Ordinal);"]
+= AICardPlay.cs 4 1
+= YPlayer.cs 1274 5
+~ YPlayer.cs 1266 [[0, 6], "(Pre", [6, 11], ", ", [30, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1281 12
+~ YPlayer.cs 1266 [[0, 6], "(Pre", [6, 11], ", ", [30, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1295 16
+~ YPlayer.cs 1279 [[0, 7], "Pre(", [7, 6], ", ", [30, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1313 11
+~ YPlayer.cs 1293 [[0, 7], "Pre(", [7, 6], ", ", [30, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1326 15
+~ YPlayer.cs 1341 [[0, 6], "(Pre", [6, 17], ", ", [36, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1343 11
+~ YPlayer.cs 1341 [[0, 6], "(Pre", [6, 17], ", ", [36, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1356 12
+~ YPlayer.cs 1341 [[0, 6], "(Pre", [6, 17], ", ", [36, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1370 26
+~ YPlayer.cs 1396 [[0, 6], "(Pre", [6, 11], ", ", [30, 14]]
+= AIMoveAnalysis.cs 80 1
+= YPlayer.cs 1398 69
+~ YPlayer.cs 1473 ["\tprivate readonly ", [2, 11], "ranksScratch = new List<", [16, 4], ">();"]
+= AICardPlay.cs 4 1
+= YPlayer.cs 1467 6
+~ YPlayer.cs 1473 [[0, 27], "ranksScratch;   // was a new list from ", [27, 23], " every call"]
+~ YPlayer.cs 1476 [[1, 14], "Clear();"]
+~ YPlayer.cs 1488 [[1, 32], "Cached", [36, 8], "(character));"]
+= YPlayer.cs 1474 132
+~ YPlayer.cs 1607 [[0, 4], "// Same test as compa", [6, 6], "he two ", [79, 11], " strings, without building them."]
+~ YPlayer.cs 1607 [[0, 4], "if (!CardModEx.SerializesSame(", [21, 39], "r", [72, 6], ") ? value : null, list2))"]
+= CardData.cs 432 1
+= YPlayer.cs 1610 7
+~ YPlayer.cs 1607 ["\t\t\tif (!(", [21, 39], "r cur_) && SameMods(cur_, list2)))"]
+= AIMoveAnalysis.cs 80 1
++ 				OwnMods();
+~ AIMoveAnalysis.cs 68 ["\t\t\t\tcached", [13, 4], "Mods[", [22, 4], "] = list2;"]
+= AIMoveAnalysis.cs 82 1
+= AICardPlay.cs 34 1
+= YPlayer.cs 1619 15
+~ YPlayer.cs 1634 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 140], " }"]
+= AICardPlay.cs 11 2
+= YPlayer.cs 1637 155
+~ YPlayer.cs 1792 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 55], " }"]
+= YPlayer.cs 1793 2
+~ YPlayer.cs 1795 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 91], " }"]
+= YPlayer.cs 1796 17
+~ YPlayer.cs 1813 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 67], " }"]
+= YPlayer.cs 1814 6
+~ YPlayer.cs 1820 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 54], " }"]
+= YPlayer.cs 1821 51
+~ YPlayer.cs 1872 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 91], " }"]
+~ YPlayer.cs 1873 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 97], " }"]
+~ YPlayer.cs 1874 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 91], " }"]
+~ YPlayer.cs 1875 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 101], " }"]
+= YPlayer.cs 1876 13
+~ YPlayer.cs 1889 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 106], " }"]
+= YPlayer.cs 1890 35
+~ YPlayer.cs 1925 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 91], " }"]
+= YPlayer.cs 1926 32
+~ YPlayer.cs 1925 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 91], " }"]
+= YPlayer.cs 1959 24

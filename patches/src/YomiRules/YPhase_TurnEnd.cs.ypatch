@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_TurnEnd.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_TurnEnd.cs fd31b636c2ebb8fec6031e4f0e5b925fc9df73fb5d2c1c0266f22cf9ae02c1c7
+ops
+= YPhase_TurnEnd.cs 1 45

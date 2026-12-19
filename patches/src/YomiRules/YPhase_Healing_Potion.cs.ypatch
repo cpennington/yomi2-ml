@@ -1,0 +1,12 @@
+# ypatch 1
+target src/YomiRules/YPhase_Healing_Potion.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Healing_Potion.cs 8655a07ebb3e6e0de49e5dce912c623f6c09e6887578a7b686a4714fb472e80b
+ops
+= YPhase_Healing_Potion.cs 1 90
+~ YPhase_Healing_Potion.cs 91 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 146], " }"]
+= YPhase_Healing_Potion.cs 92 4
+~ YPhase_Healing_Potion.cs 96 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 132], " }"]
+= YPhase_Healing_Potion.cs 97 74

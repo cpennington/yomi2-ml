@@ -1,0 +1,22 @@
+# ypatch 1
+target src/YomiRules/YPhase_Exchange_ChooseDiscard.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Ability.cs 8ad652badb564de27d1961d9b39463a5657606073cf92c499234e66bfcd9afdf
+base YPhase_Bag_of_Tricks.cs 22b33d3d155216125493564bb3349cd968bddb019b8de5537aab2b7ed745e763
+base YPhase_Exchange_ChooseDiscard.cs 1a6aafa760b51e8b3183187426fa1c6b55f530800db6b5c26370169e52811f85
+ops
+= YPhase_Exchange_ChooseDiscard.cs 1 76
+~ YPhase_Exchange_ChooseDiscard.cs 77 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 143], " }"]
+= YPhase_Exchange_ChooseDiscard.cs 78 5
+~ YPhase_Exchange_ChooseDiscard.cs 83 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 134], " }"]
+= YPhase_Ability.cs 356 3
+~ YPhase_Bag_of_Tricks.cs 79 ["\t\t\t{ if (YRulesGame.clientOutput) ", [5, 31], "ttype", [43, 5], "4); }"]
+= YPhase_Bag_of_Tricks.cs 88 1
+~ YPhase_Exchange_ChooseDiscard.cs 89 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 67], " }"]
+= YPhase_Exchange_ChooseDiscard.cs 90 87
+~ YPhase_Exchange_ChooseDiscard.cs 177 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 43], " }"]
+= YPhase_Exchange_ChooseDiscard.cs 178 19
+~ YPhase_Exchange_ChooseDiscard.cs 197 [[0, 5], "{ if (YRulesGame.allowLog) ", [5, 106], " }"]
+= YPhase_Exchange_ChooseDiscard.cs 198 10

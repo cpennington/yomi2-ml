@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/QuestType.cs
+final-newline 1
+bom 0
+eol crlf
+base QuestType.cs a1e75878ae8373916b7c982849ad8ffc7ccc416d7dd94ec7e4877c091c533dbd
+ops
+= QuestType.cs 1 35

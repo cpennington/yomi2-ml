@@ -1,0 +1,56 @@
+# ypatch 1
+target src/YomiRules/CardData.cs
+final-newline 1
+bom 0
+eol crlf
+base AICardPlay.cs a9719f285d63b72e0f0fc3d0bf6dde45b12d6396d8b148e67496f86dd3bc89b8
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+ops
+= CardData.cs 1 918
+~ CardData.cs 949 ["\t//", [23, 14], "'s lookups as arrays (c", [40, 9], [68, 6], " c", [75, 4], " + 2, then", [85, 6], ", filled from the dictionaries at the end of"]
+~ CardData.cs 919 ["\t// Init", [15, 4], [24, 10], "s, the only place that writes them: null where the dictionaries have no entry, as before."]
+~ CardData.cs 949 ["\t", [8, 15], "[][] defB", [49, 5], ", defByGem;"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 7 ["\tstatic ", [10, 4], "Data[][] TableOf<K>(Dictionary<K, Dictionary<Rank, ", [19, 4], "Data>> d, System.Func<K, int> idx)"]
+= AICardPlay.cs 8 1
++ 		int n = 0;
++ 		foreach (K k in d.Keys) n = System.Math.Max(n, idx(k) + 3);
++ 		var t = new CardData[n][];
++ 		foreach (var kv in d)
+= AICardPlay.cs 32 1
++ 			int m = 0;
++ 			foreach (Rank r in kv.Value.Keys) m = System.Math.Max(m, (int)r + 1);
++ 			var a = new CardData[m];
++ 			foreach (var e in kv.Value) a[(int)e.Key] = e.Value;
++ 			t[idx(kv.Key) + 2] = a;
+= AICardPlay.cs 34 1
+~ AICardPlay.cs 21 [[0, 9], "t;"]
+= AICardPlay.cs 11 2
++ 	static void BuildDefinitionTables()
+= AICardPlay.cs 8 1
++ 		defByChar = TableOf(definitions, c => (int)c);
++ 		defByGem = TableOf(definitionsGemCards, c => (int)c);
+= AICardPlay.cs 11 2
+~ AICardPlay.cs 7 ["\tstatic ", [10, 4], "Data Lookup", [18, 5], "Data[][] t, int k, Rank rank)"]
+= AICardPlay.cs 8 1
++ 		k += 2;
++ 		if ((uint)k >= (uint)t.Length) return null;
++ 		var a = t[k];
+~ AICardPlay.cs 26 [[0, 9], "a != null && (uint)", [19, 4], " < (uint)a.Length ? a[(int)rank] : null;"]
+= AICardPlay.cs 11 2
+= CardData.cs 919 6
+~ CardData.cs 953 ["\t\tif (defByChar != null) ", [3, 7], "Lookup(defByChar, (int)c", [26, 16]]
+= CardData.cs 925 13
+~ CardData.cs 955 ["\t\tif (defByGem != null) ", [2, 7], "Lookup(defByGem, (int)", [23, 16]]
+= CardData.cs 938 29
+~ CardData.cs 949 ["\tprivate", [7, 8], "readonly System.Collec", [30, 4], "s.Concurrent.ConcurrentDictionary<Y", [50, 11], "Rank[]> ranksForCache = new System.Collections.Concurrent.ConcurrentDictionary<YCharacte", [78, 7], "[]>();"]
+= AICardPlay.cs 4 1
+~ AICardPlay.cs 26 ["\t/// <summary>GetAllRanksFor's ", [19, 4], "s, computed once per c", [27, 8], " (the definitions are fixed after loading).</summary>"]
+~ AICardPlay.cs 24 [[0, 10], "atic", [14, 5], "[] CachedRanksFor(YCharacter character)"]
+= AICardPlay.cs 8 1
+~ AICardPlay.cs 26 [[0, 9], [19, 4], "sForCache.GetOrAdd(c", [27, 8], ", c => GetAllRanksFor(c).ToArray());"]
+= AICardPlay.cs 11 2
+= CardData.cs 967 430
+~ CardData.cs 1361 ["\t\tBuildD", [5, 9], "Tables();"]
+= AICardPlay.cs 11 2
+= AICardPlay.cs 37 1

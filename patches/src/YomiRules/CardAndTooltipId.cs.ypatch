@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CardAndTooltipId.cs
+final-newline 1
+bom 0
+eol crlf
+base CardAndTooltipId.cs 1ffd3e4e466486de88b58cc5d129514e7bb4cf63ffe38157347cd715f92bcb7a
+ops
+= CardAndTooltipId.cs 1 12

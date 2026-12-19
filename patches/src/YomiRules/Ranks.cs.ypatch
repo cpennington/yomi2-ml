@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/Ranks.cs
+final-newline 1
+bom 0
+eol crlf
+base Ranks.cs e4e5708ae41ec60cbbe4ef100670215b18daa5a1f900f269cd2a2df9569cf471
+ops
+= Ranks.cs 1 7

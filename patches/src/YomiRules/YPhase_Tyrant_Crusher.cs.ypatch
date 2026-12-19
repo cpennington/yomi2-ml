@@ -1,0 +1,17 @@
+# ypatch 1
+target src/YomiRules/YPhase_Tyrant_Crusher.cs
+final-newline 1
+bom 0
+eol crlf
+base AIMoveAnalysis.cs 76d525f2c048baa9ff73393f2278bc4e4deaf58f7e84b68e57402f19d97aff51
+base YPhase_Tyrant_Crusher.cs 3e72d0c088eb9306cb19f2ed6b2c8a41f3d16fa481154b0bddf6895776fc5ae0
+ops
+= YPhase_Tyrant_Crusher.cs 1 70
+~ YPhase_Tyrant_Crusher.cs 71 [[0, 4], "{ if (YRulesGame.clientOutput) ", [4, 112], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Tyrant_Crusher.cs 73 21
+~ YPhase_Tyrant_Crusher.cs 94 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 98], " }"]
+= YPhase_Tyrant_Crusher.cs 95 74
+~ YPhase_Tyrant_Crusher.cs 169 [[0, 4], "{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [4, 75], " }"]
+= AIMoveAnalysis.cs 82 1
+= YPhase_Tyrant_Crusher.cs 171 27

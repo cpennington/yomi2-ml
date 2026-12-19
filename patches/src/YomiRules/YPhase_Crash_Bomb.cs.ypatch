@@ -1,0 +1,10 @@
+# ypatch 1
+target src/YomiRules/YPhase_Crash_Bomb.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Crash_Bomb.cs bc2ae2dec552776a1cda2ffbb46fb6a42567c3224b10894e42ff1faae89ae3a1
+ops
+= YPhase_Crash_Bomb.cs 1 50
+~ YPhase_Crash_Bomb.cs 51 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 42], " }"]
+= YPhase_Crash_Bomb.cs 52 27

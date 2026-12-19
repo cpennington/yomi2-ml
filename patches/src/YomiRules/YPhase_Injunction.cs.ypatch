@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_Injunction.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Injunction.cs f0095be8c91884ee1802116f1dec0bbd41f03b6ab5eb3941b8e27c2b0e429203
+ops
+= YPhase_Injunction.cs 1 232

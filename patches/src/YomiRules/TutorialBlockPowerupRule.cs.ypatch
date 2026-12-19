@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialBlockPowerupRule.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialBlockPowerupRule.cs 9fd78fd54d53981002ca24a0fb091e2f47c952f52f24eb52135e1629363f24a9
+ops
+= TutorialBlockPowerupRule.cs 1 20

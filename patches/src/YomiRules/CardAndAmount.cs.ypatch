@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/CardAndAmount.cs
+final-newline 1
+bom 0
+eol crlf
+base CardAndAmount.cs 829ad670d9fac60997976b07dd360a8e5f9881e47da4e4f88f789b3ea68ec58b
+ops
+= CardAndAmount.cs 1 17

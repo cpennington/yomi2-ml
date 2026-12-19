@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/YPhase_Invigorating_Winds.cs
+final-newline 1
+bom 0
+eol crlf
+base YPhase_Invigorating_Winds.cs 2def9c40c70dc90ba44a6478ed5936314ad2eaf5cb3c7f9e9e17941ca7d116ad
+ops
+= YPhase_Invigorating_Winds.cs 1 56

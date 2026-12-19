@@ -1,0 +1,8 @@
+# ypatch 1
+target src/YomiRules/TutorialConditionMeter.cs
+final-newline 1
+bom 0
+eol crlf
+base TutorialConditionMeter.cs 319da1112dfc73ba4a87665b81d7d2ed8bd4e4b39bc8c0d59429be7c05a3b283
+ops
+= TutorialConditionMeter.cs 1 20

@@ -1,0 +1,22 @@
+# ypatch 1
+target src/YomiRules/YPhase_Cog_Engine.cs
+final-newline 1
+bom 0
+eol crlf
+base CardData.cs 62f3dbfc15f669748dd6e791f99d8557b09ffff48f781387354fb314e84e418c
+base YPhase_Cog_Engine.cs 08dfde07a84f52bbb1b414c37a509c05e730de4fe575498a9592b8cb96f6929f
+ops
+= YPhase_Cog_Engine.cs 1 105
+~ YPhase_Cog_Engine.cs 106 ["\t\t{ if (YRulesGame.clientOutput) ", [2, 69], " }"]
+= YPhase_Cog_Engine.cs 107 14
+~ YPhase_Cog_Engine.cs 121 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 144], " }"]
+= CardData.cs 434 1
+= YPhase_Cog_Engine.cs 123 13
+~ YPhase_Cog_Engine.cs 136 [[0, 5], "{ if (YRulesGame.clientOutput) ", [5, 56], " }"]
+= YPhase_Cog_Engine.cs 137 61
+~ YPhase_Cog_Engine.cs 198 ["\t\t\t{ if (YRulesGame.clientOutput) ", [3, 103], " }"]
+= YPhase_Cog_Engine.cs 199 210
+~ YPhase_Cog_Engine.cs 409 [[0, 5], "{ if (YRulesGame.allowLog) ", [5, 116], " }"]
+= YPhase_Cog_Engine.cs 410 11
+~ YPhase_Cog_Engine.cs 421 [[0, 4], "{ if (YRulesGame.allowLog) ", [4, 116], " }"]
+= YPhase_Cog_Engine.cs 422 8
