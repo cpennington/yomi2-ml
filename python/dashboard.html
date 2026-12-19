@@ -280,7 +280,7 @@ label { cursor: pointer; }
     <div class="card" id="ggCard">
       <h2>Best gem per matchup</h2>
       <div class="sub" id="ggSub">Each cell: the row character's expected win rate against the column character when both sides play their best gems, from a net playing itself on every character and gem pairing (python/gem_grid.py). Blue = the row character is ahead. The letter is the row character's most likely gem in the equilibrium mix (a + means it mixes).</div>
-      <div class="controls"><span>Net <select id="ggNet"></select></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
+      <div class="controls"><span>Net <select id="ggNet"></select></span> <span><label><input type="checkbox" id="ggUnc" checked> show uncertainty (curve, fading)</label></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
       <div class="chart" id="ggChart" style="overflow-x:auto"><div class="tip"></div></div>
       <div id="ggDetail" class="sub" style="margin-top:10px"></div>
     </div>
@@ -592,16 +592,22 @@ function ggDraw() {
     const cols = G.map((_, j) => Math.max(...W.map(r => r[j]))), j = cols.indexOf(Math.min(...cols));
     return [ggAbbr(G[p.last.reply[j]]), ggAbbr(G[j])];
   };
-  let h = '<table style="border-collapse:collapse;font-size:11px;width:auto"><tr><td></td>' + chars.map(c => '<td style="writing-mode:vertical-rl;padding:2px;height:78px">' + esc(c) + "</td>").join("") + "</tr>";
+  let h = '<table style="border-collapse:collapse;font-size:11px;width:auto"><tr><td></td>' + chars.map(c => '<td style="writing-mode:vertical-rl;padding:2px;height:78px">' + esc(c) + "</td>").join("") + '<td class="sub" style="padding-left:8px;vertical-align:bottom">average (blind) and 90% interval</td></tr>';
   for (const A of chars) {
     h += '<tr><td style="padding-right:4px;white-space:nowrap;text-align:left">' + esc(A) + (done.includes(A) ? "" : " …") + "</td>";
     for (const B of chars) {
       const p = C.pairs[A + "|" + B];
       if (!p) { h += '<td style="width:40px;height:30px"></td>'; continue; }
-      const v = p[mode].value, [ga, gb] = gems(p), thin = p.thin > p.cells / 2 ? "opacity:.55;" : "";
-      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " (" + ga + ") vs " + B + " (" + gb + "): " + (v * 100).toFixed(1) + "%") + '" style="width:40px;height:30px;text-align:center;cursor:pointer;line-height:1.1;background:' + col(v) + ";" + thin +
-        '"><div style="font-size:11px;font-weight:600;text-shadow:0 0 3px var(--surface-1)">' + Math.round(v * 100) + '</div><div style="font-size:8px;text-shadow:0 0 3px var(--surface-1)">' + esc(ga) + " " + esc(gb) + "</div></td>";
+      const v = p[mode].value, [ga, gb] = gems(p), po = p.post && p.post[mode], unc = $("ggUnc").checked && po;
+      const w = po ? po.hi - po.lo : 0, thin = unc ? "opacity:" + Math.max(0.35, Math.min(1, 1.15 - w * 6)).toFixed(2) + ";" : (p.thin > p.cells / 2 ? "opacity:.55;" : "");
+      const ci = po ? " (90% interval " + (po.lo * 100).toFixed(1) + " to " + (po.hi * 100).toFixed(1) + ")" : "";
+      let curve = "";
+      if (unc) { const mx = Math.max(...po.hist, 1), n = po.hist.length; curve = '<svg width="36" height="9" viewBox="0 0 ' + n + ' 9" preserveAspectRatio="none" style="display:block;margin:1px auto 0"><path fill="currentColor" fill-opacity=".55" d="M0 9' + po.hist.map((c, i) => "L" + i + " " + (9 - 9 * c / mx).toFixed(1) + "L" + (i + 1) + " " + (9 - 9 * c / mx).toFixed(1)).join("") + "L" + n + ' 9Z"/></svg>'; }
+      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " (" + ga + ") vs " + B + " (" + gb + "): " + (v * 100).toFixed(1) + "%" + ci) + '" style="width:40px;height:' + (unc ? 38 : 30) + 'px;text-align:center;cursor:pointer;line-height:1.1;background:' + col(v) + ";" + thin +
+        '"><div style="font-size:11px;font-weight:600;text-shadow:0 0 3px var(--surface-1)">' + Math.round(v * 100) + '</div><div style="font-size:8px;text-shadow:0 0 3px var(--surface-1)">' + esc(ga) + " " + esc(gb) + "</div>" + curve + "</td>";
     }
+    const ag = C.aggregate && C.aggregate[A];
+    h += ag ? '<td style="padding-left:8px;white-space:nowrap;font-size:11px" title="average over all opponents, 90% interval">' + (ag[mode] ? "" : "") + (ag.mean * 100).toFixed(1) + ' <span class="sub">(' + (ag.lo * 100).toFixed(1) + "-" + (ag.hi * 100).toFixed(1) + ")</span></td>" : "";
     h += "</tr>";
   }
   el.innerHTML = h + "</table>";
@@ -615,7 +621,8 @@ function ggDetail(k) {
   if (!p) return;
   const pc = x => (x * 100).toFixed(1) + "%";
   const mix = a => a.map((x, i) => x >= 0.02 ? G[i] + " " + (x * 100).toFixed(0) + "%" : "").filter(Boolean).join(", ");
-  let t = "<b>" + esc(A) + " vs " + esc(B) + "</b>: blind value " + pc(p.blind.value) + ", I pick first " + pc(p.first.value) + ", I pick after seeing theirs " + pc(p.last.value) + ".<br>" +
+  const iv = m => p.post ? " [" + pc(p.post[m].lo) + " to " + pc(p.post[m].hi) + "]" : "";
+  let t = "<b>" + esc(A) + " vs " + esc(B) + "</b>: blind value " + pc(p.blind.value) + iv("blind") + ", I pick first " + pc(p.first.value) + iv("first") + ", I pick after seeing theirs " + pc(p.last.value) + iv("last") + ". Brackets: 90% interval from re-solving with each gem cell's win rate drawn from its Beta posterior (Jeffreys prior), so cells with few games widen it.<br>" +
     esc(A) + " plays " + esc(mix(p.blind.a)) + "; " + esc(B) + " plays " + esc(mix(p.blind.b)) + ". " + esc(A) + "'s best reply to each of " + esc(B) + "'s gems: " + G.map((g, j) => g + " → " + G[p.last.reply[j]]).join(", ") + ".<br>";
   t += '<table style="margin-top:6px"><tr><td class="sub">' + esc(A) + " gem ↓ / " + esc(B) + " gem →</td>" + G.map(g => "<td>" + esc(g) + "</td>").join("") + "</tr>" +
     p.table.map((row, i) => "<tr><td>" + esc(G[i]) + "</td>" + row.map((v, j) => '<td style="text-align:right;' + (p.games[i][j] < 40 ? "opacity:.5" : "") + '" title="' + p.games[i][j] + ' games">' + (v == null ? "-" : (v * 100).toFixed(0)) + "</td>").join("") + "</tr>").join("") +
@@ -2003,7 +2010,7 @@ function renderMeta(t, names, ch) {
         `<td class="num">${pctf(r.vsMeta, 1)}</td><td class="num">${pctf(r.vsField, 1)}</td><td>${esc(gemTxt)}</td><td>${esc(r.counter)} <span class="sub">(${pctf(r.counterVal, 0)})</span></td></tr>`; }).join("") + `</tbody></table>`;
 }
 
-ggLoad(); $("ggMode").onchange = ggDraw; $("ggNet").onchange = e => ggLoad(e.target.value); setInterval(() => ggLoad($("ggNet").value), 60000);
+ggLoad(); $("ggMode").onchange = ggDraw; $("ggUnc").onchange = ggDraw; $("ggNet").onchange = e => ggLoad(e.target.value); setInterval(() => ggLoad($("ggNet").value), 60000);
 poll();
 </script>
 </body>

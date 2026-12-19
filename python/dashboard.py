@@ -903,8 +903,8 @@ def gemgrid_json(net, isl=""):
             return json.dumps({"nets": names, "net": SELFPLAY, "isl": isl, "chart": None, "note": note}).encode()
         if pick == SELFPLAY:
             hit = _gg.get((SELFPLAY, isl))
-            if hit is None or hit[0] != key:
-                hit = _gg[(SELFPLAY, isl)] = (key, gem_chart.chart(blob))
+            if hit is None or (hit[0] != key and time.time() - hit[2] > 600):   # the live record grows every minute: re-solve (with the uncertainty draws) at most every 10 minutes
+                hit = _gg[(SELFPLAY, isl)] = (key, gem_chart.chart(blob), time.time())
             return json.dumps({"nets": names, "net": pick, "isl": isl, "chart": hit[1]}).encode()
         name, t = next(r for r in rows if r[0].endswith("gemgrid/" + pick))
         hit = _gg.get(name)

@@ -52,6 +52,34 @@ def tables(blob):
     return out
 
 
+SAMPLES, BINS, LO, HI = 32, 24, 0.20, 0.80   # posterior draws per pair, histogram bins over the win-rate range shown in a cell
+
+
+def posterior(tb, keys, seed=1):
+    """Uncertainty of each pair's three values: every gem cell's win rate is drawn from Beta(wins + 0.5, losses + 0.5) (a cell never played is the Jeffreys Beta(0.5, 0.5), so it is
+    wide, not 'even'), the 8x8 or 6x6 game is solved again for each draw, and the values are summarised: mean, 5th and 95th percentile (a 90% interval) and a histogram.
+    Returns {key: {mode: dict(mean, lo, hi, hist)}} and, per character A, the same for A's average over opponents (blind), for the margin."""
+    rng = np.random.default_rng(seed)
+    P = len(keys); S = SAMPLES
+    n, m = tb[keys[0]][0].shape
+    Wn = np.stack([np.nan_to_num(tb[k][0]) * tb[k][1] for k in keys]); Dn = np.stack([tb[k][1] for k in keys])   # wins and decisive games per cell
+    draws = rng.beta(Wn[:, None] + 0.5, (Dn - Wn)[:, None] + 0.5, size=(P, S, n, m))
+    vals, _, _ = solve_batch(draws.reshape(P * S, n, m), iters=600, eta=0.3); vals = vals.reshape(P, S)
+    last = draws.max(2).min(2); first = draws.min(3).max(2)
+    edges = np.linspace(LO, HI, BINS + 1)
+
+    def summary(v):   # v: (S,)
+        h = np.histogram(np.clip(v, LO + 1e-9, HI - 1e-9), bins=edges)[0]
+        return dict(mean=round(float(v.mean()), 4), lo=round(float(np.percentile(v, 5)), 4), hi=round(float(np.percentile(v, 95)), 4), hist=[int(x) for x in h])
+    out = {k: dict(blind=summary(vals[i]), last=summary(last[i]), first=summary(first[i])) for i, k in enumerate(keys)}
+    agg = {}
+    for A in sorted({k.split("|")[0] for k in keys}):
+        idx = [i for i, k in enumerate(keys) if k.split("|")[0] == A and k.split("|")[1] != A]
+        if idx:
+            agg[A] = summary(vals[idx].mean(0))
+    return out, agg
+
+
 def chart(blob):
     """Per ordered character pair: the three readings and the table, JSON-ready."""
     gems = blob["gems"]; tb = {k: v for k, v in tables(blob).items() if not np.isnan(v[0]).all()}
@@ -60,11 +88,12 @@ def chart(blob):
         return dict(gems=gems, chars=blob["chars"], net=blob.get("net"), games=blob.get("games"), done=blob.get("done", []), pairs={})
     Ws = np.stack([np.where(np.isnan(tb[k][0]), 0.5, tb[k][0]) for k in keys])   # a cell never played counts as even (and is flagged by its game count)
     val, X, Y = solve_batch(Ws); res = {}
+    post, agg = posterior(tb, keys)
     for i, k in enumerate(keys):
         V, N = tb[k]; W = Ws[i]
         res[k] = dict(blind=dict(value=round(float(val[i]), 4), a=[round(float(v), 3) for v in X[i]], b=[round(float(v), 3) for v in Y[i]]),
                       last=dict(value=round(float(W.max(0).min()), 4), reply=[int(j) for j in W.argmax(0)]),   # B picks the column that minimises A's best reply
                       first=dict(value=round(float(W.min(1).max()), 4), gem=int(W.min(1).argmax())),
                       table=[[None if np.isnan(v) else round(float(v), 3) for v in row] for row in V], games=[[int(v) for v in row] for row in N],
-                      thin=int((N < THIN).sum()), cells=int(N.size))
-    return dict(gems=gems, chars=blob["chars"], net=blob.get("net"), games=blob.get("games"), done=blob.get("done", []), pairs=res)
+                      thin=int((N < THIN).sum()), cells=int(N.size), post=post[k])
+    return dict(gems=gems, chars=blob["chars"], net=blob.get("net"), games=blob.get("games"), done=blob.get("done", []), pairs=res, aggregate=agg, bins=[LO, HI, BINS])
