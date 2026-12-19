@@ -17,7 +17,7 @@ def test_island_detail_shape():
     assert o["mix"]["who"]["hard"][1] == "hard"
     assert any(w[0] == "G" and w[1] == "main" for w in o["mix"]["who"].values()), "other islands' mains are told apart from base nets"
     assert dashboard.island_detail("J") is dashboard.island_detail("J"), "cached while the database rows are unchanged"
-    assert "error" in json.loads(dashboard.island_detail("Q"))
+    assert "error" in json.loads(dashboard.island_detail("Z"))
 
 
 def test_matchup_card_moved():

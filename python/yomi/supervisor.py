@@ -270,9 +270,9 @@ class Supervisor:
         else:
             init = ["--init", f"{T}/r{L}-steady-main/best.pt", "--init-reader", f"{T}/r{L}-reader-main/best.pt"]
         pat, exi, mai, lra = ["--patience", "20", "--min-iters", "300"], 500, 1000, []   # exi: an exploiter chunk (2026-12-15: 500, was 400)
-        if I in "EFGHIJKMN":   # new starts: fixed stages like D, own LR schedule from 3e-4
+        if I in "EFGHIJKMNPQ":   # new starts: fixed stages like D, own LR schedule from 3e-4
             pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,6000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
-        if I in "JKMN":    # (N, 2026-12-17: E r23 continued, at the floor) L's mains continued: the learning rate stays where L's schedule ended (its floor, 3e-5)
+        if I in "JKMNPQ":    # (N, 2026-12-17: E r23 continued, at the floor) L's mains continued: the learning rate stays where L's schedule ended (its floor, 3e-5)
             lra = ["--lr-sched", "3e-5,3e-5,1000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
         if I == "L":      # three mains a round: the schedule runs over three times the iterations
             pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,18000", "--lr-file", "data/full/lr-schedule-l.json"]
@@ -282,8 +282,9 @@ class Supervisor:
         extra = ["--cap-loss"]   # 2026-12-13: a game that reaches the move cap is a loss for both seats, on every island
         # 2026-12-13 (Cale): AlphaStar-style main exploiters on F (test) and L; 2026-12-15 on every island: a fresh random net trains in chunks against the current main,
         # is snapshotted into the pool at 70% or when stable (kept if >= 0.4), then reset to a new random net
-        extra += ["--main-exploit-start", f"{F}/imitln/net.pt", "--exploit-init", "random", "--me-floor", "0.4"]
-        if os.path.exists(f"{self.pyd()}/exploit_rule.py"):   # the pinned copy has the variable rule (2026-12-16)
+        if not registry.ISLANDS[I].get("fast_exploit"):   # 2026-12-19: Q is the exception, the old per-round exploiters started from the main they attack (A/B against P)
+            extra += ["--main-exploit-start", f"{F}/imitln/net.pt", "--exploit-init", "random", "--me-floor", "0.4"]
+        if not registry.ISLANDS[I].get("fast_exploit") and os.path.exists(f"{self.pyd()}/exploit_rule.py"):   # the pinned copy has the variable rule (2026-12-16)
             extra += ["--exploit-rule", "variable"]
         try:   # 2026-12-15: opponents by skill with the dealt character and gem, per island (python -m yomi charopps on <island> [beta]; default off)
             import charskill

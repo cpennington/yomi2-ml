@@ -21,6 +21,8 @@ STORY = {
     "J": "2026-12-15: the first of L's three mains split off as its own island, history included (L's rounds up to 23 are its history). Single population, F-style, with its own main exploiter. L's league exploiters were replaced by the shared exploiters.",
     "K": "2026-12-15: the second of L's three mains split off as its own island (see J).",
     "L": "2026-12-12: AlphaStar-style league with three mains from three random starts in one league, plus main and league exploiters. Retired 2026-12-15, split into the islands J, K and M.",
+    "P": "2026-12-19 (Cale): the control of an exploiter-scheme A/B. A fork of E's round-25 reader main at the learning-rate floor, E's rounds as its pool, eight rounds, in nobody's pool, no shared exploiters. Keeps the current scheme: chunked random-start main exploiters with the variable rule. Compare Q.",
+    "Q": "2026-12-19 (Cale): the other arm of the exploiter-scheme A/B, same start, pool and recipe as P, but a new exploiter every round started from the main it attacks (the scheme A to E used before 12-15). Eight rounds. Tests whether fast-reset exploiters lift the plateau.",
     "N": "2026-12-17 (Cale): the eight-gem island. The game client offers eight gems (Orange and Diamond besides the six base ones) and the other islands never saw those two. N continues E's round-23 main with six new encoder inputs for them (appended after the speed block, so E's weights load with zeros there) and games that draw all eight gems, about a quarter with Orange or Diamond. Its panel plays the six base gems so it compares with the others. E's rounds are its pool. Not in other islands' pools, no shared exploiters.",
     "M": "2026-12-15: the third of L's three mains split off as its own island (see J).",
 }
