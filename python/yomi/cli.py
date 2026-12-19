@@ -55,12 +55,6 @@ def main(argv=None):
     if cmd == "supervise":
         from yomi import supervisor
         return supervisor.main(rest) or 0
-    if cmd == "pools":
-        from yomi import pools
-        if rest[:1] == ["parity"]:
-            from yomi import db
-            db.do_import(quiet=True)
-            return 1 if pools.parity() else 0
     print(f"yomi: unknown command {' '.join(argv)!r}; try: python -m yomi help", file=sys.stderr)
     return 2
 

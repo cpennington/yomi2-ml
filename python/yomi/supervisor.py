@@ -256,6 +256,7 @@ class Supervisor:
     def round_cmd(self, I, n):
         """The league_two_pop.py command line of island I's round n (the same words league.sh built)."""
         T = self.island(I, "dir"); N, L = f"{n:02d}", f"{n - 1:02d}"
+        registry.refresh()   # the catalog, then the pool from the database
         pool = registry.pool_for(I, n, record=not self.dry)
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"

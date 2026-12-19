@@ -6,13 +6,13 @@ import registry as R
 
 def _island(tmp, rounds, snap_rounds):
     d = str(tmp).replace("\\", "/")
-    json.dump({"since": 1}, open(f"{d}/m1-exploiter.state", "w"))
+    json.dump({"since": 1}, open(f"{d}/m1-exploiter.state", "w"))   # the state file is still a file (registry._since)
+    nets, stages = [], []
     for r in rounds:
-        os.makedirs(f"{d}/r{r:02d}-m1-main", exist_ok=True)
-        open(f"{d}/r{r:02d}-m1-main/best.pt", "w").write("x")
-        os.makedirs(f"{d}/r{r:02d}-m1-exploiter", exist_ok=True)
+        nets.append(f"{d}/r{r:02d}-m1-main/best.pt"); stages += [f"{d}/r{r:02d}-m1-main", f"{d}/r{r:02d}-m1-exploiter"]
         if r in snap_rounds:
-            open(f"{d}/r{r:02d}-m1-exploiter/snapshot.pt", "w").write("x")
+            nets.append(f"{d}/r{r:02d}-m1-exploiter/snapshot.pt")
+    R.use_fixture(nets, stages)   # the pools answer from the database; the test gives them its own nets and stages
     return d
 
 
@@ -27,3 +27,4 @@ def test_every_third_snapshot_from_round_9_is_held_out_and_left_out_of_pools(tmp
     # a round's pool does not change with how many rounds exist: the early ones are still held out the same way
     assert R.holdout_snapshots(d)[0] == f"{d}/r11-m1-exploiter/snapshot.pt"
     assert f"{d}/r11-m1-exploiter/snapshot.pt" not in R.finished_rounds(d, 12)
+    R._cache["t"] = 0.0   # back to the database

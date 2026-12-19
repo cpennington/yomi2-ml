@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS thinned(path TEXT PRIMARY KEY, island TEXT, round INT
 CREATE TABLE IF NOT EXISTS pool_thin(island TEXT PRIMARY KEY, on_ INTEGER);   -- per island: 1 = pool_for leaves the thinned nets out (default off)
 CREATE TABLE IF NOT EXISTS thin_keep(path TEXT PRIMARY KEY, t REAL);          -- thinned nets a cross-play check found different: never thinned again
 CREATE TABLE IF NOT EXISTS char_opps(island TEXT PRIMARY KEY, beta REAL);   -- per island: beta > 0 draws league opponents by skill with the dealt character and gem (python/charskill.py; default off)
+CREATE TABLE IF NOT EXISTS snapshot_targets(stage TEXT, island TEXT, PRIMARY KEY(stage, island));   -- the islands a shared exploiter's snapshot joined (registry.pool_for)
 CREATE TABLE IF NOT EXISTS shared_exploit(k INTEGER, gen INTEGER, chunk INTEGER, t REAL, stage TEXT, targets TEXT, iters INTEGER, status TEXT, win_rate REAL, per_target TEXT, PRIMARY KEY(k, gen, chunk));   -- python/shared_exploiter.py: one row per chunk of a shared exploiter (status: running, training, snapshot, dropped)
 CREATE TABLE IF NOT EXISTS panel_sealed(name TEXT PRIMARY KEY, path TEXT, since REAL, retired REAL, note TEXT);   -- sealed panel members (python/panel_members.py): strong nets no pool contains; retired = unsealed, may join pools again
 CREATE TABLE IF NOT EXISTS panel_gen(gen INTEGER PRIMARY KEY, t REAL, members TEXT, note TEXT, line INTEGER);   -- panel generations: a new one whenever the sealed set changes; line = the newest panel row then
@@ -502,6 +503,26 @@ def stage_points(out_dir, db=None):
     return [json.loads(l) for l in open(p, encoding="utf-8") if '"step"' in l] if os.path.exists(p) else []
 
 
+def record_snapshot(stage, islands):
+    """A shared exploiter's snapshot (stage xexp/e<K>-g<gen>-c<chunk>) and the islands whose pools take it."""
+    db = connect()
+    db.executemany("INSERT OR IGNORE INTO snapshot_targets VALUES(?,?)", [(stage, i) for i in islands])
+    db.commit()
+
+
+def import_snapshot_targets(db):
+    """Snapshots made before the table existed: their targets.json (inputs: files in, rows out; never removed)."""
+    for f in glob.glob(os.path.join(F, "xexp", "e*-g*-c*", "targets.json")):
+        stage = os.path.relpath(os.path.dirname(f), F).replace("\\", "/")
+        if db.execute("SELECT 1 FROM snapshot_targets WHERE stage=?", (stage,)).fetchone():
+            continue
+        try:
+            for isl in json.load(open(f))["targets"]:
+                db.execute("INSERT OR IGNORE INTO snapshot_targets VALUES(?,?)", (stage, isl))
+        except (OSError, ValueError, KeyError):
+            pass
+
+
 def record_shared(k, gen, chunk, stage, targets, iters, status, win_rate=None, per_target=None):
     """A shared exploiter's chunk (python/shared_exploiter.py): written when it starts (status running) and again when it ends (training: keeps going, snapshot, dropped)."""
     db = connect()
@@ -585,7 +606,7 @@ def catalog(db=None):
     for sid, rel in db.execute("SELECT id, dir FROM stages WHERE status='running'").fetchall():
         if os.path.exists(os.path.join(F, rel, "last.pt")):
             db.execute("UPDATE stages SET status='done' WHERE id=?", (sid,))
-    import_nets(db, rels, letters); import_jobs(db)
+    import_nets(db, rels, letters); import_snapshot_targets(db); import_jobs(db)
     db.commit()
     return db
 

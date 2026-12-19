@@ -4,8 +4,7 @@
     python -m yomi plan [--islands ...] [--source db|files]                   island settledness and which island to train next
     python -m yomi retire [--delete]                                         delete files the database fully holds (checks first)
     python -m yomi supervise [--dry-run]                                      the league supervisor (port of scripts/league.sh)
-    python -m yomi pools parity                                               registry pools from the database against the files
 
-Modules: yomi.db (the database), yomi.planner (settledness), yomi.pools (registry pools from the database), yomi.cli (the commands).
-The old script names (python/yomidb.py, island_status.py, poolsdb.py) are shims that call into here.
+Modules: yomi.db (the database), yomi.planner (settledness), yomi.cli (the commands).
+The old script names (python/yomidb.py, island_status.py) are shims that call into here.
 """

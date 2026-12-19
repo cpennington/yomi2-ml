@@ -22,10 +22,22 @@ def test_plan_comes_from_the_database():
     assert r.returncode == 0 and sorted(r.stdout.split()) == sorted("FEGHL"), r.stdout + r.stderr
 
 
-def test_pools_db_equals_files():
-    from yomi import pools, db
+def test_pools_come_from_the_database():
+    """registry pools answer from the nets and stages tables (2026-12-18: the file version and its mirror are gone): every net in every island's pool is a present row
+    of the nets table, and the pools are not empty for rounds the islands have played."""
+    import registry
+    from yomi import db
     db.catalog()
-    assert pools.parity() == 0
+    c = db.connect()
+    present = {r[0] for r in c.execute("SELECT path FROM nets WHERE state='present'")}
+    n = 0
+    for isl in registry.ISLANDS:
+        for r in (1, 5, 12, 30):
+            pool = registry.pool_for(isl, r)
+            bad = [p for p in pool if p not in present and not p.startswith("data/full/xexp/")]
+            assert not bad, (isl, r, bad[:3])
+            n += len(pool)
+    assert n > 500 and len(registry.pool_for("D", 30)) > 20
 
 
 def test_next_round_ignores_missing_last_pt():

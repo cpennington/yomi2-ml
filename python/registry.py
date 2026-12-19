@@ -15,7 +15,7 @@ files relative to the current directory (run them from the repo root, as the scr
     python python/registry.py island <I> <key>      # an island's dir, seed, first (round) or anchor ("--anchor" or nothing)
 Output is one space-separated line (LF only), for $(...) in bash.
 """
-import glob, json, os, sys
+import fnmatch, glob, json, os, sys
 
 F = "data/full"
 
@@ -106,12 +106,53 @@ def recipe_argv(name):
     return out
 
 
-_exists = os.path.exists
+# The pool functions answer "does this net exist" and "which stage folders match" from the database (tables nets and stages), not from the files
+# (2026-12-18: the database is authoritative; until then python/yomi/pools.py swapped these two functions to check a mirror against the file version).
+# The supervisor runs the catalog (nets in the stage folders into the table) before it builds a round's pool; `python registry.py ...` does it itself.
+_cache = {"t": 0.0, "nets": {}, "stages": []}
+
+
+def _load(ttl=3.0):
+    import time
+    if time.time() - _cache["t"] > ttl:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from yomi import db as D
+        c = D.connect()
+        _cache["nets"] = {r[0]: r[1] for r in c.execute("SELECT path, mtime FROM nets WHERE state='present'")}
+        _cache["stages"] = [F + "/" + r[0] for r in c.execute("SELECT dir FROM stages")]
+        _cache["snap"] = {}
+        for stage, isl in c.execute("SELECT stage, island FROM snapshot_targets"):
+            _cache["snap"].setdefault(F + "/" + stage, []).append(isl)
+        c.close()
+        _cache["t"] = time.time()
+    return _cache
+
+
+def use_fixture(nets=(), stages=(), snap=None):
+    """For tests: answer the pool questions from these nets ({path: mtime} or paths), stage folders and snapshot targets instead of the database.
+    Call with no arguments, or set `_cache["t"] = 0`, to go back to the database."""
+    _cache.update(t=float("inf"), nets=dict(nets) if isinstance(nets, dict) else {n: 0 for n in nets}, stages=list(stages), snap=dict(snap or {}))
+
+
+def refresh():
+    """Run the database catalog and drop the cache: the next pool sees every net that exists now."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from yomi import db as D
+    D.catalog()
+    _cache["t"] = 0.0
+
+
+def _exists(p):
+    """A net file (.pt) exists when the nets table has it present. Exploiter .state files are still read from the file system (see _since)."""
+    p = p.replace("\\", "/")
+    return p in _load()["nets"] if p.endswith(".pt") else os.path.exists(p)
 
 
 def _glob(pattern):
-    """Sorted matches of a relative pattern, with forward slashes (as bash globbing gives them)."""
-    return sorted(p.replace("\\", "/") for p in glob.glob(pattern))
+    """Sorted matches of a relative pattern, with forward slashes: a pattern ending in .pt matches nets, any other matches stage folders."""
+    pattern = pattern.replace("\\", "/")
+    names = _load()["nets"] if pattern.endswith(".pt") else _load()["stages"]
+    return sorted(n for n in names if fnmatch.fnmatch(n, pattern))
 
 
 def _since(state_file):
@@ -128,7 +169,7 @@ def holdout_snapshots(d):
     """The exploiter snapshots of the island in d that no pool contains: of the snapshots taken from round HOLDOUT_FROM on (in round order, then
     folder name), every HOLDOUT_EVERY-th (the 3rd, 6th, ...). A snapshot's place in the order does not depend on later ones, so a round's pool is the same
     however many rounds exist."""
-    snaps = sorted(p.replace("\\", "/") for p in glob.glob(f"{d}/r*-*exploiter*/snapshot.pt")
+    snaps = sorted(p for p in _glob(f"{d}/r*-*exploiter*/snapshot.pt")
                    if int(os.path.basename(os.path.dirname(p))[1:3]) >= HOLDOUT_FROM)
     return snaps[HOLDOUT_EVERY - 1::HOLDOUT_EVERY]
 
@@ -137,7 +178,7 @@ def all_holdout_snapshots(latest=6):
     """The newest held-out snapshots of every island that takes snapshots (the panel's rolling exploiter opponents)."""
     out = []
     for I in ISLANDS.values():
-        out += [(os.path.getmtime(p), p) for p in holdout_snapshots(I["dir"])]
+        out += [(_load()["nets"].get(p, 0), p) for p in holdout_snapshots(I["dir"])]
     return [p for _, p in sorted(out)[-latest:]]
 
 
@@ -193,11 +234,8 @@ def pool_for(island, rnd, record=False, thin=True):
             pool = [p for p in pool if p in BASE or p.replace("\\", "/") not in out or p.replace("\\", "/") in gs]
     # 2026-12-15: shared exploiters (python/shared_exploiter.py): a snapshot joins the pool of each island it targeted
     for snap in _glob(f"{F}/xexp/e*-g*-c*/snapshot.pt"):
-        try:
-            if island in json.load(open(os.path.dirname(snap) + "/targets.json"))["targets"]:
-                pool.append(snap)
-        except (OSError, ValueError, KeyError):
-            pass
+        if island in _load()["snap"].get(os.path.dirname(snap), []):   # table snapshot_targets: the islands a shared exploiter's snapshot joined
+            pool.append(snap)
     have = {x.replace("\\", "/") for x in pool}   # J, K, M: a sibling's latest main is both in the history it inherits and a guest; a net counts once
     return without_sealed(pool + [x for x in g if x.replace("\\", "/") not in have])
 
@@ -281,6 +319,8 @@ def arm_pool():
 
 def main(argv):
     cmd, rest = argv[0], argv[1:]
+    if cmd in ("pool", "arm-pool", "spec-pool"):
+        refresh()   # a net that finished a minute ago is in the pool
     if cmd == "base":
         out = BASE
     elif cmd == "field":
