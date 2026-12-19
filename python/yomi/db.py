@@ -19,6 +19,7 @@ Tables:
   panel     held-out panel rows (data/full/panel.jsonl); panel_opp has one row per opponent
   nets      every .pt in a stage folder: island, round, pop, role, kind (best, best-raw, last, ema, iter), size, belief sidecar, state
   jobs      the experiment queue (data/full/queue and queue/done): id, state, description, result text
+  experiments  the research log's entries (docs/research-log.md), one row per heading: day, title, tags, body, and the queue jobs it names; the dashboard's experiment history
   import_state  the byte offset per jsonl file
 """
 import glob, json, os, re, sqlite3, sys, time
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS nets(
   path TEXT PRIMARY KEY, island TEXT, round INTEGER, pop TEXT, role TEXT, kind TEXT, bytes INTEGER, mtime REAL, has_belief INTEGER, state TEXT, archive TEXT);
 CREATE INDEX IF NOT EXISTS nets_i ON nets(island, round, pop, role, kind);
 CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, state TEXT, file TEXT, description TEXT, expect TEXT, owner TEXT, result TEXT, mtime REAL);
+CREATE TABLE IF NOT EXISTS experiments(day TEXT, title TEXT, tags TEXT, body TEXT, jobs TEXT, PRIMARY KEY(day, title));   -- the research log's entries (import_experiments)
 CREATE TABLE IF NOT EXISTS guests(island TEXT, round INTEGER, path TEXT, PRIMARY KEY(island, round, path));   -- cross-island guests: sent at round % 3 == 0 and kept in the island's pool for every later round (registry.guests)
 CREATE TABLE IF NOT EXISTS thinned(path TEXT PRIMARY KEY, island TEXT, round INTEGER, twin TEXT, dist REAL, t REAL);   -- near-duplicate mains (python/yomi/thin.py)
 CREATE TABLE IF NOT EXISTS pool_thin(island TEXT PRIMARY KEY, on_ INTEGER);   -- per island: 1 = pool_for leaves the thinned nets out (default off)
@@ -668,7 +670,7 @@ def catalog(db=None):
     for sid, rel in db.execute("SELECT id, dir FROM stages WHERE status='running'").fetchall():
         if os.path.exists(os.path.join(F, rel, "last.pt")):
             db.execute("UPDATE stages SET status='done' WHERE id=?", (sid,))
-    import_nets(db, rels, letters); import_snapshot_targets(db); import_exploit_states(db); import_jobs(db)
+    import_nets(db, rels, letters); import_snapshot_targets(db); import_exploit_states(db); import_jobs(db); import_experiments(db)
     db.commit()
     return db
 
@@ -790,6 +792,41 @@ def import_jobs(db):
                        (jid, state, os.path.relpath(f, ROOT).replace("\\", "/"), desc, g("expect"), g("owner-session"), rtxt, os.path.getmtime(f), meta))
 
 
+def parse_research_log(text):
+    """The research log's entries: [(day, title, tags, body)]. An entry starts at a '##'/'###' heading 'YYYY-MM-DD[ to MM-DD]: title'; its body runs to the next heading."""
+    out, cur = [], None
+    for line in text.splitlines():
+        m = re.match(r"#{2,3} (\d{4}-\d{2}-\d{2})[^:]*:\s*(.+)$", line)
+        if m:
+            cur = [m.group(1), m.group(2).strip(), []]; out.append(cur)
+        elif line.startswith("#") and cur is not None:
+            cur = None
+        elif cur is not None:
+            cur[2].append(line)
+    rows = []
+    for day, title, lines in out:
+        body = "\n".join(lines).strip()
+        tags = next((l[5:].strip() for l in lines if l.startswith("Tags:")), "")
+        rows.append((day, title, tags, body))
+    return rows
+
+
+def import_experiments(db):
+    """docs/research-log.md (an input file: it stays a file) into the experiments table, so the dashboard shows the history of experiments from the database.
+    Each entry names the queue jobs it concerns by their numbers (0350, 0354-0358, ...): those job ids go in `jobs`."""
+    path = os.path.join(ROOT, "docs", "research-log.md")
+    if not os.path.exists(path):
+        return
+    rows = parse_research_log(open(path, encoding="utf-8", errors="ignore").read())
+    ids = [r[0] for r in db.execute("SELECT id FROM jobs")]
+    def named(body):
+        found = set(re.findall(r"\b(\d{4})(?:[a-z0-9]*)\b", body)) | {f"{a:04d}" for a, b in ((int(x), int(y)) for x, y in re.findall(r"\b(\d{4})-(\d{4})\b", body)) if 0 < b - a < 30 for a in range(a, b + 1)}
+        return sorted(i for i in ids if i.split("-")[0][:4] in found and i.split("-")[0][:1] == "0")
+    db.execute("DELETE FROM experiments")
+    for day, title, tags, body in rows:
+        db.execute("INSERT OR REPLACE INTO experiments(day, title, tags, body, jobs) VALUES(?,?,?,?,?)", (day, title, tags, body, json.dumps(named(body))))
+
+
 _last_import = [0.0]
 
 
@@ -814,7 +851,7 @@ def do_import(rebuild=False, quiet=False, min_age=0):
         total += import_stage(db, rel, letters)
         if i % 25 == 0 and not quiet:
             db.commit(); print(f"  {i + 1}/{len(rels)} stages, {total} rows, {time.time() - t0:.0f}s", file=sys.stderr, flush=True)
-    import_island_summaries(db, letters); import_exploit_results(db); import_panel(db); import_nets(db, rels, letters); import_jobs(db)
+    import_island_summaries(db, letters); import_exploit_results(db); import_panel(db); import_nets(db, rels, letters); import_jobs(db); import_experiments(db)
     db.execute("INSERT OR REPLACE INTO import_state VALUES('last_import', ?, 0)", (int(time.time()),))
     db.commit()
     if not quiet:

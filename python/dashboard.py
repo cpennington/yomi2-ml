@@ -334,7 +334,10 @@ def experiments(root):
         v = json.loads(body)
         if "h2h" in v:
             ladders[os.path.basename(name)[:-5]] = dict(v, mtime=t)
-    return {"jobs": jobs, "panel": rows, "ladders": ladders}
+    res = {jid: (st, rs) for jid, st, rs in db.execute("SELECT id, state, result FROM jobs WHERE result IS NOT NULL AND result != ''")}
+    history = [{"day": d, "title": t, "tags": g, "body": b, "jobs": [{"id": j, "state": res.get(j, ("", ""))[0], "result": res.get(j, ("", ""))[1]} for j in json.loads(js or "[]") if j in res]}
+               for d, t, g, b, js in db.execute("SELECT day, title, tags, body, jobs FROM experiments ORDER BY day DESC, rowid DESC")]
+    return {"jobs": jobs, "panel": rows, "ladders": ladders, "history": history}
 
 
 def isl_match(rid):

@@ -1,0 +1,17 @@
+"""The research log's entries go into the experiments table (python/yomi/db.py import_experiments), each with the queue jobs it names."""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
+from yomi import db as yomidb
+
+
+def test_entries_are_parsed_with_tags_and_body():
+    text = "# Research log\n\n## Log\n\n### 2026-12-18: frozen D adapter (jobs 0350-0352)\nTags: arms specd\nResult: Gwen 66 -> 70.\n\n### 2026-12-19: next\nChange: x\n"
+    rows = yomidb.parse_research_log(text)
+    assert [r[:2] for r in rows] == [("2026-12-18", "frozen D adapter (jobs 0350-0352)"), ("2026-12-19", "next")]
+    assert rows[0][2] == "arms specd" and "Gwen 66" in rows[0][3] and "Change: x" in rows[1][3]
+
+
+def test_the_real_log_parses():
+    p = os.path.join(os.path.dirname(__file__), "..", "docs", "research-log.md")
+    rows = yomidb.parse_research_log(open(p, encoding="utf-8").read())
+    assert len(rows) > 50 and all(r[0][:2] == "20" for r in rows)
