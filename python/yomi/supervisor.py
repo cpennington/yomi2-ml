@@ -476,10 +476,7 @@ class Supervisor:
         return out
 
     def islands(self):
-        try:
-            return open(f"{F}/ISLANDS").read().split()   # the islands that train (empty: none, the queue still runs)
-        except OSError:
-            return ["A"] if os.path.exists(f"{F}/hooks/after-r30.sh") else ["A", "B", "C"]
+        return registry.active_islands(default=["A"] if os.path.exists(f"{F}/hooks/after-r30.sh") else ["A", "B", "C"])   # the islands that train (empty: none, the queue still runs)
 
     def take_next(self, cand):
         """The island named in data/full/NEXT, if it can train now (it is in the candidates); the file is removed either way."""

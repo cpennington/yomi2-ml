@@ -20,6 +20,7 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hub_eval
 from nets import load_net
+import registry
 from registry import BOTS, PANEL as NETS, all_holdout_snapshots, ISLANDS
 
 D = "data/full"
@@ -82,11 +83,11 @@ def main_hub(a):
         for spec in a.nets:
             name, path, limit = hub_eval.parse(spec)
             t0 = time.time()
+            registry.refresh()   # the nets table sees the round that just finished
             me = a.tag[:1] if a.tag[:1] in ISLANDS else ""
             field = []
             for I in ISLANDS:
-                ms = sorted(glob.glob(ISLANDS[I]["dir"] + "/r*-reader-main"))
-                ms = [m + "/best.pt" for m in ms if os.path.exists(m + "/last.pt") and os.path.exists(m + "/best.pt")]
+                ms = [m + "/best.pt" for m in registry.finished_mains(I)]
                 if I != me and ms and not ISLANDS[I].get("maxround") and os.path.abspath(ms[-1]) != os.path.abspath(path):
                     field.append((I, ms[-1]))
             matches = [(o, seat, n, 12_000_000) for _, o, n in opps for seat in (0, 1)]

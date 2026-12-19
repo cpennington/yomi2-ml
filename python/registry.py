@@ -162,6 +162,20 @@ def _glob(pattern):
     return sorted(n for n in names if fnmatch.fnmatch(n, pattern))
 
 
+def active_islands(default=()):
+    """The islands that train now: data/full/ISLANDS (set from the dashboard or scripts/islands.sh), or `default` when the file is not there."""
+    try:
+        return open(os.path.join(F, "ISLANDS")).read().split()
+    except OSError:
+        return list(default)
+
+
+def finished_mains(island, last=None):
+    """The finished reader mains of an island (folders with last.pt and best.pt in the nets table), oldest first, newest `last` of them if given."""
+    ms = [m for m in _glob(ISLANDS[island]["dir"] + "/r*-reader-main") if _exists(m + "/last.pt") and _exists(m + "/best.pt")]
+    return ms[-last:] if last else ms
+
+
 def round_of(path):
     """The league round in a stage or net path (.../r07-reader-main/best.pt -> 7), or 0 when it has none. The one place that reads the round out of a name."""
     m = re.search(r"/r(\d+)-", str(path).replace("\\", "/"))

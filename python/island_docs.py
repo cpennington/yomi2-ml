@@ -47,10 +47,7 @@ def island_docs():
     from yomi import db as yomidb
     import charskill
     db = yomidb.connect(); root = yomidb.ROOT
-    try:
-        active = open(os.path.join(root, "data", "full", "ISLANDS")).read().split()
-    except OSError:
-        active = []
+    active = registry.active_islands()
     out = []
     for I, c in registry.ISLANDS.items():
         d = os.path.basename(c["dir"]); fo = os.path.join(root, "data", "full", d + ".reader-args")

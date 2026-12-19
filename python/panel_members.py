@@ -34,19 +34,12 @@ COOLDOWN = 12       # automatic swap: at least this many panel rows since the la
 
 
 def active_islands():
-    try:
-        return open(os.path.join(registry.F, "ISLANDS")).read().split()
-    except OSError:
-        return [k for k in ISLANDS]
+    return registry.active_islands(default=ISLANDS)
 
 
 def mains(island):
     """[(round, path)] of an island's finished reader mains, oldest first."""
-    out = []
-    for m in sorted(glob.glob(ISLANDS[island]["dir"] + "/r*-reader-main")):
-        if os.path.exists(m + "/last.pt") and os.path.exists(m + "/best.pt"):
-            out.append((int(os.path.basename(m)[1:3]), (m + "/best.pt").replace("\\", "/")))
-    return out
+    return [(int(os.path.basename(m)[1:3]), m + "/best.pt") for m in registry.finished_mains(island)]
 
 
 def latest_mains():
@@ -126,7 +119,7 @@ import glob, os, subprocess, sys
 sys.path.insert(0, "python")
 from registry import ISLANDS
 for I in "EFIJKM":
-    ms = [m for m in sorted(glob.glob(ISLANDS[I]["dir"] + "/r*-reader-main")) if os.path.exists(m + "/last.pt") and os.path.exists(m + "/best.pt")][-6:]
+    ms = registry.finished_mains(I, 6)
     for m in ms:
         n = int(os.path.basename(m)[1:3])
         subprocess.run([sys.executable, "-u", "python/panel.py", "--tag", f"{I}-r{n:02d}", f"{I}-r{n}r={m}/best.pt"], check=False)
