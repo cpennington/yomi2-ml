@@ -30,6 +30,9 @@ public sealed class NetBot
     int expectFeatures;
     readonly List<(float[] w, float[] b, float[] g, float[] s, int inF, int outF)> layers = new();
     float[] piW, piB, vW, vB;
+    // Character and gem adapters (python/char_adapter.py): layer first+k gets B ((A h) * mask) added to its pre-activation, the mask picking
+    // the four slots of the one-hot keys (my character, the opponent's, my gem, the opponent's); null when the net has none.
+    float[][] adA, adB; int adS, adNc, adNg, adRc, adRg, adFirst;
     int nf, na, hidden;
     bool noBackout; int turnBudget = 200, maxToggles = 8;
     public float Temperature = 1f;
@@ -80,8 +83,16 @@ public sealed class NetBot
             layers.Add((w, sd[$"body.{stride * i}.bias"].data,
                         ln ? sd[$"body.{stride * i + 1}.weight"].data : null, ln ? sd[$"body.{stride * i + 1}.bias"].data : null, ws[1], ws[0]));
         }
-        if (sd.Keys.Any(k => k.StartsWith("ad.") || k.StartsWith("act") || k == "ln_groups"))
-            throw new InvalidDataException("net.bin has adapters, a move head or grouped LayerNorm, which NetBot does not run");
+        if (sd.Keys.Any(k => k.StartsWith("act") || k == "ln_groups"))
+            throw new InvalidDataException("net.bin has a move head or grouped LayerNorm, which NetBot does not run");
+        if (sd.TryGetValue("ad.dims", out var dims))
+        {
+            adNc = (int)Math.Round(dims.data[0]); adNg = (int)Math.Round(dims.data[1]); adRc = (int)Math.Round(dims.data[2]); adRg = (int)Math.Round(dims.data[3]); adFirst = (int)Math.Round(dims.data[4]);
+            adS = 2 * adNc * adRc + 2 * adNg * adRg;
+            int nl = layers.Count - adFirst;
+            adA = new float[nl][]; adB = new float[nl][];
+            for (int k = 0; k < nl; k++) { adA[k] = sd[$"ad.A.{k}"].data; adB[k] = sd[$"ad.B.{k}"].data; }
+        }
         nf = layers[0].inF; hidden = layers[layers.Count - 1].outF;
         piW = sd["pi.weight"].data; piB = sd["pi.bias"].data; vW = sd["v.weight"].data; vB = sd["v.bias"].data;
         na = sd["pi.weight"].shape[0];
@@ -145,12 +156,30 @@ public sealed class NetBot
             var (w, b, g, s, inF, outF) = layers[l];
             var y = new float[outF];
             for (int o = 0; o < outF; o++) y[o] = b[o] + Dot(w, o * inF, h, inF);
+            if (adA != null && l >= adFirst) AddAdapter(y, h, x, l - adFirst);
             Norm(y, g, s); Relu(y); h = y;
         }
         var logits = new float[na];
         for (int a = 0; a < na; a++) logits[a] = piB[a] + Dot(piW, a * hidden, h, hidden);
         value = (float)Math.Tanh(vB[0] + Dot(vW, 0, h, hidden));
         return logits;
+    }
+
+    /// <summary>y += B ((A h) * mask(x)) for adapter set k, over the slots whose key input is nonzero.</summary>
+    void AddAdapter(float[] y, float[] h, float[] x, int k)
+    {
+        var A = adA[k]; var B = adB[k]; int n = h.Length;
+        for (int col = 0; col < 2 * adNc + 2 * adNg; col++)
+        {
+            float m = x[col]; if (m == 0) continue;
+            int r = col < 2 * adNc ? adRc : adRg, s0 = col < 2 * adNc ? col * adRc : 2 * adNc * adRc + (col - 2 * adNc) * adRg;
+            for (int s = s0; s < s0 + r; s++)
+            {
+                float c = Dot(A, s * n, h, n) * m;
+                if (c == 0) continue;
+                for (int o = 0; o < y.Length; o++) y[o] += B[o * adS + s] * c;
+            }
+        }
     }
 
     /// <summary>torch.nn.LayerNorm (eps 1e-5, biased variance) in place; no-op without a gain.</summary>
