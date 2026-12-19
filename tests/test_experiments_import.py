@@ -15,3 +15,15 @@ def test_the_real_log_parses():
     p = os.path.join(os.path.dirname(__file__), "..", "docs", "research-log.md")
     rows = yomidb.parse_research_log(open(p, encoding="utf-8").read())
     assert len(rows) > 50 and all(r[0][:2] == "20" for r in rows)
+
+
+def test_a_result_note_has_a_title_a_date_and_jobs():
+    got = yomidb.parse_result_note("# Adapters\nDate: 2026-12-18\nJobs: 0350-0352\n\n## Result\nx\n")
+    assert got[:2] == ("2026-12-18", "Adapters") and got[3] == "0350-0352" and "## Result" in got[2] and "Date:" not in got[2]
+    assert yomidb.parse_result_note("# README\nno date here\n") is None
+
+
+def test_the_real_result_notes_parse():
+    d = os.path.join(os.path.dirname(__file__), "..", "docs", "results")
+    notes = [f for f in os.listdir(d) if f[:2] == "20" and f.endswith(".md")]
+    assert notes and all(yomidb.parse_result_note(open(os.path.join(d, f), encoding="utf-8").read()) for f in notes)

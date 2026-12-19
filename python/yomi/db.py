@@ -811,6 +811,18 @@ def parse_research_log(text):
     return rows
 
 
+def parse_result_note(text):
+    """A docs/results/*.md write-up: (day, title, body, jobs line), or None without a '# title' and a 'Date: YYYY-MM-DD' line."""
+    lines = text.splitlines()
+    title = next((l[2:].strip() for l in lines if l.startswith("# ")), None)
+    day = next((l.split(":", 1)[1].strip() for l in lines if l.startswith("Date:")), None)
+    if not title or not day or not re.match(r"\d{4}-\d{2}-\d{2}$", day):
+        return None
+    jobs = next((l.split(":", 1)[1].strip() for l in lines if l.startswith("Jobs:")), "")
+    body = "\n".join(l for l in lines if not l.startswith(("# ", "Date:")) or False).strip()
+    return day, title, body, jobs
+
+
 def import_experiments(db):
     """docs/research-log.md (an input file: it stays a file) into the experiments table, so the dashboard shows the history of experiments from the database.
     Each entry names the queue jobs it concerns by their numbers (0350, 0354-0358, ...): those job ids go in `jobs`."""
@@ -825,6 +837,12 @@ def import_experiments(db):
     db.execute("DELETE FROM experiments")
     for day, title, tags, body in rows:
         db.execute("INSERT OR REPLACE INTO experiments(day, title, tags, body, jobs) VALUES(?,?,?,?,?)", (day, title, tags, body, json.dumps(named(body))))
+    for f in sorted(glob.glob(os.path.join(ROOT, "docs", "results", "*.md"))):   # one write-up per finished experiment
+        got = parse_result_note(open(f, encoding="utf-8", errors="ignore").read())
+        if got:
+            day, title, body, jobs = got
+            db.execute("INSERT OR REPLACE INTO experiments(day, title, tags, body, jobs) VALUES(?,?,?,?,?)",
+                       (day, title, "results: " + os.path.basename(f), body, json.dumps(sorted(set(named(jobs) + named(body))))))
 
 
 _last_import = [0.0]

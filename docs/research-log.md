@@ -791,3 +791,6 @@ Result, win rate against Hard AI in the character's own games (8192 games, +-0.0
 
 ### 2026-12-19: experiment history on the dashboard (table `experiments`, python/yomi/db.py import_experiments; dashboard only, no training change)
 Cale: capture the experiment results in a durable history, served on the dashboard. The research log stays the written record; `yomi sync` and the catalog import now put each of its entries (day, title, tags, text, and the queue jobs it names by number) into the database table `experiments`, and the Experiments tab has an "Experiment history" card (search, entries with a Result or jobs by default) that shows the text beside the stored result of each named job. The dashboard reads only the database, as before.
+
+### 2026-12-19: per-experiment write-ups in docs/results (dashboard import; no training change)
+Cale: have a write-up of each experiment's results, as plain markdown that goes to the clean repo. Each finished experiment gets `docs/results/YYYY-MM-DD-name.md` (setup, numbers, read; template in docs/results/README.md); CLAUDE.md asks for one when a queue job finishes. `yomi sync` imports them into the `experiments` table beside the log entries, so the Experiments tab's history card shows them with the stored job results. First two notes: the character adapters (0350 to 0352) and the full and matchup copies (0353 to 0358).
