@@ -280,7 +280,7 @@ label { cursor: pointer; }
     <div class="card" id="ggCard">
       <h2>Best gem per matchup</h2>
       <div class="sub" id="ggSub">Each cell: the row character's expected win rate against the column character when both sides play their best gems, from a net playing itself on every character and gem pairing (python/gem_grid.py). Blue = the row character is ahead. The letter is the row character's most likely gem in the equilibrium mix (a + means it mixes).</div>
-      <div class="controls"><span>Net <select id="ggNet"></select></span> <span><label><input type="checkbox" id="ggUnc" checked> show uncertainty (curve, fading)</label></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
+      <div class="controls"><span>Net <select id="ggNet"></select></span> <span><label><input type="checkbox" id="ggUnc" checked> show uncertainty (interval bar, fading)</label></span> <span>Gem choice <select id="ggMode"><option value="blind">both pick blind (equilibrium mix)</option><option value="first">I pick first, they answer</option><option value="last">I pick after seeing theirs</option></select></span></div>
       <div class="chart" id="ggChart" style="overflow-x:auto"><div class="tip"></div></div>
       <div id="ggDetail" class="sub" style="margin-top:10px"></div>
     </div>
@@ -592,6 +592,8 @@ function ggDraw() {
     const cols = G.map((_, j) => Math.max(...W.map(r => r[j]))), j = cols.indexOf(Math.min(...cols));
     return [ggAbbr(G[p.last.reply[j]]), ggAbbr(G[j])];
   };
+  const allW = Object.values(C.pairs).filter(p => p.post).map(p => p.post[mode].hi - p.post[mode].lo).sort((x, y) => x - y);
+  const wrank = w => { let lo = 0, hi = allW.length; while (lo < hi) { const m = (lo + hi) >> 1; if (allW[m] < w) lo = m + 1; else hi = m; } return allW.length ? lo / allW.length : 0; };
   let h = '<table style="border-collapse:collapse;font-size:11px;width:auto"><tr><td></td>' + chars.map(c => '<td style="writing-mode:vertical-rl;padding:2px;height:78px">' + esc(c) + "</td>").join("") + '<td class="sub" style="padding-left:8px;vertical-align:bottom">average (blind) and 90% interval</td></tr>';
   for (const A of chars) {
     h += '<tr><td style="padding-right:4px;white-space:nowrap;text-align:left">' + esc(A) + (done.includes(A) ? "" : " …") + "</td>";
@@ -599,11 +601,15 @@ function ggDraw() {
       const p = C.pairs[A + "|" + B];
       if (!p) { h += '<td style="width:40px;height:30px"></td>'; continue; }
       const v = p[mode].value, [ga, gb] = gems(p), po = p.post && p.post[mode], unc = $("ggUnc").checked && po;
-      const w = po ? po.hi - po.lo : 0, thin = unc ? "opacity:" + Math.max(0.35, Math.min(1, 1.15 - w * 6)).toFixed(2) + ";" : (p.thin > p.cells / 2 ? "opacity:.55;" : "");
-      const ci = po ? " (90% interval " + (po.lo * 100).toFixed(1) + " to " + (po.hi * 100).toFixed(1) + ")" : "";
+      const w = po ? po.hi - po.lo : 0, rk = po ? wrank(w) : 0;   // rk: where this cell's interval width sits among all cells (0 narrowest, 1 widest), so the fading shows the spread that is actually there
+      const thin = unc ? "opacity:" + (1 - 0.65 * rk).toFixed(2) + ";" : (p.thin > p.cells / 2 ? "opacity:.55;" : "");
+      const ci = po ? " (90% interval " + (po.lo * 100).toFixed(1) + " to " + (po.hi * 100).toFixed(1) + ", +/-" + (w * 50).toFixed(1) + " points)" : "";
       let curve = "";
-      if (unc) { const mx = Math.max(...po.hist, 1), n = po.hist.length; curve = '<svg width="36" height="9" viewBox="0 0 ' + n + ' 9" preserveAspectRatio="none" style="display:block;margin:1px auto 0"><path fill="currentColor" fill-opacity=".55" d="M0 9' + po.hist.map((c, i) => "L" + i + " " + (9 - 9 * c / mx).toFixed(1) + "L" + (i + 1) + " " + (9 - 9 * c / mx).toFixed(1)).join("") + "L" + n + ' 9Z"/></svg>'; }
-      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " (" + ga + ") vs " + B + " (" + gb + "): " + (v * 100).toFixed(1) + "%" + ci) + '" style="width:40px;height:' + (unc ? 38 : 30) + 'px;text-align:center;cursor:pointer;line-height:1.1;background:' + col(v) + ";" + thin +
+      if (unc) {   // a whisker: the 90% interval as a bar whose length is the square root of its width (so small and large widths are both visible), with the interval's half-width in points under it
+        const len = Math.max(2, Math.min(34, 34 * Math.sqrt(w / 0.12)));
+        curve = '<div style="margin:1px auto 0;height:3px;width:' + len.toFixed(0) + 'px;background:currentColor;opacity:.7;border-radius:1px"></div><div style="font-size:8px;opacity:.8">\u00b1' + (w * 50).toFixed(w < 0.02 ? 1 : 0) + "</div>";
+      }
+      h += '<td data-p="' + esc(A + "|" + B) + '" title="' + esc(A + " (" + ga + ") vs " + B + " (" + gb + "): " + (v * 100).toFixed(1) + "%" + ci) + '" style="width:40px;height:' + (unc ? 44 : 30) + 'px;text-align:center;cursor:pointer;line-height:1.1;background:' + col(v) + ";" + thin +
         '"><div style="font-size:11px;font-weight:600;text-shadow:0 0 3px var(--surface-1)">' + Math.round(v * 100) + '</div><div style="font-size:8px;text-shadow:0 0 3px var(--surface-1)">' + esc(ga) + " " + esc(gb) + "</div>" + curve + "</td>";
     }
     const ag = C.aggregate && C.aggregate[A];
@@ -1521,6 +1527,10 @@ function gameLabel(id) {   // "full/adapt/r16-reader-main" -> "Island I, round 1
   return "Island " + L + ", round " + parseInt(m[2], 10) + " · " + m[3].replace(/-/g, " ");
 }
 
+function betaCI(w, d) {   // 90% interval of a win rate from w wins in d decisive games: Jeffreys prior Beta(.5, .5), normal approximation of the posterior (close except at a handful of games)
+  const m = (w + 0.5) / (d + 1), sd = Math.sqrt(m * (1 - m) / (d + 2));
+  return {m, lo: Math.max(0, m - 1.645 * sd), hi: Math.min(1, m + 1.645 * sd), width: Math.min(1, 3.29 * sd)};
+}
 function renderGames() {
   const bs = data.batches || [];
   const KINDS = [["training", "Self-play training"], ["imitation", "Imitation data (Hard vs Hard)"], ["validation", "Engine validation runs (not training data)"]];
@@ -1617,7 +1627,7 @@ function renderGames() {
   const maxSeats = Math.max(1, ...names.map(n => ch[n].seats)), totalSeats = 2 * t.games;
   $("charTable").innerHTML = names.length ? `<table><thead><tr><th>character</th><th class="num">seats</th><th style="width:34%"></th><th class="num">share</th><th class="num">win rate</th></tr></thead><tbody>` +
     names.map(n => { const c = ch[n]; return `<tr><td>${esc(n)}</td><td class="num">${big(c.seats)}</td><td><span class="bar" style="width:${(100 * c.seats / maxSeats).toFixed(1)}%"></span></td>` +
-      `<td class="num">${pctf(c.seats / totalSeats, 1)}</td><td class="num">${c.dec ? pctf(c.wins / c.dec, 1) : "–"}</td></tr>`; }).join("") + "</tbody></table>" : `<div class="empty">No games.</div>`;
+      `<td class="num">${pctf(c.seats / totalSeats, 1)}</td><td class="num">${c.dec ? (ci => `<span title="90% interval ${pctf(ci.lo, 1)} to ${pctf(ci.hi, 1)}">${pctf(c.wins / c.dec, 1)}</span> <span class="sub">±${(100 * (ci.hi - ci.lo) / 2).toFixed(1)}</span>`)(betaCI(c.wins, c.dec)) : "–"}</td></tr>`; }).join("") + "</tbody></table>" : `<div class="empty">No games.</div>`;
 
   // matchup matrix
   store.mx ??= "games";
@@ -1629,7 +1639,7 @@ function renderGames() {
   const maxG = Math.max(1, ...Object.values(pair).map(c => c.g));
   $("mxLegend").innerHTML = store.mx === "games"
     ? `<span>few</span><span style="width:120px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--seq-lo),var(--seq-hi))"></span><span>${big(maxG)} games</span><span>· blank = never played</span>`
-    : `<span>row loses more</span><span style="width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--div-neg),var(--div-mid),var(--div-pos))"></span><span>row wins more</span><span>· paler = fewer games</span>`;
+    : `<span>row loses more</span><span style="width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--div-neg),var(--div-mid),var(--div-pos))"></span><span>row wins more</span><span>· paler = wider 90% interval (fewer games)</span>`;
   const el = $("mxChart"), tip = el.querySelector(".tip"); el.querySelectorAll("svg").forEach(x => x.remove());
   if (alpha.length) {
     const L = 92, T = 84, W = el.clientWidth, cell = Math.max(12, Math.min(30, Math.floor((W - L - 10) / alpha.length))), H = T + cell * alpha.length + 6;
@@ -1642,7 +1652,7 @@ function renderGames() {
       const c = pair[a + "|" + b]; if (!c || !c.g) return;
       let fill;
       if (store.mx === "games" || a === b) fill = store.mx === "games" ? mix("var(--seq-lo)", "var(--seq-hi)", Math.sqrt(c.g / maxG)) : "var(--div-mid)";
-      else { const wr = c.d ? c.w / c.d : 0.5, conf = Math.min(1, c.d / 40);  // fade toward neutral when there are few games
+      else { const wr = c.d ? c.w / c.d : 0.5, conf = Math.min(1, 0.3 / betaCI(c.w, c.d).width);  // fade toward neutral as the 90% interval widens (about 40 games or fewer starts to fade)
         fill = wr >= 0.5 ? mix("var(--div-mid)", "var(--div-pos)", (wr - 0.5) * 2.5 * conf) : mix("var(--div-mid)", "var(--div-neg)", (0.5 - wr) * 2.5 * conf); }
       s += `<rect data-a="${esc(a)}" data-b="${esc(b)}" x="${L + j * cell + 1}" y="${T + i * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" fill="${fill}"/>`;
       if (cell >= 20 && !(store.mx === "win" && a === b)) {   // the number, with a halo in the page colour so it reads on any fill
@@ -1654,7 +1664,7 @@ function renderGames() {
     el.querySelectorAll("rect[data-a]").forEach(r => {
       r.onmousemove = ev => { const a = r.dataset.a, b = r.dataset.b, c = pair[a + "|" + b], bx = el.getBoundingClientRect();
         tip.innerHTML = `<div><b>${esc(a)}</b> vs <b>${esc(b)}</b></div><div class="row">games<b>${c.g}</b></div><div class="row">share of games<b>${pctf(c.g / Math.max(1, t.games), 2)}</b></div>` +
-          (a !== b ? `<div class="row">${esc(a)} wins<b>${c.d ? pctf(c.w / c.d, 1) : "–"} of ${c.d}</b></div>` : "");
+          (a !== b ? `<div class="row">${esc(a)} wins<b>${c.d ? pctf(c.w / c.d, 1) : "–"} of ${c.d}</b></div>` + (c.d ? (ci => `<div class="row">90% interval<b>${pctf(ci.lo, 1)} to ${pctf(ci.hi, 1)}</b></div>`)(betaCI(c.w, c.d)) : "") : "");
         tip.style.display = "block"; const mx = ev.clientX - bx.left, my = ev.clientY - bx.top, tw = tip.offsetWidth;
         tip.style.left = (mx + 14 + tw > W ? mx - tw - 14 : mx + 14) + "px"; tip.style.top = (my + 14) + "px"; };
       r.onmouseleave = () => tip.style.display = "none";

@@ -10,6 +10,16 @@ Solved by multiplicative weights (the same method as python/payoff_mix.py); a ta
 import numpy as np
 
 THIN = 40
+K = 10   # shrinkage strength: a gem cell counts as K extra games at its character pair's overall rate (2026-12-19)
+
+
+def shrunk(V, N):
+    """V with each gem cell pulled toward the pair's pooled win rate p0 (all 36 cells together) as if K games at p0 were added: a cell never played becomes p0,
+    a cell with many games barely moves. Returns (shrunk table, wins prior a, losses prior b)."""
+    W = np.nan_to_num(V) * N
+    p0 = (W.sum() + 0.5) / (N.sum() + 1)
+    a, b = K * p0, K * (1 - p0)
+    return (W + a) / (N + K), a, b
 
 
 def solve(V, iters=4000, eta=0.1):
@@ -63,7 +73,8 @@ def posterior(tb, keys, seed=1):
     P = len(keys); S = SAMPLES
     n, m = tb[keys[0]][0].shape
     Wn = np.stack([np.nan_to_num(tb[k][0]) * tb[k][1] for k in keys]); Dn = np.stack([tb[k][1] for k in keys])   # wins and decisive games per cell
-    draws = rng.beta(Wn[:, None] + 0.5, (Dn - Wn)[:, None] + 0.5, size=(P, S, n, m))
+    pr = np.array([shrunk(*tb[k])[1:] for k in keys])   # (P, 2): the prior wins and losses each pair's cells start from
+    draws = rng.beta(Wn[:, None] + pr[:, 0, None, None, None], (Dn - Wn)[:, None] + pr[:, 1, None, None, None], size=(P, S, n, m))
     vals, _, _ = solve_batch(draws.reshape(P * S, n, m), iters=600, eta=0.3); vals = vals.reshape(P, S)
     last = draws.max(2).min(2); first = draws.min(3).max(2)
     edges = np.linspace(LO, HI, BINS + 1)
@@ -86,7 +97,7 @@ def chart(blob):
     keys = list(tb)
     if not keys:
         return dict(gems=gems, chars=blob["chars"], net=blob.get("net"), games=blob.get("games"), done=blob.get("done", []), pairs={})
-    Ws = np.stack([np.where(np.isnan(tb[k][0]), 0.5, tb[k][0]) for k in keys])   # a cell never played counts as even (and is flagged by its game count)
+    Ws = np.stack([shrunk(*tb[k])[0] for k in keys])   # every cell pulled toward its pair's pooled rate (a cell never played becomes that rate); the raw table stays in the detail
     val, X, Y = solve_batch(Ws); res = {}
     post, agg = posterior(tb, keys)
     for i, k in enumerate(keys):
