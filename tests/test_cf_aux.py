@@ -29,3 +29,11 @@ def test_heads_learn_the_option_scores():
         l = aux.loss(net); opt.zero_grad(); l.backward(); opt.step()
     r = aux.report(net)["main"]
     assert r["r2"] > 0.8 and r["head_best"] > 0.95, r
+
+
+def test_job_comment_skips_bookkeeping_lines():
+    import dashboard
+    d = tempfile.mkdtemp(); p = os.path.join(d, "j.sh")
+    open(p, "w").write("# owner-session: session_x\n# expect: 1.3\n# What it tests: a head start.\n# Second line.\ncd /d/x\n")
+    c = dashboard.read_job(p)["comment"]
+    assert c.startswith("What it tests") and "session_x" not in c and "1.3" not in c, c

@@ -266,13 +266,23 @@ ARM_RE = re.compile(r"arm\.sh\s+([\w.-]+)\s+(\d+)")
 
 def read_job(path, project=None):
     text = read_text(path)
-    comment = next((l.lstrip("# ").strip() for l in text.splitlines() if l.startswith("#") and not l.startswith("#!")), "")
+    # the job's explanation: its comment lines at the top of the script, without the bookkeeping lines (owner-session, expect, progress-log; 2026-12-20: the list showed the owner session)
+    head = []
+    for l in text.splitlines():
+        if not l.startswith("#") or l.startswith("#!"):
+            if head or l.strip():
+                break
+            continue
+        t = l.lstrip("# ").strip()
+        if t and not t.lower().startswith(("owner-session", "expect:", "progress-log")):
+            head.append(t)
+    comment = " ".join(head)
     arms = []
     for line in text.splitlines():
         g = re.search(r"\bGAMES=(\d+)", line)
         for n, i in ARM_RE.findall(line):
             arms.append({"name": n, "iters": int(i), "games": int(g.group(1)) if g else 4096})  # arm.sh's default is 4096
-    job = {"comment": comment[:300], "arms": arms, "ladder": "ladder.py" in text}
+    job = {"comment": comment[:600], "arms": arms, "ladder": "ladder.py" in text}
     # a job that is not an arm.sh sweep (mini-game runs and the like) shows as running while the log it redirects to
     # (`> path.log`, or `# progress-log: path`) is being written
     pl = re.search(r"^#\s*progress-log:\s*(\S+)", text, re.M) or re.search(r">\s*(\S+\.log)\s*2>&1", text)
