@@ -263,7 +263,7 @@ class Supervisor:
             try:
                 mix = open(f"{F}/GROUPMIX").read().split()[0]
             except (OSError, IndexError):
-                mix = "hard=0.15,elite=0.4,snap=0.15,recent=0.15,self=0.15"
+                mix = "hard=0.11,elite=0.44,snap=0.15,recent=0.15,self=0.15"   # Hard as one more elite: the same share as each of the 4 elite nets drawn per iteration
         registry.refresh()   # the catalog, then the pool from the database
         pool = registry.pool_for(I, n, record=not self.dry)
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
