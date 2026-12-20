@@ -878,3 +878,8 @@ Tags: island P from round 4, Q from round 3, R from round 1 (P and Q rounds 1 to
 Change: league_two_pop.py adds `--no-critic --dormant-every 50` to a reader main when `<out>.reader-args` is missing (E, D, J and the other islands have that file with these flags; the file still replaces the default). Before, P, Q and R had no file, so their mains trained with the oracle critic on (`no_critic` False) and no dormant-unit checks (`dormant_every` 0).
 Why: Cale asked whether other standard settings are applied by hand. A diff of the stored configs of E r25, D r43 and J r35 against P r3 and Q r2 shows only these two differences besides the intended LR floor and the P/Q/R-only flags; the character adapters differ between D and E, so they are island-specific.
 Result: pending. Not comparable across the change: P and Q's first rounds had a critic; from here P, Q and E train the same way, which is what P as the control for R needs.
+
+### 2026-12-20: queue job 0002-cf-measure reruns the fresh branched measurement of job 0001's arms
+Tags: queue job 0002-cf-measure (start, cf-ctrl, cf-main, cf-both, cf-distill)
+Change: none to the training. Job 0001's four arms finished (exit 0), but its measurement stage wrote no branches: the copy of the engine in data/engine-cf held only the five Yomi.Headless files and lacked the game DLLs the published engine folder has, and the job's output was discarded, so the failure was silent. The folder now has the full file set, and the job script keeps each arm's log and stops if no branches are written.
+Hypothesis: unchanged from the 0001-cf-heads entry above (cf-distill at least 40% best option, cf-main and cf-both under 36%, panel within 0.01 of cf-ctrl).
