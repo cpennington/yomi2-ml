@@ -24,6 +24,10 @@ public static class Counterfactual
 
     /// <summary>Where a branch's time goes (ticks): copying the game, applying moves, listing legal moves, the agent's choice. Printed by Run to stderr.</summary>
     public static long TCopy, TMove, TLegal, TAgent, NCopy, NMove, NAgent;
+    /// <summary>YOMI_CF_SHORT=1: stop each rollout once the three-combat damage balance is known (the dataset's score; the rollout winner is then -1).
+    /// YOMI_CF_PRUNE=m: after 3 repeats, stop repeating options whose mean three-combat balance is more than m life below the best option's (they keep their 3 repeats).</summary>
+    static readonly bool Short = Environment.GetEnvironmentVariable("YOMI_CF_SHORT") == "1";
+    static readonly double Prune = double.TryParse(Environment.GetEnvironmentVariable("YOMI_CF_PRUNE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pm) ? pm : 0;
     static long Now() => System.Diagnostics.Stopwatch.GetTimestamp();
     static bool IsOpener(string phase) => phase == "25" || phase == "26";
     public static bool Eligible(Actions.Decision d, int seat) => d.Actor == seat && d.Target == seat && !IsOpener(d.Phase) && d.Moves.Count >= 2;
@@ -32,9 +36,12 @@ public static class Counterfactual
                               TextWriter ds = null, FullEncoder enc = null)
     {
         var sum = new double[d.Moves.Count]; var cnt = new int[d.Moves.Count];
-        for (int oi = 0; oi < d.Moves.Count; oi++)
-            for (int r = 0; r < reps; r++)
+        var drop = new bool[d.Moves.Count];
+        for (int r = 0; r < reps; r++)
+        {
+            for (int oi = 0; oi < d.Moves.Count; oi++)
             {
+                if (drop[oi]) continue;
                 long t0 = Now();
                 var c = new YRulesGame(g, false, false);   // a copy of the real state, hidden cards included
                 Interlocked.Add(ref TCopy, Now() - t0); Interlocked.Increment(ref NCopy);
@@ -59,12 +66,20 @@ public static class Counterfactual
                         if (!Batch.IsLegal(e, m)) m = e.Moves.Contains("c_done") ? "c_done" : e.Moves[crng.Next(e.Moves.Count)];
                         t0 = Now(); c.HandleMove(m, e.Actor, false, out _); Interlocked.Add(ref TMove, Now() - t0); Interlocked.Increment(ref NMove);
                         if (op) { openers++; if (openers == 2) { reached = true; a0 = c.players[seat].life; a1 = c.players[1 - seat].life; } if (openers is 4 or 6 or 8) cum[openers / 2 - 2] = ((l1 - c.players[1 - seat].life) - (l0 - c.players[seat].life)).ToString(); }
+                        if (Short && openers == 6) break;
                     }
                 }
                 catch { }
                 if (reached && cum[1] != "x") { sum[oi] += double.Parse(cum[1]); cnt[oi]++; }
                 lock (o) o.WriteLine($"{gameId}\t{g.turnNumber}\t{d.Phase}\t{d.Moves.Count}\t{d.Moves[oi]}\t{r}\t{l0}\t{l1}\t{a0}\t{a1}\t{(reached ? 1 : 0)}\t{bl}\t{dg}\t{at}\t{th}\t{chosen}\t{cum[0]}\t{cum[1]}\t{cum[2]}\t{win}");
             }
+            if (Prune > 0 && r == 2)
+            {
+                double best = double.NegativeInfinity;
+                for (int oi = 0; oi < drop.Length; oi++) if (cnt[oi] > 0) best = Math.Max(best, sum[oi] / cnt[oi]);
+                for (int oi = 0; oi < drop.Length; oi++) if (cnt[oi] >= 3 && sum[oi] / cnt[oi] < best - Prune) drop[oi] = true;
+            }
+        }
         if (ds != null && enc != null)
         {
             var parts = new List<string>();
