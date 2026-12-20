@@ -129,7 +129,10 @@ public static class SelfPlayServer
         double cfP = double.Parse(opts.GetValueOrDefault("cf-p", "0.03"), System.Globalization.CultureInfo.InvariantCulture);
         int cfReps = int.Parse(opts.GetValueOrDefault("cf-reps", "6"));
         double cfEps = double.Parse(opts.GetValueOrDefault("cf-eps", "0.1"), System.Globalization.CultureInfo.InvariantCulture);
-        StreamWriter cfW = cfOut == null ? null : new StreamWriter(cfOut + "." + Environment.ProcessId) { AutoFlush = true };
+        StreamWriter cfW = cfOut == null ? null : Counterfactual.Writer(cfOut + "." + Environment.ProcessId);
+        // --cf-data file: also one line per branched decision (game, phase, chosen action, action:3-combat score ..., sparse features) to <file>.<pid>, a training set for the cf heads (python/cf_aux.py)
+        string cfData = opts.GetValueOrDefault("cf-data", null);
+        StreamWriter cfD = cfData == null ? null : Counterfactual.Writer(cfData + "." + Environment.ProcessId);
         var cfRng = new Random(seed0 ^ 0xCF);
         var cfAgent = Batch.AgentFor("builtin");
         bool anySearch = searchN[0] > 0 || searchN[1] > 0;
@@ -236,7 +239,7 @@ public static class SelfPlayServer
         void Apply(Slot s, Actions.Decision d, string m)
         {
             if (cfW != null && agents[d.Actor] == null && Counterfactual.Eligible(d, d.Actor) && cfRng.NextDouble() < cfP)
-                Counterfactual.Branch(s.G, d, d.Actor, s.Game, s.Setup.Seed, m, cfReps, cfEps, cfAgent, cfW);
+                Counterfactual.Branch(s.G, d, d.Actor, s.Game, s.Setup.Seed, m, cfReps, cfEps, cfAgent, cfW, cfD, enc);
             if (anySearch && d.Phase == OpenerSearch.FirstOpener) s.Snap = s.G.Clone();   // only the search reads it
             s.G.HandleMove(m, d.Actor, false, out _);
             s.Last[s.Moves % s.Last.Length] = (s.G.turnNumber, d.Actor, d.Phase, d.Moves, m);

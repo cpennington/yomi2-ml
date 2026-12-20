@@ -114,6 +114,9 @@ def build_parser():
     ap.add_argument("--belief-aux", type=float, default=0,
                     help="with --oracle-from: weight of an auxiliary loss, a head on the policy's hidden layer guessing "
                          "the opponent's hidden hand at openers (saved beside each checkpoint as .belief.bin)")
+    ap.add_argument("--cf-aux", default="", help="heads on counterfactual rollout outcomes (python/cf_aux.py): 'main' or 'main,combo'")
+    ap.add_argument("--cf-data", default="", help="--cf-aux: comma-separated data files (selfplay-serve --cf-data output, concatenated)")
+    ap.add_argument("--cf-weight", type=float, default=0.5, help="--cf-aux: weight of the heads' loss")
     ap.add_argument("--widen-to", type=int, default=0,
                     help="widen a LayerNorm --init net to this many units per layer, computing the same function at the start "
                          "(nets.widen_ln: the new units are a LayerNorm group of their own with zero outgoing weights); --hidden is then ignored")

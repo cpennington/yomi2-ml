@@ -121,7 +121,7 @@ def net_kwargs(sd):
 def load_net(path, nf, na, device):
     """A frozen network from a checkpoint, whatever its width, depth and heads (read from the weights). A hand
     guesser head (bel.*, full_stream --belief-aux) is not part of Net and is left out."""
-    sd = {k: v for k, v in load_sd(path, nf, device).items() if not k.startswith("bel.")}
+    sd = {k: v for k, v in load_sd(path, nf, device).items() if not k.startswith(("bel.", "cf."))}
     m = Net(nf, na, **net_kwargs(sd)).to(device)
     m.load_state_dict(sd)
     return m.eval()

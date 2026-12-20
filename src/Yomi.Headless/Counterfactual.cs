@@ -11,11 +11,24 @@ namespace Yomi.Headless;
 /// </summary>
 public static class Counterfactual
 {
+    static readonly Dictionary<string, StreamWriter> writers = new();
+    /// <summary>One writer per file for the whole process (a worker runs many jobs; each would otherwise open the same file again).</summary>
+    public static StreamWriter Writer(string path)
+    {
+        lock (writers)
+        {
+            if (!writers.TryGetValue(path, out var w)) writers[path] = w = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
+            return w;
+        }
+    }
+
     static bool IsOpener(string phase) => phase == "25" || phase == "26";
     public static bool Eligible(Actions.Decision d, int seat) => d.Actor == seat && d.Target == seat && !IsOpener(d.Phase) && d.Moves.Count >= 2;
 
-    public static void Branch(YRulesGame g, Actions.Decision d, int seat, int gameId, int seed, string chosen, int reps, double eps, IAgent agent, TextWriter o)
+    public static void Branch(YRulesGame g, Actions.Decision d, int seat, int gameId, int seed, string chosen, int reps, double eps, IAgent agent, TextWriter o,
+                              TextWriter ds = null, FullEncoder enc = null)
     {
+        var sum = new double[d.Moves.Count]; var cnt = new int[d.Moves.Count];
         for (int oi = 0; oi < d.Moves.Count; oi++)
             for (int r = 0; r < reps; r++)
             {
@@ -44,8 +57,25 @@ public static class Counterfactual
                     }
                 }
                 catch { }
+                if (reached && cum[1] != "x") { sum[oi] += double.Parse(cum[1]); cnt[oi]++; }
                 lock (o) o.WriteLine($"{gameId}\t{g.turnNumber}\t{d.Phase}\t{d.Moves.Count}\t{d.Moves[oi]}\t{r}\t{l0}\t{l1}\t{a0}\t{a1}\t{(reached ? 1 : 0)}\t{bl}\t{dg}\t{at}\t{th}\t{chosen}\t{cum[0]}\t{cum[1]}\t{cum[2]}\t{win}");
             }
+        if (ds != null && enc != null)
+        {
+            var parts = new List<string>();
+            for (int oi = 0; oi < d.Moves.Count; oi++)
+            {
+                int a = enc.ActionOf(d.Moves[oi]);
+                if (a >= 0 && cnt[oi] >= 3) parts.Add(a + ":" + (sum[oi] / cnt[oi]).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            if (parts.Count >= 2)
+            {
+                var feat = new float[enc.Features]; enc.Encode(g, d.Actor, d, feat);
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < feat.Length; i++) if (feat[i] != 0) sb.Append(i).Append(':').Append(feat[i].ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
+                lock (ds) ds.WriteLine($"{gameId}\t{d.Phase}\t{enc.ActionOf(chosen)}\t{string.Join(" ", parts)}\t{sb}");
+            }
+        }
     }
 
     public static int Run(IReadOnlyDictionary<string, string> opts, Func<int, MatchSetup> setup)

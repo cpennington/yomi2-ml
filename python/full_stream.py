@@ -116,6 +116,18 @@ def games_summary(res, agents="net vs net", decisions=0):
     return out
 
 
+class AuxSum:
+    """Several auxiliary losses for ppo_update, in order (each loss(net) may run its own forward pass, so the order matters for those that read net.last_h)."""
+    def __init__(self, auxes):
+        self.auxes = auxes
+
+    def prepare(self, x):
+        for a_ in self.auxes: a_.prepare(x)
+
+    def loss(self, net):
+        return sum(a_.loss(net) for a_ in self.auxes)
+
+
 class BeliefAux:
     """--belief-aux: the hand guesser's loss on the policy's last hidden layer, for ppo_update (aux.prepare(x) sees the
     minibatch with its hidden-information columns, before they are zeroed; aux.loss(net) runs after the policy's
@@ -385,6 +397,12 @@ class Trainer:
             nn.init.zeros_(net.bel.weight); nn.init.zeros_(net.bel.bias)
             self.bel_cols = opener_cols()
             self.bel_stats = [0.0, 0.0, 0.0]   # this iteration: loss sum, uniform loss sum, hidden cards
+        self.cfaux = None
+        if a.cf_aux:   # heads on counterfactual rollout outcomes (python/cf_aux.py)
+            import cf_aux
+            which = [w for w in a.cf_aux.split(",") if w]
+            cf_aux.make_heads(net, which); net.cf.to(dev)
+            self.cfaux = cf_aux.CFAux([p_ for p_ in a.cf_data.split(",") if p_], which, a.cf_weight, NF, NA, dev)
         if a.adapters_only:
             if not hasattr(net, "ad"):
                 sys.exit("--adapters-only needs adapters (--char-adapters)")
@@ -420,6 +438,7 @@ class Trainer:
             bsd["out.weight"] = sd["bel.weight"]; bsd["out.bias"] = sd["bel.bias"]
             save_weights(bsd, path[:-3] + ".belief.bin")
             sd = {k: v for k, v in sd.items() if not k.startswith("bel.")}
+        sd = {k: v for k, v in sd.items() if not k.startswith("cf.")}   # --cf-aux heads stay out of checkpoints
         if a.oracle_from:   # never ship the (zero, unused) oracle columns: the checkpoint is a public-input net
             sd = dict(sd); sd["body.0.weight"] = sd["body.0.weight"][:, :a.oracle_from].clone()
         torch.save(sd, path)
@@ -710,6 +729,8 @@ class Trainer:
         part("gae")
         net.train()
         aux = BeliefAux(a.belief_aux, a.oracle_from, self.bel_cols, self.bel_stats) if self.bel_cols is not None else None
+        if self.cfaux is not None:
+            aux = self.cfaux if aux is None else AuxSum([aux, self.cfaux])   # the cf heads' forward pass runs after the guesser's loss (it overwrites net.last_h)
 
         def mine_only(net_):   # --adapter-keys mine (pair): B starts at zero, so a column without gradient stays off
             keep = net_.ad.nc * net_.ad.rc * (2 if a.adapter_keys == "pair" else 1)   # mine: my character's slots; pair: also the opponent character's
@@ -740,6 +761,11 @@ class Trainer:
                # matchups by game type (self-play / past nets / Hard AI), for a pure self-play matchup chart: label -> "A|B": [games, wins of A, wins of B, draws]
                "matchups_by": {lb: games_summary([r for r in res if r["label"] == lb])["matchups"] for lb in sorted({r["label"] for r in res})}}
         msg = f"iter {it}: {n:,} decisions in {t_play:.0f}s ({n / t_play:,.0f}/s), kl {row['kl']:.4f}, entropy {row['entropy']:.3f}"
+        if self.cfaux is not None:   # held-out quality of each head, once per iteration
+            net.eval(); rep = self.cfaux.report(net); net.train()
+            for k, r_ in rep.items():
+                row[f"cf_{k}_r2"] = r_["r2"]; row[f"cf_{k}_best"] = r_["head_best"]; row[f"cf_{k}_pol_best"] = r_["pol_best"]
+                msg += f", cf {k}: held-out R2 {r_['r2']:+.3f}, head picks the measured best {r_['head_best']:.0%}, policy's best of the options is it {r_['pol_best']:.0%} (n={r_['n']})"
         bel_stats = self.bel_stats
         if self.bel_cols is not None and bel_stats[2] > 0:   # guesser: share of nats saved vs uniform redraw
             row["belief_gain"] = 1 - bel_stats[0] / bel_stats[1]; msg += f", belief gain {row['belief_gain']:+.1%}"

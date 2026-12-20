@@ -93,6 +93,8 @@ class Ema:
     def update(self, net):
         with torch.no_grad():
             for k, v in net.state_dict().items():
+                if k not in self.sd:   # a head added after the EMA was made (--cf-aux)
+                    continue
                 if v.dtype.is_floating_point:
                     self.sd[k].mul_(self.decay).add_(v.float(), alpha=1 - self.decay)
                 else:
@@ -104,7 +106,7 @@ class Ema:
 
 def refresh_magnet(magnet, net):
     """Magnet := current weights (an auxiliary hand-guesser head, bel.*, is not part of the magnet)."""
-    magnet.load_state_dict({k: v for k, v in net.state_dict().items() if not k.startswith("bel.")})
+    magnet.load_state_dict({k: v for k, v in net.state_dict().items() if not k.startswith(("bel.", "cf."))})
 
 
 class GradNoise:

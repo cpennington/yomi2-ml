@@ -485,7 +485,7 @@ public static unsafe partial class SelfPlayHub
                            (Environment.GetEnvironmentVariable("YOMI_TURN_BUDGET") is string tb ? $" --turn-budget {int.Parse(tb)}" : "") +
                            (Environment.GetEnvironmentVariable("YOMI_NO_BACKOUT") == "1" ? " --no-backout 1" : "") +
                            // counterfactual branching at in-between decisions (Counterfactual.cs): YOMI_CF_OUT file prefix, YOMI_CF_P share, YOMI_CF_REPS repeats
-                           (Environment.GetEnvironmentVariable("YOMI_CF_OUT") is string cfo ? $" --cf-out {cfo} --cf-p {Environment.GetEnvironmentVariable("YOMI_CF_P") ?? "0.03"} --cf-reps {Environment.GetEnvironmentVariable("YOMI_CF_REPS") ?? "6"}" : "");
+                           (Environment.GetEnvironmentVariable("YOMI_CF_OUT") is string cfo ? $" --cf-out {cfo} --cf-p {Environment.GetEnvironmentVariable("YOMI_CF_P") ?? "0.03"} --cf-reps {Environment.GetEnvironmentVariable("YOMI_CF_REPS") ?? "6"}" + (Environment.GetEnvironmentVariable("YOMI_CF_DATA") is string cfd ? $" --cf-data {cfd}" : "") : "");
         int remoteChunk = int.TryParse(Environment.GetEnvironmentVariable("YOMI_REMOTE_CHUNK"), out var rcv) ? rcv : 32;
         int nW = Math.Min(S, jobs.Count);
         while (idle.Count < nW) idle.Add(Spawn().w);
