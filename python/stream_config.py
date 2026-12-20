@@ -117,6 +117,7 @@ def build_parser():
     ap.add_argument("--cf-aux", default="", help="heads on counterfactual rollout outcomes (python/cf_aux.py): 'main' or 'main,combo'")
     ap.add_argument("--cf-data", default="", help="--cf-aux: comma-separated data files (selfplay-serve --cf-data output, concatenated)")
     ap.add_argument("--cf-weight", type=float, default=0.5, help="--cf-aux: weight of the heads' loss")
+    ap.add_argument("--cf-distill", type=float, default=0, help="--cf-aux: also pull the policy at the branched decisions toward softmax(score / tau) over the measured options, this weight (0 = off)")
     ap.add_argument("--widen-to", type=int, default=0,
                     help="widen a LayerNorm --init net to this many units per layer, computing the same function at the start "
                          "(nets.widen_ln: the new units are a LayerNorm group of their own with zero outgoing weights); --hidden is then ignored")

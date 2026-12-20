@@ -402,7 +402,7 @@ class Trainer:
             import cf_aux
             which = [w for w in a.cf_aux.split(",") if w]
             cf_aux.make_heads(net, which); net.cf.to(dev)
-            self.cfaux = cf_aux.CFAux([p_ for p_ in a.cf_data.split(",") if p_], which, a.cf_weight, NF, NA, dev)
+            self.cfaux = cf_aux.CFAux([p_ for p_ in a.cf_data.split(",") if p_], which, a.cf_weight, NF, NA, dev, distill=a.cf_distill)
         if a.adapters_only:
             if not hasattr(net, "ad"):
                 sys.exit("--adapters-only needs adapters (--char-adapters)")

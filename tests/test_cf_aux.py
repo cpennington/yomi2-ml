@@ -57,3 +57,17 @@ def test_job_import_drops_rows_of_vanished_scripts():
     ids = {r[0] for r in c.execute("SELECT id FROM jobs")}
     assert ids == {"0001-a", "0361-kept"}, ids
     assert c.execute("SELECT description FROM jobs WHERE id='0001-a'").fetchone()[0] == "What a tests."
+
+
+def test_distillation_moves_the_policy_to_the_best_option():
+    d = tempfile.mkdtemp(); p = os.path.join(d, "cf.tsv"); write(p)
+    torch.manual_seed(0)
+    net = Net(8, 6, hidden=32, layers=2)
+    cf_aux.make_heads(net, ["main"])
+    aux = cf_aux.CFAux([p], ["main"], 0.1, 8, 6, torch.device("cpu"), batch=64, distill=1.0, tau=3.0)
+    assert aux.policy_report(net)["main"]["policy_best"] < 0.8
+    opt = torch.optim.Adam(net.parameters(), lr=1e-2)
+    for _ in range(300):
+        l = aux.loss(net); opt.zero_grad(); l.backward(); opt.step()
+    r = aux.policy_report(net)["main"]
+    assert r["policy_best"] > 0.95, r

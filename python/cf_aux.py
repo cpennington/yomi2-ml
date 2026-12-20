@@ -43,7 +43,7 @@ def load(paths, NA, held_games=0.1):
 
 class CFAux:
     """Same interface as BeliefAux (prepare(x) / loss(net) inside ppo_update) plus report(net): held-out quality of each head."""
-    def __init__(self, paths, which, weight, NF, NA, dev, batch=512, held=0.1):
+    def __init__(self, paths, which, weight, NF, NA, dev, batch=512, held=0.1, distill=0.0, tau=3.0):
         ph, game, ptr, col, val, Y, V, chosen = load(paths, NA)
         n = len(ph); self.NF, self.NA, self.dev, self.w, self.batch, self.which = NF, NA, dev, weight, batch, list(which)
         games = sorted(set(game)); rng = np.random.default_rng(0); rng.shuffle(games)
@@ -59,6 +59,7 @@ class CFAux:
         held_t = torch.from_numpy(is_held).to(dev)
         self.train_idx = torch.nonzero(~held_t).squeeze(1); self.held_idx = torch.nonzero(held_t).squeeze(1)
         self.stats = {k: [0.0, 0] for k in which}
+        self.distill, self.tau = distill, tau   # distill > 0: weight of the policy's own loss toward softmax(score / tau) over the measured options (tau in life points)
         print(f"cf-aux: {n:,} branched decisions ({int((~held_t).sum()):,} train, {int(held_t.sum()):,} held out by game); "
               + ", ".join(f"{k} {int((self.head_of[k] & ~held_t).sum()):,}" for k in which), flush=True)
 
@@ -82,8 +83,14 @@ class CFAux:
 
     def loss(self, net):
         idx = self.train_idx[torch.randint(len(self.train_idx), (self.batch,), device=self.dev)]
-        h = self._forward(net, idx)
+        h = self._forward(net, idx, self.distill > 0)
         total = 0.0
+        if self.distill > 0:   # cross-entropy of the policy (restricted to the measured options) to the soft best option, on the main-phase and combo rows
+            v = self.V[idx]; rows = self.head_of["main"][idx] | self.head_of["combo"][idx]
+            if rows.any():
+                lg = self.logits[rows].float().masked_fill(~v[rows], -1e9)
+                tgt = torch.softmax((self.Y[idx][rows] * SCALE / self.tau).masked_fill(~v[rows], -1e9), 1)
+                total = total + self.distill * (-(tgt * torch.log_softmax(lg, 1)).sum(1).mean())
         for k in self.which:
             l, n = self._head_loss(net, idx, h, k)
             if l is not None:
