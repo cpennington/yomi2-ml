@@ -909,3 +909,8 @@ Tags: queue job 0004-cf-labels (E r25 net, 6,000 games per seat in 2 chunks, bra
 Change: the branched data file gets, per decision, the same option scores computed from fewer repeats (fields 6 and 7), so one set of states yields labels of three noise levels. cf_small.py trains on one label set and always scores against the full 16-repeat labels. Job 0003's learning curve (docs/results/2026-12-20-cf-data-learning-curve.md) left open whether noisy labels or too few rows hold the models back.
 Hypothesis: label noise is the bottleneck, so on identical rows the held-out R² (against the 16-repeat labels) rises from m4 to m8 to full, with the full-label linear model's main-phase R² above -0.15 on about 25,000 training rows (0003's 8-repeat linear model: -0.39 at 21,000 rows) and its best-option rate at least 38%. Refuted if the three label sets differ by less than 0.05 in R² (then the signal, not the noise, is the limit and more repeats or rows won't help); the held-out set is about 7 game ids per 64, so differences under 0.05 are not read as real.
 Result: pending.
+
+### 2026-12-20: the game watcher also matches eFootball by name (scripts/gamewatch.sh; Cale: "there's a game running, did work stop (it should)")
+Tags: scripts/gamewatch.sh (GAMES="madden|efootball")
+Change: eFootball's process hides its executable path, so the watcher's Steam-library path check never saw it and training ran through a game (about 13:00 to 13:20 EST). The watcher now also matches the process name. The watcher already running keeps its old list until it is restarted.
+Result: training was paused by hand at 13:21 (`trainctl pause`); lifted when the game closes.

@@ -3,7 +3,7 @@
 # it closes, unless training was paused by hand (data/full/PAUSE.user, set by python/trainctl.py pause).
 # Started (and kept to one copy) by python/trainctl.py start.
 cd "$(dirname "$0")/.."
-GAMES="madden"
+GAMES="madden|efootball"   # 2026-12-20: eFootball hides its path from other processes, so the Steam-library check missed it
 F=data/full
 cat /proc/$$/winpid > $F/gamewatch.pid
 seen=0
