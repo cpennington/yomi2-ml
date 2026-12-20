@@ -22,7 +22,8 @@ def collect(a):
     from hub_eval import plan
     from nets import load_net
     name, path = a.net.split("=", 1)
-    hub = Hub(workdir=tempfile.mkdtemp(prefix="credit-")); dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    work = tempfile.mkdtemp(prefix="credit-", dir=os.environ.get("YOMI_TMP") or None)   # YOMI_TMP: a folder on a roomier drive
+    hub = Hub(workdir=work); dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     net = load_net(path, hub.F, hub.A, dev)
     matches = [("builtin", seat, a.games, a.seed + 10_000 * seat) for seat in (0, 1)]
     specs, lseat, opp, wjob = plan(matches, a.workers, 4.0, is_net=lambda o: o.endswith(".pt"))
@@ -33,6 +34,7 @@ def collect(a):
                     winner=[(r["winner"], r.get("c0"), r.get("c1")) for r in res], net=path), a.out)
     print(f"{name}: {n:,} decisions in {len(res)} games -> {a.out}", flush=True)
     hub.close()
+    import shutil; shutil.rmtree(work, ignore_errors=True)
 
 
 def layout(a):
