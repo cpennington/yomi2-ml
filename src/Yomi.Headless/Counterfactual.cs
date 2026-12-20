@@ -22,14 +22,14 @@ public static class Counterfactual
                 var c = new YRulesGame(g, false, false);   // a copy of the real state, hidden cards included
                 var crng = new Random(unchecked(seed * 31 + g.turnNumber * 7 + r));
                 double l0 = g.players[seat].life, l1 = g.players[1 - seat].life;
-                int openers = 0, steps = 0, bl = -1, dg = -1, at = -1, th = -1; bool reached = false;
+                int openers = 0, steps = 0, bl = -1, dg = -1, at = -1, th = -1; bool reached = false; var cum = new[] { "x", "x", "x" }; string win = "-1"; double a0 = double.NaN, a1 = double.NaN;
                 try
                 {
                     c.HandleMove(d.Moves[oi], d.Actor, false, out _);
-                    while (steps++ < 400)
+                    while (steps++ < 1500)
                     {
                         var e = Actions.Legal(c);
-                        if (e == null || e.Moves.Count == 0) break;
+                        if (e == null || e.Moves.Count == 0) { try { win = c.GetWinnerPlayerIdx() == seat ? "1" : "0"; } catch { } break; }
                         bool op = IsOpener(e.Phase);
                         if (op && openers == 0)
                         {
@@ -40,11 +40,11 @@ public static class Counterfactual
                         string m = crng.NextDouble() < eps ? e.Moves[crng.Next(e.Moves.Count)] : agent.Choose(c, e, crng);
                         if (!Batch.IsLegal(e, m)) m = e.Moves.Contains("c_done") ? "c_done" : e.Moves[crng.Next(e.Moves.Count)];
                         c.HandleMove(m, e.Actor, false, out _);
-                        if (op && ++openers == 2) { reached = true; break; }
+                        if (op) { openers++; if (openers == 2) { reached = true; a0 = c.players[seat].life; a1 = c.players[1 - seat].life; } if (openers is 4 or 6 or 8) cum[openers / 2 - 2] = ((l1 - c.players[1 - seat].life) - (l0 - c.players[seat].life)).ToString(); }
                     }
                 }
                 catch { }
-                lock (o) o.WriteLine($"{gameId}\t{g.turnNumber}\t{d.Phase}\t{d.Moves.Count}\t{d.Moves[oi]}\t{r}\t{l0}\t{l1}\t{c.players[seat].life}\t{c.players[1 - seat].life}\t{(reached ? 1 : 0)}\t{bl}\t{dg}\t{at}\t{th}\t{chosen}");
+                lock (o) o.WriteLine($"{gameId}\t{g.turnNumber}\t{d.Phase}\t{d.Moves.Count}\t{d.Moves[oi]}\t{r}\t{l0}\t{l1}\t{a0}\t{a1}\t{(reached ? 1 : 0)}\t{bl}\t{dg}\t{at}\t{th}\t{chosen}\t{cum[0]}\t{cum[1]}\t{cum[2]}\t{win}");
             }
     }
 
