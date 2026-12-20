@@ -123,6 +123,15 @@ public static class SelfPlayServer
         double Lap() { double e = sw.Elapsed.TotalSeconds; sw.Restart(); return e; }
         int[] searchN = [int.Parse(opts.GetValueOrDefault("search0", "0")), int.Parse(opts.GetValueOrDefault("search1", "0"))];
         var search = new OpenerSearch(enc);
+        // --cf-out file --cf-p 0.03 --cf-reps 6 [--cf-eps 0.1]: at a share of the net seats' in-between decisions, play every option forward to the next combat with the builtin AI
+        // (Counterfactual.Branch) and write the rows, with the move the net chose, to <file>.<pid>. The games themselves are unchanged.
+        string cfOut = opts.GetValueOrDefault("cf-out", null);
+        double cfP = double.Parse(opts.GetValueOrDefault("cf-p", "0.03"), System.Globalization.CultureInfo.InvariantCulture);
+        int cfReps = int.Parse(opts.GetValueOrDefault("cf-reps", "6"));
+        double cfEps = double.Parse(opts.GetValueOrDefault("cf-eps", "0.1"), System.Globalization.CultureInfo.InvariantCulture);
+        StreamWriter cfW = cfOut == null ? null : new StreamWriter(cfOut + "." + Environment.ProcessId) { AutoFlush = true };
+        var cfRng = new Random(seed0 ^ 0xCF);
+        var cfAgent = Batch.AgentFor("builtin");
         bool anySearch = searchN[0] > 0 || searchN[1] > 0;
         // search-margin m: the policy still picks; the search only overrides it when its best opener is worth more
         // than m above the policy's pick (values in [-1, 1]). Unset: play the search's mix, as before.
@@ -226,6 +235,8 @@ public static class SelfPlayServer
         }
         void Apply(Slot s, Actions.Decision d, string m)
         {
+            if (cfW != null && agents[d.Actor] == null && Counterfactual.Eligible(d, d.Actor) && cfRng.NextDouble() < cfP)
+                Counterfactual.Branch(s.G, d, d.Actor, s.Game, s.Setup.Seed, m, cfReps, cfEps, cfAgent, cfW);
             if (anySearch && d.Phase == OpenerSearch.FirstOpener) s.Snap = s.G.Clone();   // only the search reads it
             s.G.HandleMove(m, d.Actor, false, out _);
             s.Last[s.Moves % s.Last.Length] = (s.G.turnNumber, d.Actor, d.Phase, d.Moves, m);

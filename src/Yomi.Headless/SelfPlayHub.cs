@@ -483,7 +483,9 @@ public static unsafe partial class SelfPlayHub
         string extraArgs = (Environment.GetEnvironmentVariable("YOMI_MAX_MOVES") is string mm ? $" --max-moves {int.Parse(mm)}" : "") +
                            (Environment.GetEnvironmentVariable("YOMI_TRACE_AT") is string ta ? $" --trace-at {int.Parse(ta)}" : "") +
                            (Environment.GetEnvironmentVariable("YOMI_TURN_BUDGET") is string tb ? $" --turn-budget {int.Parse(tb)}" : "") +
-                           (Environment.GetEnvironmentVariable("YOMI_NO_BACKOUT") == "1" ? " --no-backout 1" : "");
+                           (Environment.GetEnvironmentVariable("YOMI_NO_BACKOUT") == "1" ? " --no-backout 1" : "") +
+                           // counterfactual branching at in-between decisions (Counterfactual.cs): YOMI_CF_OUT file prefix, YOMI_CF_P share, YOMI_CF_REPS repeats
+                           (Environment.GetEnvironmentVariable("YOMI_CF_OUT") is string cfo ? $" --cf-out {cfo} --cf-p {Environment.GetEnvironmentVariable("YOMI_CF_P") ?? "0.03"} --cf-reps {Environment.GetEnvironmentVariable("YOMI_CF_REPS") ?? "6"}" : "");
         int remoteChunk = int.TryParse(Environment.GetEnvironmentVariable("YOMI_REMOTE_CHUNK"), out var rcv) ? rcv : 32;
         int nW = Math.Min(S, jobs.Count);
         while (idle.Count < nW) idle.Add(Spawn().w);
