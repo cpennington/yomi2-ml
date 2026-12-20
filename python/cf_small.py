@@ -12,6 +12,8 @@ import torch
 ap = argparse.ArgumentParser()
 ap.add_argument("path"); ap.add_argument("--hidden", type=int, default=128); ap.add_argument("--wd", type=float, default=1e-3)
 ap.add_argument("--epochs", type=int, default=60); ap.add_argument("--seed", type=int, default=0)
+ap.add_argument("--train-rows", type=int, default=0, help="train on this many rows per phase only")
+ap.add_argument("--pick", default="spread", help="with --train-rows: spread = random rows from all games, clump = whole games (all rows of a game, by the seed in field 8) until the rows are used")
 ap.add_argument("--labels", default="full", help="full, m8 or m4: train on the option scores from all, the first 8 or the first 4 repeats (data files written with the extra fields); held-out scoring is always against the full scores")
 a = ap.parse_args()
 torch.manual_seed(a.seed)
@@ -28,16 +30,17 @@ for line in open(a.path):
         extra = f[5] if a.labels == "m4" else f[6]
         train_opts = [(int(x), float(v)) for x, v in (t.split(":") for t in extra.split())]
         if len(train_opts) < 2: continue
-    rows.append((f[1], int(f[0]), opts, [int(i) for i, _ in ij], [float(v) for _, v in ij], train_opts))
+    gk = f[7] if len(f) > 7 else f"x{len(rows)}"   # field 8 (the game's seed) identifies the game; field 1 is only a slot number within a batch, so without field 8 every line counts as its own game
+    rows.append((f[1], int(f[0]), opts, [int(i) for i, _ in ij], [float(v) for _, v in ij], train_opts, gk))
 NA = max(x for r in rows for x, _ in r[2]) + 1
 NF = max(i for r in rows for i in r[3]) + 1
-games = sorted({r[1] for r in rows}); held = set(games[int(len(games) * 0.9):])
+games = sorted({r[6] for r in rows}); held = set(games[int(len(games) * 0.9):])
 print(f"{len(rows)} rows, {NA} actions, {NF} features, held-out games {len(held)} of {len(games)}")
 
 
 def build(rs, train=False):
     X = np.zeros((len(rs), NF), np.float32); Y = np.zeros((len(rs), NA), np.float32); M = np.zeros((len(rs), NA), bool)
-    for k, (_, _, opts, ci, cv, topts) in enumerate(rs):
+    for k, (_, _, opts, ci, cv, topts, _r) in enumerate(rs):
         X[k, ci] = cv
         if train: opts = topts
         mean = np.mean([s for _, s in opts])
@@ -71,7 +74,19 @@ def score(pred, Y, M):
 
 
 for ph, name in (("12", "main"), ("31", "combo")):
-    tr = [r for r in rows if r[0] == ph and r[1] not in held]; te = [r for r in rows if r[0] == ph and r[1] in held]
+    tr = [r for r in rows if r[0] == ph and r[6] not in held]; te = [r for r in rows if r[0] == ph and r[6] in held]
+    if a.train_rows and len(tr) > a.train_rows:
+        rg = np.random.default_rng(a.seed)
+        if a.pick == "spread":
+            tr = [tr[i] for i in rg.choice(len(tr), a.train_rows, replace=False)]
+        else:
+            byrun = {}
+            for r in tr: byrun.setdefault(r[6], []).append(r)
+            order = list(byrun); rg.shuffle(order); tr = []
+            for k in order:
+                if len(tr) >= a.train_rows: break
+                tr += byrun[k]
+        print(f"{name}: {len(tr)} train rows from {len({r[6] for r in tr})} games ({a.pick})", flush=True)
     Xtr, Ytr, Mtr = build(tr, train=True); Xte, Yte, Mte = build(te); _, Ytf, Mtf = build(tr)
     for hidden in (0, a.hidden):
         f = fit(Xtr, Ytr, Mtr, hidden)

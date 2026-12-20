@@ -94,7 +94,7 @@ public static class Counterfactual
                 var feat = new float[enc.Features]; enc.Encode(g, d.Actor, d, feat);
                 var sb = new System.Text.StringBuilder();
                 for (int i = 0; i < feat.Length; i++) if (feat[i] != 0) sb.Append(i).Append(':').Append(feat[i].ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
-                // fields 6 and 7 (optional): the option scores from the first 4 and the first 8 repeats only, for the options measured at least 3 times in both
+                // fields 6 and 7: the option scores from the first 4 and the first 8 repeats only (options measured at least 3 times in both; empty with fewer than 8 repeats); field 8: the game's seed, which identifies the game (field 1 is only a slot number within a batch)
                 var p4 = new List<string>(); var p8 = new List<string>();
                 if (reps >= 8)
                     for (int oi = 0; oi < d.Moves.Count; oi++)
@@ -104,7 +104,7 @@ public static class Counterfactual
                         if (c4[oi] >= 3) p4.Add(a + ":" + (s4[oi] / c4[oi]).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
                         if (c8[oi] >= 3) p8.Add(a + ":" + (s8[oi] / c8[oi]).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
                     }
-                lock (ds) ds.WriteLine($"{gameId}\t{d.Phase}\t{enc.ActionOf(chosen)}\t{string.Join(" ", parts)}\t{sb}\t{string.Join(" ", p4)}\t{string.Join(" ", p8)}");
+                lock (ds) ds.WriteLine($"{gameId}\t{d.Phase}\t{enc.ActionOf(chosen)}\t{string.Join(" ", parts)}\t{sb}\t{string.Join(" ", p4)}\t{string.Join(" ", p8)}\t{seed}");
             }
         }
     }
