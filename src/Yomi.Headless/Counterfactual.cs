@@ -22,6 +22,9 @@ public static class Counterfactual
         }
     }
 
+    /// <summary>Where a branch's time goes (ticks): copying the game, applying moves, listing legal moves, the agent's choice. Printed by Run to stderr.</summary>
+    public static long TCopy, TMove, TLegal, TAgent, NCopy, NMove, NAgent;
+    static long Now() => System.Diagnostics.Stopwatch.GetTimestamp();
     static bool IsOpener(string phase) => phase == "25" || phase == "26";
     public static bool Eligible(Actions.Decision d, int seat) => d.Actor == seat && d.Target == seat && !IsOpener(d.Phase) && d.Moves.Count >= 2;
 
@@ -32,16 +35,18 @@ public static class Counterfactual
         for (int oi = 0; oi < d.Moves.Count; oi++)
             for (int r = 0; r < reps; r++)
             {
+                long t0 = Now();
                 var c = new YRulesGame(g, false, false);   // a copy of the real state, hidden cards included
+                Interlocked.Add(ref TCopy, Now() - t0); Interlocked.Increment(ref NCopy);
                 var crng = new Random(unchecked(seed * 31 + g.turnNumber * 7 + r));
                 double l0 = g.players[seat].life, l1 = g.players[1 - seat].life;
                 int openers = 0, steps = 0, bl = -1, dg = -1, at = -1, th = -1; bool reached = false; var cum = new[] { "x", "x", "x" }; string win = "-1"; double a0 = double.NaN, a1 = double.NaN;
                 try
                 {
-                    c.HandleMove(d.Moves[oi], d.Actor, false, out _);
+                    t0 = Now(); c.HandleMove(d.Moves[oi], d.Actor, false, out _); Interlocked.Add(ref TMove, Now() - t0); Interlocked.Increment(ref NMove);
                     while (steps++ < 1500)
                     {
-                        var e = Actions.Legal(c);
+                        t0 = Now(); var e = Actions.Legal(c); Interlocked.Add(ref TLegal, Now() - t0);
                         if (e == null || e.Moves.Count == 0) { try { win = c.GetWinnerPlayerIdx() == seat ? "1" : "0"; } catch { } break; }
                         bool op = IsOpener(e.Phase);
                         if (op && openers == 0)
@@ -50,9 +55,9 @@ public static class Counterfactual
                             foreach (var h in c.players[seat].Hand)
                                 switch (h.data.type) { case CardType.Dodge: dg++; break; case CardType.Attack: at++; break; case CardType.Throw: th++; break; case CardType.LowBlock: case CardType.HighBlock: case CardType.FullBlock: bl++; break; }
                         }
-                        string m = crng.NextDouble() < eps ? e.Moves[crng.Next(e.Moves.Count)] : agent.Choose(c, e, crng);
+                        t0 = Now(); string m = crng.NextDouble() < eps ? e.Moves[crng.Next(e.Moves.Count)] : agent.Choose(c, e, crng); Interlocked.Add(ref TAgent, Now() - t0); Interlocked.Increment(ref NAgent);
                         if (!Batch.IsLegal(e, m)) m = e.Moves.Contains("c_done") ? "c_done" : e.Moves[crng.Next(e.Moves.Count)];
-                        c.HandleMove(m, e.Actor, false, out _);
+                        t0 = Now(); c.HandleMove(m, e.Actor, false, out _); Interlocked.Add(ref TMove, Now() - t0); Interlocked.Increment(ref NMove);
                         if (op) { openers++; if (openers == 2) { reached = true; a0 = c.players[seat].life; a1 = c.players[1 - seat].life; } if (openers is 4 or 6 or 8) cum[openers / 2 - 2] = ((l1 - c.players[1 - seat].life) - (l0 - c.players[seat].life)).ToString(); }
                     }
                 }
@@ -102,6 +107,8 @@ public static class Counterfactual
                 moves++;
             }
         }
+        double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        Console.Error.WriteLine($"profile: copy {TCopy * f:F0} ms ({NCopy} copies, {TCopy * f / Math.Max(1, NCopy):F3} ms each); moves {TMove * f:F0} ms ({NMove}, {TMove * f / Math.Max(1, NMove):F3} each); legal {TLegal * f:F0} ms; agent {TAgent * f:F0} ms ({NAgent}, {TAgent * f / Math.Max(1, NAgent):F3} each)");
         return 0;
     }
 }
