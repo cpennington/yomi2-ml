@@ -37,6 +37,7 @@ public static class Counterfactual
     {
         var sum = new double[d.Moves.Count]; var cnt = new int[d.Moves.Count];
         var drop = new bool[d.Moves.Count];
+        var s4 = new double[d.Moves.Count]; var c4 = new int[d.Moves.Count]; var s8 = new double[d.Moves.Count]; var c8 = new int[d.Moves.Count];   // the same scores from the first 4 and the first 8 repeats only (label-noise tests)
         for (int r = 0; r < reps; r++)
         {
             for (int oi = 0; oi < d.Moves.Count; oi++)
@@ -70,7 +71,7 @@ public static class Counterfactual
                     }
                 }
                 catch { }
-                if (reached && cum[1] != "x") { sum[oi] += double.Parse(cum[1]); cnt[oi]++; }
+                if (reached && cum[1] != "x") { double v = double.Parse(cum[1]); sum[oi] += v; cnt[oi]++; if (r < 4) { s4[oi] += v; c4[oi]++; } if (r < 8) { s8[oi] += v; c8[oi]++; } }
                 lock (o) o.WriteLine($"{gameId}\t{g.turnNumber}\t{d.Phase}\t{d.Moves.Count}\t{d.Moves[oi]}\t{r}\t{l0}\t{l1}\t{a0}\t{a1}\t{(reached ? 1 : 0)}\t{bl}\t{dg}\t{at}\t{th}\t{chosen}\t{cum[0]}\t{cum[1]}\t{cum[2]}\t{win}");
             }
             if (Prune > 0 && r == 2)
@@ -93,7 +94,17 @@ public static class Counterfactual
                 var feat = new float[enc.Features]; enc.Encode(g, d.Actor, d, feat);
                 var sb = new System.Text.StringBuilder();
                 for (int i = 0; i < feat.Length; i++) if (feat[i] != 0) sb.Append(i).Append(':').Append(feat[i].ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(' ');
-                lock (ds) ds.WriteLine($"{gameId}\t{d.Phase}\t{enc.ActionOf(chosen)}\t{string.Join(" ", parts)}\t{sb}");
+                // fields 6 and 7 (optional): the option scores from the first 4 and the first 8 repeats only, for the options measured at least 3 times in both
+                var p4 = new List<string>(); var p8 = new List<string>();
+                if (reps >= 8)
+                    for (int oi = 0; oi < d.Moves.Count; oi++)
+                    {
+                        int a = enc.ActionOf(d.Moves[oi]);
+                        if (a < 0 || cnt[oi] < 3) continue;
+                        if (c4[oi] >= 3) p4.Add(a + ":" + (s4[oi] / c4[oi]).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                        if (c8[oi] >= 3) p8.Add(a + ":" + (s8[oi] / c8[oi]).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                lock (ds) ds.WriteLine($"{gameId}\t{d.Phase}\t{enc.ActionOf(chosen)}\t{string.Join(" ", parts)}\t{sb}\t{string.Join(" ", p4)}\t{string.Join(" ", p8)}");
             }
         }
     }

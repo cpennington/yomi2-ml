@@ -12,6 +12,7 @@ import torch
 ap = argparse.ArgumentParser()
 ap.add_argument("path"); ap.add_argument("--hidden", type=int, default=128); ap.add_argument("--wd", type=float, default=1e-3)
 ap.add_argument("--epochs", type=int, default=60); ap.add_argument("--seed", type=int, default=0)
+ap.add_argument("--labels", default="full", help="full, m8 or m4: train on the option scores from all, the first 8 or the first 4 repeats (data files written with the extra fields); held-out scoring is always against the full scores")
 a = ap.parse_args()
 torch.manual_seed(a.seed)
 rows = []
@@ -21,17 +22,24 @@ for line in open(a.path):
     opts = [(int(x), float(v)) for x, v in (t.split(":") for t in f[3].split())]
     if len(opts) < 2: continue
     ij = [t.split(":") for t in f[4].split()]
-    rows.append((f[1], int(f[0]), opts, [int(i) for i, _ in ij], [float(v) for _, v in ij]))
+    train_opts = opts
+    if a.labels != "full":
+        if len(f) < 7: continue
+        extra = f[5] if a.labels == "m4" else f[6]
+        train_opts = [(int(x), float(v)) for x, v in (t.split(":") for t in extra.split())]
+        if len(train_opts) < 2: continue
+    rows.append((f[1], int(f[0]), opts, [int(i) for i, _ in ij], [float(v) for _, v in ij], train_opts))
 NA = max(x for r in rows for x, _ in r[2]) + 1
 NF = max(i for r in rows for i in r[3]) + 1
 games = sorted({r[1] for r in rows}); held = set(games[int(len(games) * 0.9):])
 print(f"{len(rows)} rows, {NA} actions, {NF} features, held-out games {len(held)} of {len(games)}")
 
 
-def build(rs):
+def build(rs, train=False):
     X = np.zeros((len(rs), NF), np.float32); Y = np.zeros((len(rs), NA), np.float32); M = np.zeros((len(rs), NA), bool)
-    for k, (_, _, opts, ci, cv) in enumerate(rs):
+    for k, (_, _, opts, ci, cv, topts) in enumerate(rs):
         X[k, ci] = cv
+        if train: opts = topts
         mean = np.mean([s for _, s in opts])
         for x, s in opts: Y[k, x] = (s - mean) / 10; M[k, x] = True
     return torch.from_numpy(X), torch.from_numpy(Y), torch.from_numpy(M)
@@ -64,9 +72,9 @@ def score(pred, Y, M):
 
 for ph, name in (("12", "main"), ("31", "combo")):
     tr = [r for r in rows if r[0] == ph and r[1] not in held]; te = [r for r in rows if r[0] == ph and r[1] in held]
-    Xtr, Ytr, Mtr = build(tr); Xte, Yte, Mte = build(te)
+    Xtr, Ytr, Mtr = build(tr, train=True); Xte, Yte, Mte = build(te); _, Ytf, Mtf = build(tr)
     for hidden in (0, a.hidden):
         f = fit(Xtr, Ytr, Mtr, hidden)
         r2, hit, rnd = score(f(Xte), Yte, Mte)
-        r2t, hitt, _ = score(f(Xtr), Ytr, Mtr)
+        r2t, hitt, _ = score(f(Xtr), Ytf, Mtf)
         print(f"{name} {'linear' if hidden == 0 else f'mlp{hidden}'}: train {len(tr)} held-out {len(te)}  held-out R2 {r2:+.3f}, picks the best {hit:.1%} (random {rnd:.1%}); train R2 {r2t:+.3f}, picks {hitt:.1%}", flush=True)
