@@ -29,6 +29,7 @@ speed change alters the games or the math (TF32, bf16 and so on), it does.
    Change: what is different now, with exact flags/values (old -> new).
    Why: the evidence or the decision (who decided, which test).
    Result: what happened (panel / vs Hard / exploiter numbers, with game counts or "pending").
+   Hypothesis: (queue jobs, written when the job is added) what it tests, the prediction, and what result confirms or refutes it.
    ```
 
 2. If the change starts a new island or alters a running one, update the [Island index](#island-index) row too.
@@ -845,3 +846,7 @@ Tags: island R (its round 1 failed at once on 2026-12-19 22:09, "unrecognized ar
 Change: league_two_pop.py has the three flags and hands them to the main stages only (exploiter stages play one target and keep their pool as before). No other island changes.
 Why: R never trained; the supervisor kept retrying and the queue took the slots. Found when Cale asked why so few island rounds had run.
 Result: pending (R round 1 start).
+
+### 2026-12-20: hypothesis for queue job 0001-cf-heads (counterfactual heads), added after the fact
+Tags: queue job 0001-cf-heads (cf-ctrl, cf-main, cf-both from E r25)
+Hypothesis: the main-phase and combo choices are near random because the outcome-only reward gives them little credit; a head trained on three-combat counterfactual outcomes shapes the shared trunk so the policy's choices there improve. Predict: cf-main raises the held-out "policy's best option is the measured best" rate in the main phase from about 32% (E r25) to at least 40%, cf-both also raises it for combo plays (44% now), with panel mean and vs Hard within 0.01 of cf-ctrl. Refuted if the rate stays under 36% after 500 iterations, or if the panel falls by more than 0.01.
