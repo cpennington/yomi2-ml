@@ -850,3 +850,8 @@ Result: pending (R round 1 start).
 ### 2026-12-20: hypothesis for queue job 0001-cf-heads (counterfactual heads), added after the fact
 Tags: queue job 0001-cf-heads (cf-ctrl, cf-main, cf-both from E r25)
 Hypothesis: the main-phase and combo choices are near random because the outcome-only reward gives them little credit; a head trained on three-combat counterfactual outcomes shapes the shared trunk so the policy's choices there improve. Predict: cf-main raises the held-out "policy's best option is the measured best" rate in the main phase from about 32% (E r25) to at least 40%, cf-both also raises it for combo plays (44% now), with panel mean and vs Hard within 0.01 of cf-ctrl. Refuted if the rate stays under 36% after 500 iterations, or if the panel falls by more than 0.01.
+
+### 2026-12-20: hypothesis for queue jobs 0383, 0384, 0385 (exploiter from an established net), target changed to D r43
+Tags: queue jobs eh-d-from-e, eh-d-from-f, eh-d-from-l
+Change: the three jobs' fixed target is D's round-43 main (was round 39), so they compare directly with the random-start runs eh-d-long (0380), eh-d-s2 and eh-d-s3 (0382), which attack r43. Starts: E r25, F r25 and L r29 mains; 3,000 iterations each, seed 1.
+Hypothesis: an exploiter that starts from a trained net, not a random one, reaches a higher win rate against D's main sooner (Cale: exploiters gain only fractions of a point early, so a head start should help). Predict: at 500 iterations at least 20% (random start: 11 to 16%), at 3,000 iterations at least 28% (random: 20 to 23%). Refuted if a trained start is within 3 points of the random-start curve at 500 and 3,000 iterations. Which start is best (E, F, L) is the second question.
