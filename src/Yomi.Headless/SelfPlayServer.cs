@@ -125,6 +125,7 @@ public static class SelfPlayServer
         var search = new OpenerSearch(enc);
         // --cf-out file --cf-p 0.03 --cf-reps 6 [--cf-eps 0.1]: at a share of the net seats' in-between decisions, play every option forward to the next combat with the builtin AI
         // (Counterfactual.Branch) and write the rows, with the move the net chose, to <file>.<pid>. The games themselves are unchanged.
+        string gameEndOut = Environment.GetEnvironmentVariable("YOMI_GAMEEND_OUT") is { Length: > 0 } ge ? $"{ge}.{Environment.ProcessId}" : null;
         string cfOut = opts.GetValueOrDefault("cf-out", null);
         double cfP = double.Parse(opts.GetValueOrDefault("cf-p", "0.03"), System.Globalization.CultureInfo.InvariantCulture);
         int cfReps = int.Parse(opts.GetValueOrDefault("cf-reps", "6"));
@@ -188,6 +189,12 @@ public static class SelfPlayServer
                 }
             }
             results.Add([s.Game, s.Setup.Seed, winner, s.G.turnNumber, (int)s.Setup.C0, (int)s.Setup.C1, (int)s.Setup.G0, (int)s.Setup.G1]);
+            if (gameEndOut != null)   // YOMI_GAMEEND_OUT (2026-12-20): how each game ended, for the time-over count: seed winner turn moves life0 life1 reshuffles0 reshuffles1 hand0 hand1 deck0 deck1
+            {
+                var p0 = s.G.players[0]; var p1 = s.G.players[1];
+                var w = Counterfactual.Writer(gameEndOut);
+                lock (w) w.WriteLine($"{s.Setup.Seed}\t{winner}\t{s.G.turnNumber}\t{s.Moves}\t{p0.life}\t{p1.life}\t{p0.reshuffledDeckTimes}\t{p1.reshuffledDeckTimes}\t{p0.Hand.Count}\t{p1.Hand.Count}\t{p0.Deck.Count}\t{p1.Deck.Count}");
+            }
             return winner;
         }
         // Advance a game until a net seat must decide; returns that decision or null when the game is over.

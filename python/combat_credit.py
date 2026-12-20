@@ -25,13 +25,14 @@ def collect(a):
     work = tempfile.mkdtemp(prefix="credit-", dir=os.environ.get("YOMI_TMP") or None)   # YOMI_TMP: a folder on a roomier drive
     hub = Hub(workdir=work); dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     net = load_net(path, hub.F, hub.A, dev)
-    matches = [("builtin", seat, a.games, a.seed + 10_000 * seat) for seat in (0, 1)]
+    matches = [(a.opp, seat, a.games, a.seed + 10_000 * seat) for seat in (0, 1)]   # --opp: "builtin" (Hard) or a net's .pt
     specs, lseat, opp, wjob = plan(matches, a.workers, 4.0, is_net=lambda o: o.endswith(".pt"))
     res, rows = hub.play(net, specs, lseat, opp, k=64, record=True, seed=a.seed, dense=False)
     n = len(rows["key"])
     X = densify(rows["fs"], torch.arange(n, device=dev), hub.F)[:, :NF_PUBLIC].half().cpu()
     torch.save(dict(X=X, key=torch.from_numpy(rows["key"]), actor=torch.from_numpy(rows["actor"]), a=rows["a"].cpu(), m=rows["m"].cpu(),
-                    winner=[(r["winner"], r.get("c0"), r.get("c1")) for r in res], net=path), a.out)
+                    winner=[(r["winner"], r.get("c0"), r.get("c1")) for r in res], net=path, opp=a.opp,
+                    result={r["worker"] * 1_000_000 + r["game"]: dict(r) for r in res}), a.out)   # result: per row key (as full_stream keys games), the engine's result fields
     print(f"{name}: {n:,} decisions in {len(res)} games -> {a.out}", flush=True)
     hub.close()
     import shutil; shutil.rmtree(work, ignore_errors=True)
@@ -59,6 +60,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("collect"); c.add_argument("--net", required=True); c.add_argument("--games", type=int, default=256); c.add_argument("--workers", type=int, default=16)
     c.add_argument("--seed", type=int, default=99_000_000); c.add_argument("--out", required=True)
+    c.add_argument("--opp", default="builtin", help="the opponent: builtin (the Hard AI) or a net's .pt path")
     l = sub.add_parser("layout"); l.add_argument("--rows", required=True)
     a = ap.parse_args()
     os.makedirs(os.path.dirname(getattr(a, "out", "") or "x") or ".", exist_ok=True)
