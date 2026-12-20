@@ -321,6 +321,8 @@ def main():
             pf = f"{a.out.rstrip('/').rstrip(os.sep)}.{p}-args"
             if os.path.exists(pf):
                 extra = extra + open(pf).read().split()
+            elif p == "reader":   # 2026-12-20 (Cale): the standard main recipe without the file (P, Q and R had none and trained with the oracle critic on and no dormant-unit checks)
+                extra = extra + ["--no-critic", "--dormant-every", "50"]
             if "steady" not in pops:
                 magnet = ["--magnet", target[p]]   # one population: the previous round's reader best (EMA if it won), fixed within the stage
             else:

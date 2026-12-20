@@ -872,3 +872,9 @@ Tags: every island without a `data/full/<island>.pops` file (none is running; N,
 Change: without `<out>.pops`, league_two_pop.py trains the reader population only (before: steady and reader). To train both, the file must say "steady reader". Files that say "reader" behave as before.
 Why: a missing file silently trained a steady main and exploiter on four new islands (N, P, Q, R).
 Result: no effect on running islands (all have files).
+
+### 2026-12-20: islands P, Q, R train mains with the standard recipe (--no-critic --dormant-every 50 are the default without a reader-args file)
+Tags: island P from round 4, Q from round 3, R from round 1 (P and Q rounds 1 to 3 and 1 to 2 had the old settings)
+Change: league_two_pop.py adds `--no-critic --dormant-every 50` to a reader main when `<out>.reader-args` is missing (E, D, J and the other islands have that file with these flags; the file still replaces the default). Before, P, Q and R had no file, so their mains trained with the oracle critic on (`no_critic` False) and no dormant-unit checks (`dormant_every` 0).
+Why: Cale asked whether other standard settings are applied by hand. A diff of the stored configs of E r25, D r43 and J r35 against P r3 and Q r2 shows only these two differences besides the intended LR floor and the P/Q/R-only flags; the character adapters differ between D and E, so they are island-specific.
+Result: pending. Not comparable across the change: P and Q's first rounds had a critic; from here P, Q and E train the same way, which is what P as the control for R needs.
