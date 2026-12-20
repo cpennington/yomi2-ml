@@ -10,6 +10,8 @@ seen=0
 # A game is running if a process is named like $GAMES (Madden) or runs from a Steam library (...\steamapps\common\..., any Steam game; Cale 2026-12-12)
 game_running() {
   tasklist //fo csv //nh 2>/dev/null | grep -qiE "$GAMES" && return 0
+  # Steam itself says which game is running (HKCU\Software\Valve\Steam RunningAppID, 0 when none): any Steam game, also ones that hide their process path (eFootball)
+  [ "$(powershell -NoProfile -Command "(Get-ItemProperty 'HKCU:\Software\Valve\Steam').RunningAppID" 2>/dev/null | tr -d '\r')" -gt 0 ] 2>/dev/null && return 0
   [ -n "$(powershell -NoProfile -Command "Get-Process | Where-Object { \$_.Path -match 'steamapps.common' } | Select-Object -First 1 -ExpandProperty Name" 2>/dev/null | tr -d '\r')" ]
 }
 while true; do

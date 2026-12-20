@@ -916,3 +916,9 @@ Change: eFootball's process hides its executable path, so the watcher's Steam-li
 Result: training was paused by hand at 13:21 (`trainctl pause`); lifted when the game closes.
 
 Addendum to 0004-cf-labels (2026-12-20, Cale: "do we need more variety of games, not more samples within the games?"): the data lines have no game identity (field 1 is a slot number within a batch, so 64 values cover 12,000 games), so I could not test it on job 0003's file. The engine now writes the game's seed as field 8, cf_small.py groups and splits by it, and the job adds two runs on 20,000 training rows, one spread over many games and one made of whole games. Hypothesis: rows from the same game are correlated, so 20,000 spread rows give a higher held-out R² than 20,000 clumped rows (a difference above 0.05 on the main phase); if they match, the number of games is not what limits the models and the next step is the label noise, not variety. The data still all comes from one net against Hard; opponent and net variety need data from the league's games (training-time collection).
+
+### 2026-12-20: the game watcher asks Steam which game is running (scripts/gamewatch.sh; Cale: "I thought we were watching for any steam game running")
+Tags: scripts/gamewatch.sh
+Change: besides the name list and the Steam-library path check, the watcher now reads Steam's `RunningAppID` (HKCU\Software\Valve\Steam; 0 when no game runs), which is set for any Steam game, also ones that hide their process path from other programs (eFootball). Checked: the value is 1665460 while eFootball runs.
+Why: the path check missed eFootball for about 20 minutes (13:00 to 13:21 EST).
+Result: takes effect when the watcher is restarted (the running copy keeps the old checks); training is paused by hand until the game closes.
