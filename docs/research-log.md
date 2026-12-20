@@ -922,3 +922,4 @@ Tags: scripts/gamewatch.sh
 Change: besides the name list and the Steam-library path check, the watcher now reads Steam's `RunningAppID` (HKCU\Software\Valve\Steam; 0 when no game runs), which is set for any Steam game, also ones that hide their process path from other programs (eFootball). Checked: the value is 1665460 while eFootball runs.
 Why: the path check missed eFootball for about 20 minutes (13:00 to 13:21 EST).
 Result: takes effect when the watcher is restarted (the running copy keeps the old checks); training is paused by hand until the game closes.
+Result of 0004-cf-labels (2026-12-20): main-phase linear R² -0.62, -0.55, -0.64 for labels from 4, 8, 16 repeats (MLP -0.81, -0.74, -0.65); 20,000 spread rows -0.86 against clumped -0.69 (MLP -0.64 against -0.70); best-option rates 34 to 37.5% (random 33 to 34%); identical-row retrains differ by up to 0.9 in R². Neither hypothesis held. See docs/results/2026-12-20-cf-label-noise.md.
