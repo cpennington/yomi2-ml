@@ -28,6 +28,9 @@ public static class Counterfactual
     /// YOMI_CF_PRUNE=m: after 3 repeats, stop repeating options whose mean three-combat balance is more than m life below the best option's (they keep their 3 repeats).</summary>
     static readonly bool Short = Environment.GetEnvironmentVariable("YOMI_CF_SHORT") == "1";
     static readonly double Prune = double.TryParse(Environment.GetEnvironmentVariable("YOMI_CF_PRUNE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pm) ? pm : 0;
+    /// <summary>YOMI_CF_DETERMINIZE=1: each repeat starts from a copy in which the cards the branching seat cannot see (the opponent's unrevealed hand and deck, its own deck order) are redrawn
+    /// (OpenerSearch.Determinize), the same redraw for every option of that repeat; the score then estimates the average over what the seat does not know, not the one deal that happened.</summary>
+    static readonly bool Det = Environment.GetEnvironmentVariable("YOMI_CF_DETERMINIZE") == "1";
     static long Now() => System.Diagnostics.Stopwatch.GetTimestamp();
     static bool IsOpener(string phase) => phase == "25" || phase == "26";
     public static bool Eligible(Actions.Decision d, int seat) => d.Actor == seat && d.Target == seat && !IsOpener(d.Phase) && d.Moves.Count >= 2;
@@ -44,7 +47,7 @@ public static class Counterfactual
             {
                 if (drop[oi]) continue;
                 long t0 = Now();
-                var c = new YRulesGame(g, false, false);   // a copy of the real state, hidden cards included
+                var c = Det ? OpenerSearch.Determinize(g, seat, new Random(unchecked(seed * 131 + g.turnNumber * 17 + r))) : new YRulesGame(g, false, false);   // a copy of the real state, hidden cards included (or redrawn)
                 Interlocked.Add(ref TCopy, Now() - t0); Interlocked.Increment(ref NCopy);
                 var crng = new Random(unchecked(seed * 31 + g.turnNumber * 7 + r));
                 double l0 = g.players[seat].life, l1 = g.players[1 - seat].life;
