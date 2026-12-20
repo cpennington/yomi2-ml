@@ -214,12 +214,14 @@ def main():
     log = RunLog(a.out, config=vars(a), game="full")
     size = ["--hidden", str(a.hidden), "--layers", str(a.layers)]
     pops = {"steady": ["--feature-limit", str(STEADY_LIMIT)], "reader": []}
-    pf0 = a.out.rstrip("/").rstrip(os.sep) + ".pops"   # <out>.pops: "reader" = one population (the reader main and its exploiter only; the
+    pf0 = a.out.rstrip("/").rstrip(os.sep) + ".pops"   # <out>.pops: "reader" (the default without the file) = one population (the reader main and its exploiter only; the
     if a.mains:
         pops = {m.split("=", 1)[0]: [] for m in a.mains}
     elif os.path.exists(pf0):                         # steady nets stay in the pool as opponents); read at the start of each run
         keep = open(pf0).read().split()
         pops = {p: v for p, v in pops.items() if p in keep}
+    else:   # 2026-12-20 (Cale): reader only unless a .pops file says "steady reader"; a missing file used to mean both and trained steady nets on four new islands
+        pops = {p: v for p, v in pops.items() if p == "reader"}
     target = {p: a.init for p in pops}
     for m in a.mains:
         target[m.split("=", 1)[0]] = m.split("=", 1)[1]

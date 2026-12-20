@@ -866,3 +866,9 @@ Tags: island N from round 3, P from round 4, Q from round 3, R from round 1
 Change: `data/full/gems8.pops`, `exabP.pops`, `exabQ.pops`, `exabR.pops` now say "reader", as every other island's file does (league_two_pop.py reads `<out>.pops` at the start of each run). Before, those four had no file, so each round also trained a steady main and a steady exploiter (feature limit 1,413 inputs). With one population the reader's magnet is the previous round's reader best, not the steady main (`--anchor` has no effect then); the steady nets already made stay in the pools as opponents.
 Why: the steady population was dropped from every island after round 1 (research log, D r2 onward), but N, P, Q and R were created later without the .pops file, so they kept training it: about half of each round's stages. Found when Cale asked why N has both.
 Result: pending. P's rounds 1 to 3 and Q's rounds 1 to 2 had steady stages and the old magnet; their later rounds are reader-only, for both arms alike, so the P/Q exploiter A/B stays comparable from here.
+
+### 2026-12-20: reader only is the default; a steady population needs a .pops file that says so (league_two_pop.py; Cale)
+Tags: every island without a `data/full/<island>.pops` file (none is running; N, P, Q, R got files earlier today)
+Change: without `<out>.pops`, league_two_pop.py trains the reader population only (before: steady and reader). To train both, the file must say "steady reader". Files that say "reader" behave as before.
+Why: a missing file silently trained a steady main and exploiter on four new islands (N, P, Q, R).
+Result: no effect on running islands (all have files).
