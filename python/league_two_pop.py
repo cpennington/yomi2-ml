@@ -172,6 +172,9 @@ def main():
     ap.add_argument("--belief-aux", type=float, default=0,
                     help="full_stream --belief-aux for every stage (needs --oracle-from): a hand-guesser head trained "
                          "with the policy")
+    ap.add_argument("--group-mix", default="", help="full_stream --group-mix for the main stages (the opponent pool by groups; island R, python/elite.py)")
+    ap.add_argument("--group-picks", default="", help="full_stream --group-picks for the main stages")
+    ap.add_argument("--elite-list", default="", help="full_stream --elite-list for the main stages (python/elite.py's JSON file)")
     ap.add_argument("--eval-every", type=int, default=10, help="iterations between evals in every stage")
     ap.add_argument("--eval-games", type=int, default=0,
                     help="games per eval opponent in every stage (0: 256 for exploiters, 512 for mains; small for a smoke test)")
@@ -324,7 +327,8 @@ def main():
             if a.lr_sched:
                 lr = ["--lr-sched", a.lr_sched + "," + str(lr_stage(a.lr_file, main_out))]
             run(["--init", target[p], *size, *extra, *magnet, *lr, "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-frac", str(a.league_frac),
-                 "--league-uniform", str(a.league_uniform), "--hard-frac", str(a.hard_frac), "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
+                 "--league-uniform", str(a.league_uniform), "--hard-frac", str(a.hard_frac),
+                 *(["--group-mix", a.group_mix, "--elite-list", a.elite_list] + (["--group-picks", a.group_picks] if a.group_picks else []) if a.group_mix else []), "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
                  "--pool", *dict.fromkeys(mains + [target[q] for q in pops] + exploiters), "--field", *FIELD,
                  "--iters", str(a.main_iters), "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games or 512)], main_out)
             if a.lr_sched:
