@@ -37,3 +37,23 @@ def test_job_comment_skips_bookkeeping_lines():
     open(p, "w").write("# owner-session: session_x\n# expect: 1.3\n# What it tests: a head start.\n# Second line.\ncd /d/x\n")
     c = dashboard.read_job(p)["comment"]
     assert c.startswith("What it tests") and "session_x" not in c and "1.3" not in c, c
+
+
+def test_job_import_drops_rows_of_vanished_scripts():
+    import sqlite3
+    sys.path.insert(0, ROOT)
+    from yomi import db as ydb
+    d = tempfile.mkdtemp(); q = os.path.join(d, "data", "full", "queue"); os.makedirs(q)
+    open(os.path.join(q, "0001-a.sh"), "w").write("# owner-session: s\n# What a tests.\ncd x\n")
+    c = sqlite3.connect(":memory:")
+    c.execute("CREATE TABLE jobs(id TEXT PRIMARY KEY, state TEXT, file TEXT, description TEXT, expect TEXT, owner TEXT, result TEXT, mtime REAL, meta TEXT)")
+    c.execute("INSERT INTO jobs(id, state, file) VALUES('0360-gone', 'pending', 'data/full/queue/0360-gone.sh')")
+    c.execute("INSERT INTO jobs(id, state, file, result) VALUES('0361-kept', 'done', 'data/full/queue/done/0361-kept.sh', 'r')")
+    old = (ydb.ROOT, ydb.F); ydb.ROOT, ydb.F = d, os.path.join(d, "data", "full")
+    try:
+        ydb.import_jobs(c)
+    finally:
+        ydb.ROOT, ydb.F = old
+    ids = {r[0] for r in c.execute("SELECT id FROM jobs")}
+    assert ids == {"0001-a", "0361-kept"}, ids
+    assert c.execute("SELECT description FROM jobs WHERE id='0001-a'").fetchone()[0] == "What a tests."

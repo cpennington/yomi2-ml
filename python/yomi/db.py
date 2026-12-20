@@ -790,6 +790,10 @@ def import_jobs(db):
             meta = json.dumps(dashboard.read_job(f, ROOT), default=str)
             db.execute("INSERT OR REPLACE INTO jobs(id, state, file, description, expect, owner, result, mtime, meta) VALUES(?,?,?,?,?,?,?,?,?)",
                        (jid, state, os.path.relpath(f, ROOT).replace("\\", "/"), desc, g("expect"), g("owner-session"), rtxt, os.path.getmtime(f), meta))
+    # 2026-12-20: a job whose script was renamed or removed (and that never produced a result) left its row behind, with its old description, pending forever
+    for jid, f, res in db.execute("SELECT id, file, result FROM jobs").fetchall():
+        if res is None and not os.path.exists(os.path.join(ROOT, f)):
+            db.execute("DELETE FROM jobs WHERE id=?", (jid,))
 
 
 def parse_research_log(text):
