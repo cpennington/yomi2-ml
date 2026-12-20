@@ -33,6 +33,7 @@ return cmd switch
     "encbench" => EncBench.Run(opts, SetupFor, FindRepoRoot()),
     "loopbench" => LoopBench.Run(opts, SetupFor, FindRepoRoot()),
     "copybench" => CopyBench.Run(opts, SetupFor),
+    "counterfactual" => Counterfactual.Run(opts, SetupFor),
     "aicheck" => Yomi.Headless.FastAI.AICheck.Run(opts, SetupFor),
             "aiprof" => Yomi.Headless.FastAI.AIProf.Run(opts, SetupFor),
     "imitate-dump" => ImitateDump.Run(opts, SetupFor, FindRepoRoot()),
