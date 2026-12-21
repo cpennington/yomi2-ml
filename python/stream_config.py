@@ -94,10 +94,7 @@ def build_parser():
                     help="stop once this many evals in a row have not beaten best.pt (0: always run --iters, "
                          "which is then a cap)")
     ap.add_argument("--min-iters", type=int, default=0, help="--patience never stops a run before this iteration")
-    ap.add_argument("--stop-target", default="", metavar="WINDOW,EPS,TOP",
-                    help="exploiters (2026-12-21, exploit_rule.stage_stop): stop when the mean win rate against --field target over the last WINDOW iterations beats the WINDOW before by no more "
-                         "than EPS, or reaches TOP; --iters is then a cap")
-    ap.add_argument("--group-exploiters", action="store_true", help="with --group-mix: every exploiter net counts as snap, not only files named snapshot.pt (the per-round exploiters are last.pt)")
+    ap.add_argument("--group-exploiters", action="store_true", help="with --group-mix: every exploiter net counts as snap, not only files named snapshot.pt (H's and E's old per-round exploiters are last.pt; island S)")
     ap.add_argument("--eval-games", type=int, default=512, help="games vs Hard AI per seat")
     ap.add_argument("--init", default=None)
     ap.add_argument("--init-seed", type=int, default=None, help="seed of the random initial weights of a net without --init (default: --seed). --seed also sets the games' seeds, which the hub holds below 2^31 (seed < 21)")

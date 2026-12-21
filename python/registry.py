@@ -83,10 +83,10 @@ ISLANDS = {
     # (python/elite.py: hard / elite / snapshots / recent / self shares, data/full/GROUPMIX), not one hardness-weighted list that this stage's own checkpoints fill.
     "R": dict(dir=f"{F}/exabR", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, inherit=(f"{F}/seedE", 25), elite=True),
     "Q": dict(dir=f"{F}/exabQ", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, inherit=(f"{F}/seedE", 25), fast_exploit=True),
-    # S (2026-12-21, Cale): can the group pool push past the best old nets? H's round-8 main (panel 0.877, the best with E's round 10) continued at the LR floor with R's group pool and a new exploiter
-    # every round that starts from a strong net (the elite list's members in turn) and trains until its win rate against the main is flat or reaches 80%. History: H's rounds and E's 1-4.
+    # S (2026-12-21, Cale): can the group pool push past the best old nets? H's round-8 main (panel 0.877, the best with E's round 10) continued at the LR floor with R's group pool and an exploiter
+    # that starts from a strong net, keeps training across rounds until its win rate against the main is flat or reaches 80%, and only then resets to the next strong net of the elite list. History: H's rounds and E's 1-4.
     "S": dict(dir=f"{F}/exabS", seed=f"{F}/forkH/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=[(f"{F}/forkH", 8), (f"{F}/seedE", 4)], elite=True,
-              fast_exploit=True, elite_exploit=True),
+              elite_exploit=True),
     "F": dict(dir=f"{F}/zero", seed=f"{F}/randln/net.pt", first=1, anchor=True, isolated=True, nobase=True),   # nobase: not even the BASE nets   # nobase: not even the BASE nets   # the fresh-start league (2026-12-09): LayerNorm imitation net
 }
 

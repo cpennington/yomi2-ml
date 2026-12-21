@@ -812,15 +812,6 @@ class Trainer:
         else:
             self.since_best += 1
             stop = a.patience > 0 and self.since_best >= a.patience and it >= a.min_iters
-        if stop:
-            self.stop_why = f"no new best in {self.since_best} evals"
-        if a.stop_target:   # 2026-12-21 (Cale): an exploiter trains until its win rate against the main is flat or high enough
-            import exploit_rule
-            w, eps, top = a.stop_target.split(",")
-            self.target_hist = getattr(self, "target_hist", []) + [ev["vs_target"]]
-            why = exploit_rule.stage_stop(self.target_hist, max(1, int(w) // a.eval_every), float(eps), float(top))
-            if why:
-                stop = True; row["stop_target"] = why; self.stop_why = f"win rate against the target: {why}"
         return msg, stop
 
     # --- logging ----------------------------------------------------------------------------------------------
@@ -883,7 +874,7 @@ class Trainer:
                             **{k: v for k, v in row.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
             paused = 0.0
             if stop:
-                print(f"{self.stop_why}: stopping at iteration {it}", flush=True)
+                print(f"no new best in {self.since_best} evals: stopping at iteration {it}", flush=True)
                 break
         self.save_policy(os.path.join(a.out, "last.pt")); self.save_ema()
         self.log.finish()   # the stage is finished in the run database (it used to be inferred from last.pt by the supervisor)

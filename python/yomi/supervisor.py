@@ -297,9 +297,9 @@ class Supervisor:
             extra += ["--exploit-rule", "variable"]
         if registry.ISLANDS[I].get("elite"):
             extra += ["--group-mix", mix, "--elite-list", ef]
-        if registry.ISLANDS[I].get("elite_exploit"):   # 2026-12-21 (Cale, island S): a new exploiter every round from a strong net, trained until a plateau (500 iterations gain at most 2 points) or 80%, at most 3000 iterations
-            exi = 3000
-            extra += ["--exploit-from-elite", "--exploit-stop", "500,0.02,0.8", "--group-exploiters"]
+        if registry.ISLANDS[I].get("elite_exploit"):   # 2026-12-21 (Cale, island S): the exploiter keeps its weights across rounds and resets only when its run ends (a plateau, or 80%), to a strong net
+            k = extra.index("--main-exploit-start"); extra[k + 1] = "elite"; extra[extra.index("--exploit-init") + 1] = "start"
+            extra += ["--me-top", "0.8", "--me-reset-p", "1", "--group-exploiters"]
         try:   # 2026-12-15: opponents by skill with the dealt character and gem, per island (python -m yomi charopps on <island> [beta]; default off)
             import charskill
             co = charskill.beta(I)

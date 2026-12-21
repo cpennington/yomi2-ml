@@ -128,7 +128,7 @@ def main():
     ap.add_argument("--league-exploiters", type=int, default=0, help="league exploiters per round: restarted from --init, trained against the latest mains of every population and the earlier ones, then added to the pool")
     ap.add_argument("--cap-loss", action="store_true", help="every stage: a game that reaches the move cap is a loss for both seats (full_stream --cap-loss)")
     ap.add_argument("--main-exploit-start", default="",
-                    help="AlphaStar-style main exploiters: each population's exploiter starts from this fixed outside net (not from the main it attacks), keeps training "
+                    help="AlphaStar-style main exploiters: each population's exploiter starts from this fixed outside net, or 'elite': the members of --elite-list in turn, one per reset (not from the main it attacks), keeps training "
                          "across rounds in chunks of --exploit-iters against the current main, and only when its win rate reaches --me-threshold, or has stopped "
                          "improving (see --me-window), is a snapshot of it added to the pool and the exploiter reset to this net")
     ap.add_argument("--me-threshold", type=float, default=0.7, help="main exploiter: snapshot and reset once its last eval win rate against the main reaches this")
@@ -141,8 +141,8 @@ def main():
     ap.add_argument("--exploit-rule", choices=["classic", "variable"], default="classic",
                     help="main exploiters: classic = snapshot and reset at --me-threshold, or when stable, or at the chunk cap; variable (2026-12-16, python/exploit_rule.py) = snapshot at 70%% but keep "
                          "training until a plateau (or 90%%), a second snapshot if 5 points stronger, then reset to a random net with probability 25%%, otherwise carry on with the same weights against the next main")
-    ap.add_argument("--exploit-from-elite", action="store_true", help="every round's exploiter is new and starts from a member of --elite-list, a different one each round (exploit_rule.start_net; 2026-12-21, island S)")
-    ap.add_argument("--exploit-stop", default="", help="full_stream --stop-target for the exploiter stages (WINDOW,EPS,TOP); --exploit-iters is then a cap")
+    ap.add_argument("--me-top", type=float, default=0.9, help="variable rule: a run ends once the win rate against the main reaches this")
+    ap.add_argument("--me-reset-p", type=float, default=0.25, help="variable rule: probability that a finished run resets (1: always)")
     ap.add_argument("--group-exploiters", action="store_true", help="full_stream --group-exploiters for the main stages")
     ap.add_argument("--me-floor", type=float, default=0.0, help="main exploiter: a snapshot taken because it was stable or hit the chunk cap only joins the pool if its win rate is at least this (reset either way)")
     ap.add_argument("--le-threshold", type=float, default=0.7, help="a league exploiter is snapshotted into the pool (and reset) once its win rate against every population's latest main reaches this")
@@ -244,14 +244,13 @@ def main():
                 print(f"round {r}: main exploiter {p}: {me['cont']} is gone; starts from a fresh random net, counters reset", flush=True)
                 me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None}; gen += 1
             rnd_init = bool(a.main_exploit_start) and a.exploit_init == "random" and not cont   # a fresh random net: no --init, its own seed per reset
-            ex_start = target[p]
-            if a.exploit_from_elite and not a.main_exploit_start:
+            me_start = a.main_exploit_start
+            if me_start == "elite" and not cont:   # 2026-12-21 (Cale, island S): every reset starts from the next strong net of the elite list
                 import exploit_rule
-                ex_start = exploit_rule.start_net([m["path"] for m in json.load(open(a.elite_list))["members"]], r, os.path.relpath(a.out), target[p])
-                row[f"{p}_exploit_start"] = ex_start
-                print(f"round {r}: exploiter vs {p} starts from {ex_start}", flush=True)
-            run([*(["--layernorm", "--init-seed", str(1000 * gen + 100 * list(pops).index(p) + 11)] if rnd_init else ["--init", cont or a.main_exploit_start] if a.main_exploit_start else ["--init", ex_start]),
-                 *(["--stop-target", a.exploit_stop] if a.exploit_stop else []),
+                me_start = exploit_rule.start_net([m["path"] for m in json.load(open(a.elite_list))["members"]], gen, os.path.relpath(a.out), target[p])
+                row[f"{p}_exploit_start"] = me_start
+                print(f"round {r}: main exploiter {p} number {gen + 1} starts from {me_start}", flush=True)
+            run([*(["--layernorm", "--init-seed", str(1000 * gen + 100 * list(pops).index(p) + 11)] if rnd_init else ["--init", cont or me_start] if a.main_exploit_start else ["--init", target[p]]),
                  *size, "--pool", target[p], *recipe_argv("exploiter"), "--field", f"target={target[p]}",
                  *(["--lr", str(a.exploit_lr)] if a.exploit_lr else []),
                  "--iters", str(a.exploit_iters), "--games", str(a.games), "--eval-every", str(a.eval_every),
@@ -267,7 +266,7 @@ def main():
                     import exploit_rule
                     snap_chunk = (me.get("snaps") or {}).get("@chunk")   # the chunk number of the last snapshot (kept in exploit_snap under the scope "@chunk")
                     dec = exploit_rule.decide(hist, me.get("snap"), a.me_floor, f"{os.path.basename(a.out)}-{p}-{gen}", a.me_threshold,
-                                              snap_age=(chunks - snap_chunk) if snap_chunk is not None else (99 if me.get("snap") is not None else None))   # a snapshot from before this rule has no chunk number: counts as old
+                                              snap_age=(chunks - snap_chunk) if snap_chunk is not None else (99 if me.get("snap") is not None else None), top_at=a.me_top, reset_p=a.me_reset_p)   # a snapshot from before this rule has no chunk number: counts as old
                     done, reset, keep, snap = dec["done"], dec["reset"], dec["snapshot"] is not None, (last_wr if dec["snapshot"] else me.get("snap"))
                     if keep:
                         snap_chunk = chunks
@@ -288,7 +287,7 @@ def main():
                                            "win_rate": last_wr, "round": r, "gen": gen + 1 if done else gen})
                 print(f"round {r}: main exploiter {p} chunk {chunks}, win rate against the main {last_wr:.3f}: "
                       + ((f"snapshot added to the pool ({why})" if keep else f"not added to the pool ({why or 'too weak'})")
-                         + ((", reset to a random net" if a.exploit_init == "random" else ", reset to the outside start net") if reset else
+                         + ((", reset to a random net" if a.exploit_init == "random" else ", reset to the next strong net" if a.main_exploit_start == "elite" else ", reset to the outside start net") if reset else
                             ", run over, keeps its weights for the next main" if done else ", keeps training")), flush=True)
             else:
                 exploiters.append(os.path.join(ex_out, "last.pt"))
