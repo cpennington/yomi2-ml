@@ -2,11 +2,14 @@
 would change depending on the matchup and the game state".)
 
   python python/ledger_cond.py data/full/exp/ledger/E-*.pt [--out data/full/exp/ledger/cond.npz]
+  python python/ledger_cond.py --db 400000      # the newest rows training logged (python/ledger_log.py); the supervisor runs this after each
+                                                # island round: a learning curve, then the fitted prices into yomi.db's blobs table ("ledger")
 
 Same boundaries and quantities as ledger_fit.py (the learner's state at each combat boundary, game result as the label, 70/30 split by game).
 Compares held-out log-loss of logistic models whose every price may shift with:
   flat      the ledger as in ledger_fit.py
-  stage     x late game (either player reshuffled, or either at 30 life or less) and x the opponent (Hard or a net)
+  stage     x late game (either player reshuffled, or either at 30 life or less). No term for the opponent being Hard or a net
+            (2026-12-21, Cale): a planner does not know who it plays, and that term mostly absorbed the win-rate difference.
   chars     x my character and x the opponent's character (one-hot each, not the pair: about 50 games per pair is too few)
   both      stage and chars
 L2 strength picked on a validation part of the training games. Then prints, from the best model, each character's price of a card in my
@@ -54,8 +57,8 @@ def design(rows, mode):
     Q = np.stack([r[2] for r in rows]); n, k = Q.shape
     blocks = [Q]
     if mode in ("stage", "both"):
-        late = np.array([r[5] for r in rows], np.float32)[:, None]; net = np.array([r[6] for r in rows], np.float32)[:, None]
-        blocks += [Q * late, late, Q * net, net]
+        late = np.array([r[5] for r in rows], np.float32)[:, None]
+        blocks += [Q * late, late]
     if mode in ("chars", "both"):
         mc = np.zeros((n, NC), np.float32); mc[np.arange(n), [r[3] for r in rows]] = 1
         oc = np.zeros((n, NC), np.float32); oc[np.arange(n), [r[4] for r in rows]] = 1
@@ -84,10 +87,58 @@ def logloss(X, y, w, b):
     return float(-np.mean(y * np.log(p + 1e-12) + (1 - y) * np.log(1 - p + 1e-12)))
 
 
+def from_db(n):
+    import ledger_log
+    L = ledger_log.load(n)
+    if L is None:
+        return [], None
+    Q, mc, oc, late, won, grp = L
+    rows = [(0, g, q, int(m), int(o), float(l), 0.0, float(w)) for q, m, o, l, w, g in zip(Q, mc, oc, late, won, grp)]
+    return rows, NAMES
+
+
+NAMES = ["life difference", "my life", "my hand size", "their hand size", "my meter", "their meter", "my edge", "their edge", "me knocked down",
+         "them knocked down", "my storm used", "their storm used", "my deck", "their deck", "my reshuffles", "their reshuffles", "my high blocks",
+         "my low blocks", "my full blocks", "my dodges", "my throws", "my burst held", "their revealed blocks", "their revealed dodges"]
+
+
+def db_main(n):
+    """Refit from training's ledger rows: held-out log-loss of flat, stage and both on a quarter, half and all of the training groups
+    (does the character fit still gain with data?), then the prices of the best model on all rows into blobs("ledger")."""
+    import time
+    rows, names = from_db(n)
+    if len(rows) < 20_000:
+        print(f"ledger: {len(rows)} rows logged so far; waiting for 20,000"); return
+    groups = sorted({r[1] for r in rows}); rng = np.random.default_rng(0); rng.shuffle(groups)
+    test = set(groups[:int(0.3 * len(groups))]); trg = groups[int(0.3 * len(groups)):]
+    te = [r for r in rows if r[1] in test]
+    y = lambda rs: np.array([r[7] for r in rs], np.float32)
+    curve = {}
+    for frac in (0.25, 0.5, 1.0):
+        keep = set(trg[:max(1, int(frac * len(trg)))]); tr = [r for r in rows if r[1] in keep]
+        for mode in ("flat", "stage", "both"):
+            w, b = fit(design(tr, mode), y(tr), 1e-3, steps=200)
+            curve[f"{mode}@{frac}"] = round(logloss(design(te, mode), y(te), w, b), 5)
+        print(f"  {frac:.2f} of the training rows ({len(tr)}): " + "  ".join(f"{m} {curve[f'{m}@{frac}']:.4f}" for m in ("flat", "stage", "both")), flush=True)
+    mode = min(("flat", "stage", "both"), key=lambda m: curve[f"{m}@1.0"])
+    w, b = fit(design(rows, mode), y(rows), 1e-3, steps=300)
+    from yomi.db import connect
+    db = connect()
+    db.execute("INSERT OR REPLACE INTO blobs VALUES('ledger', ?, ?)", (time.time(), json.dumps(
+        {"mode": mode, "rows": len(rows), "names": names, "chars": CHARS, "w": [float(v) for v in w], "b": b, "curve": curve,
+         "note": "design(): quantities, then (stage) x late and late, then (chars) x my char, my char, x their char, their char"})))
+    db.commit(); db.close()
+    print(f"ledger: {mode} fitted on {len(rows)} rows -> blobs('ledger')")
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("rows", nargs="+"); ap.add_argument("--out", default="")
+    ap = argparse.ArgumentParser(); ap.add_argument("rows", nargs="*"); ap.add_argument("--out", default="")
+    ap.add_argument("--db", type=int, default=0, help="refit from the newest N rows training logged instead of .pt files")
     a = ap.parse_args()
     torch.set_num_threads(4)   # leave the CPU to the game workers
+    if a.db:
+        torch.set_num_threads(2)
+        return db_main(a.db)
     rows, names = load(a.rows)
     games = sorted({(r[0], r[1]) for r in rows}); rng = np.random.default_rng(0); rng.shuffle(games)
     test = set(games[:int(0.3 * len(games))]); val = set(games[int(0.3 * len(games)):int(0.4 * len(games))])
@@ -114,13 +165,13 @@ def main():
     keys = ["my hand size", "their hand size", "my meter", "them knocked down", "me knocked down", "my edge", "my burst held"]
     off = k
     if mode in ("stage", "both"):
-        wl, wn = w[off:off + k], w[off + k + 1:off + 2 * k + 1]
-        print("\n  price in life points        early vs Hard   late vs Hard   early vs net   late vs net")
-        for n_ in keys:
+        wl = w[off:off + k]
+        print("\n  price in life points          early     late")
+        for n_ in names:
             i = ix[n_]
-            pr = lambda late, net: (w[i] + late * wl[i] + net * wn[i]) / (w[0] + late * wl[0] + net * wn[0])
-            print(f"  {n_:26s} {pr(0, 0):+12.2f} {pr(1, 0):+14.2f} {pr(0, 1):+14.2f} {pr(1, 1):+13.2f}")
-        off += 2 * k + 2
+            pr = lambda late: (w[i] + late * wl[i]) / (w[0] + late * wl[0])
+            print(f"  {n_:26s} {pr(0):+8.2f} {pr(1):+8.2f}")
+        off += k + 1
     if mode in ("chars", "both"):
         wm = w[off:off + k * NC].reshape(k, NC); wo = w[off + k * NC + NC:off + 2 * k * NC + NC].reshape(k, NC)
         counts = np.bincount([r[3] for r in rows], minlength=NC)

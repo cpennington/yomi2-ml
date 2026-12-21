@@ -713,6 +713,9 @@ class Trainer:
         # Features stay sparse on the GPU (float16 values) and each minibatch is made dense when used: the same
         # numbers as a dense float16 matrix, without gigabytes of it sitting on the GPU through the update.
         FS, M, A, LPo, V = rows["fs"], rows["m"], rows["a"], rows["lp"], rows["v"]
+        if self.log.db is not None and self.log.db.on and self.log.db.stage:   # 2026-12-21: a sample of the combat boundaries for the resource ledger (python/ledger_log.py)
+            import ledger_log
+            game["ledger_rows"] = ledger_log.record(self.log.db.rel, it, key, actor, wv, FS, NF, densify, dev)
         rows.clear()
         G = torch.from_numpy(ret).to(dev)
         n = len(G)

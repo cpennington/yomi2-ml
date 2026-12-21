@@ -1,0 +1,106 @@
+"""Resource-ledger rows from training games (2026-12-21, Cale: refine the ledger fit from the games training plays anyway).
+
+After each iteration's update the trainer (full_stream.py) hands its rows here: per game and seat (row key, actor) a combat boundary is the
+seat's first decision and every decision whose newest history slot differs from the one before (as combat_credit_analyse.segments). A
+sample of the boundaries of decided games (YOMI_LEDGER_RATE, default 0.0015; 0 turns it off) goes into yomi.db's ledger_rows table: the 24
+ledger quantities (ledger_fit.quantities, float32 blob), both characters, late game (either player reshuffled or at 30 life or less), and whether
+that seat won. Rows older than KEEP_DAYS are deleted. python/ledger_cond.py --db refits from the newest rows (the supervisor runs it after
+each island round).
+"""
+import os
+import random
+import sqlite3
+import time
+import numpy as np
+
+NR, OFF_ZONES, NC = 57, 76, 22
+MY_HAND, OPP_REVEALED = OFF_ZONES, OFF_ZONES + 8 * NR
+OFF_HIST, SLOT = 1527, 117
+KEEP_DAYS = 7
+RATE = float(os.environ.get("YOMI_LEDGER_RATE", "0.0015"))   # about 40 rows an iteration of ~170k decisions: ~50k rows an hour of training
+SCHEMA = """CREATE TABLE IF NOT EXISTS ledger_rows(t REAL, stage TEXT, step INTEGER, mc INTEGER, oc INTEGER, late INTEGER, won INTEGER, q BLOB);
+CREATE INDEX IF NOT EXISTS ledger_rows_t ON ledger_rows(t);"""
+# columns read from each row: the two character one-hots and per-player counts, my hand, the opponent's revealed cards, the newest history slot
+COLS = np.r_[0:OFF_ZONES, MY_HAND:MY_HAND + NR, OPP_REVEALED:OPP_REVEALED + NR, OFF_HIST:OFF_HIST + SLOT]
+_db, _calls = None, 0
+
+
+def quantities(x):
+    """x: rows of the COLS columns -> (n, 24) float32, in ledger_fit.quantities's order."""
+    c = lambda i: x[:, i]
+    hand = lambda rk: x[:, OFF_ZONES + rk] * 4
+    rev = lambda rk: x[:, OFF_ZONES + NR + rk] * 4
+    return np.stack([(c(56) - c(66)) * 100, c(56) * 100, c(62) * 10, c(72) * 10, c(57) * 10, c(67) * 10, c(58), c(68), c(59), c(69), c(60), c(70),
+                     c(63) * 40, c(73) * 40, c(61) * 3, c(71) * 3, hand(9), hand(10), hand(11), hand(12), hand(8), hand(24),
+                     rev(9) + rev(10) + rev(11), rev(12)], 1).astype(np.float32)
+
+
+def boundaries(key, actor, hist):
+    """Indices of boundary rows: per (key, actor), its first row and each row whose history slot differs from that seat's previous row."""
+    order = np.lexsort((np.arange(len(key)), actor, key))   # play order within each seat of each game
+    k, a, h = key[order], actor[order], hist[order]
+    first = np.ones(len(order), bool); first[1:] = (k[1:] != k[:-1]) | (a[1:] != a[:-1])
+    changed = np.zeros(len(order), bool); changed[1:] = np.abs(h[1:] - h[:-1]).sum(1) > 0
+    return order[first | changed]
+
+
+def record(stage, step, key, actor, winner, fs, nf, densify, dev, rate=None):
+    """Samples this iteration's boundaries into ledger_rows; returns how many were written. Never raises (a failure only skips the rows)."""
+    global _calls
+    rate = RATE if rate is None else rate
+    if rate <= 0 or len(key) == 0:
+        return 0
+    try:
+        import torch
+        cols = torch.as_tensor(COLS, device=dev)
+        parts = []
+        for b in range(0, len(key), 8192):
+            parts.append(densify(fs, torch.arange(b, min(b + 8192, len(key)), device=dev), nf)[:, cols].cpu().numpy())
+        x = np.concatenate(parts)
+        hist = x[:, OFF_ZONES + 2 * NR:]
+        idx = boundaries(np.asarray(key), np.asarray(actor), hist)
+        idx = idx[(winner[idx] == 0) | (winner[idx] == 1)]
+        idx = idx[np.random.default_rng(int(step) * 7919 + random.randrange(1 << 30)).random(len(idx)) < rate]
+        if len(idx) == 0:
+            return 0
+        xs = x[idx]; q = quantities(xs)
+        mc = xs[:, :NC].argmax(1); oc = xs[:, NC:2 * NC].argmax(1)
+        late = ((q[:, 14] + q[:, 15]) > 0) | (np.minimum(xs[:, 56], xs[:, 66]) * 100 <= 30)
+        won = winner[idx] == np.asarray(actor)[idx]
+        db = _connect(); t = time.time()
+        db.executemany("INSERT INTO ledger_rows VALUES(?,?,?,?,?,?,?,?)",
+                       [(t, stage, int(step), int(mc[i]), int(oc[i]), int(late[i]), int(won[i]), q[i].tobytes()) for i in range(len(idx))])
+        _calls += 1
+        if _calls % 200 == 1:
+            db.execute("DELETE FROM ledger_rows WHERE t < ?", (t - KEEP_DAYS * 86400,))
+        db.commit()
+        return len(idx)
+    except Exception as e:
+        print(f"ledger_log: skipped ({e!r})", flush=True)
+        return 0
+
+
+def _connect():
+    global _db
+    if _db is None:
+        from yomi.db import DB
+        _db = sqlite3.connect(DB, timeout=30)
+        _db.execute("PRAGMA journal_mode=WAL"); _db.execute("PRAGMA busy_timeout=30000")
+        _db.executescript(SCHEMA)
+    return _db
+
+
+def load(limit=400_000, db_path=None):
+    """The newest rows: (quantities (n, 24), my char, their char, late, won, stage+step game groups)."""
+    from yomi.db import DB
+    db = sqlite3.connect(f"file:{db_path or DB}?mode=ro", uri=True, timeout=30)
+    try:
+        rows = db.execute("SELECT stage, step, mc, oc, late, won, q FROM ledger_rows ORDER BY t DESC LIMIT ?", (int(limit),)).fetchall()
+    except sqlite3.OperationalError:   # no rows logged yet (the table is made by the first record())
+        rows = []
+    db.close()
+    if not rows:
+        return None
+    Q = np.frombuffer(b"".join(r[6] for r in rows), np.float32).reshape(len(rows), -1)
+    return Q, np.array([r[2] for r in rows]), np.array([r[3] for r in rows]), np.array([r[4] for r in rows], np.float32), \
+        np.array([r[5] for r in rows], np.float32), np.array([f"{r[0]}:{r[1]}" for r in rows])
