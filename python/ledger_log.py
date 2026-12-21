@@ -2,7 +2,7 @@
 
 After each iteration's update the trainer (full_stream.py) hands its rows here: per game and seat (row key, actor) a combat boundary is the
 seat's first decision and every decision whose newest history slot differs from the one before (as combat_credit_analyse.segments). A
-sample of the boundaries of decided games (YOMI_LEDGER_RATE, default 0.0015; 0 turns it off) goes into yomi.db's ledger_rows table: the 24
+sample of the boundaries of decided games (YOMI_LEDGER_RATE, default 0.006; 0 turns it off) goes into yomi.db's ledger_rows table: the 24
 ledger quantities (ledger_fit.quantities, float32 blob), both characters, late game (either player reshuffled or at 30 life or less), and whether
 that seat won. Rows older than KEEP_DAYS are deleted. python/ledger_cond.py --db refits from the newest rows (the supervisor runs it after
 each island round).
@@ -16,23 +16,26 @@ import numpy as np
 NR, OFF_ZONES, NC = 57, 76, 22
 MY_HAND, OPP_REVEALED = OFF_ZONES, OFF_ZONES + 8 * NR
 OFF_HIST, SLOT = 1527, 117
-KEEP_DAYS = 1   # the refit reads the newest 400,000 rows (about 8 hours); a day is ~1.2M rows, ~150 MB
-RATE = float(os.environ.get("YOMI_LEDGER_RATE", "0.0015"))   # about 40 rows an iteration of ~170k decisions: ~50k rows an hour of training
+OFF_UNSEEN_PROPS = OFF_HIST + 6 * SLOT + 3 * 46 + 32   # card-property block of the opponent's unseen cards (hand, deck, face-down): dodge, low, high, full block counts (x0.25)
+KEEP_DAYS = 1   # a day is ~7M rows, ~1 GB; the refit reads the newest 600k (about 2 hours)
+RATE = float(os.environ.get("YOMI_LEDGER_RATE", "0.006"))   # (0.0015 until 2026-12-21's second change: ~74k rows an hour) ~300k rows an hour
 SCHEMA = """CREATE TABLE IF NOT EXISTS ledger_rows(t REAL, stage TEXT, step INTEGER, mc INTEGER, oc INTEGER, late INTEGER, won INTEGER, q BLOB);
 CREATE INDEX IF NOT EXISTS ledger_rows_t ON ledger_rows(t);"""
 # columns read from each row: the two character one-hots and per-player counts, my hand, the opponent's revealed cards, the newest history slot
-COLS = np.r_[0:OFF_ZONES, MY_HAND:MY_HAND + NR, OPP_REVEALED:OPP_REVEALED + NR, OFF_HIST:OFF_HIST + SLOT]
+COLS = np.r_[0:OFF_ZONES, MY_HAND:MY_HAND + NR, OPP_REVEALED:OPP_REVEALED + NR, OFF_HIST:OFF_HIST + SLOT, OFF_UNSEEN_PROPS:OFF_UNSEEN_PROPS + 4]
+NQ = 28   # quantities per row (24 until 2026-12-21's second change; load() skips rows of another length)
 _db, _calls = None, 0
 
 
 def quantities(x):
-    """x: rows of the COLS columns -> (n, 24) float32, in ledger_fit.quantities's order."""
+    """x: rows of the COLS columns -> (n, 28) float32: ledger_fit.quantities's 24, then the opponent's unseen dodges, low, high and full blocks
+    (2026-12-21, Cale: a knockdown is worth more when the opponent is likely short of blocks and reversals)."""
     c = lambda i: x[:, i]
     hand = lambda rk: x[:, OFF_ZONES + rk] * 4
     rev = lambda rk: x[:, OFF_ZONES + NR + rk] * 4
     return np.stack([(c(56) - c(66)) * 100, c(56) * 100, c(62) * 10, c(72) * 10, c(57) * 10, c(67) * 10, c(58), c(68), c(59), c(69), c(60), c(70),
                      c(63) * 40, c(73) * 40, c(61) * 3, c(71) * 3, hand(9), hand(10), hand(11), hand(12), hand(8), hand(24),
-                     rev(9) + rev(10) + rev(11), rev(12)], 1).astype(np.float32)
+                     rev(9) + rev(10) + rev(11), rev(12)] + [x[:, OFF_ZONES + 2 * NR + SLOT + j] * 4 for j in range(4)], 1).astype(np.float32)
 
 
 def boundaries(key, actor, hist):
@@ -57,7 +60,7 @@ def record(stage, step, key, actor, winner, fs, nf, densify, dev, rate=None):
         for b in range(0, len(key), 8192):
             parts.append(densify(fs, torch.arange(b, min(b + 8192, len(key)), device=dev), nf)[:, cols].cpu().numpy())
         x = np.concatenate(parts)
-        hist = x[:, OFF_ZONES + 2 * NR:]
+        hist = x[:, OFF_ZONES + 2 * NR:OFF_ZONES + 2 * NR + SLOT]
         idx = boundaries(np.asarray(key), np.asarray(actor), hist)
         idx = idx[(winner[idx] == 0) | (winner[idx] == 1)]
         idx = idx[np.random.default_rng(int(step) * 7919 + random.randrange(1 << 30)).random(len(idx)) < rate]
@@ -90,12 +93,12 @@ def _connect():
     return _db
 
 
-def load(limit=400_000, db_path=None):
+def load(limit=600_000, db_path=None):
     """The newest rows: (quantities (n, 24), my char, their char, late, won, stage+step game groups)."""
     from yomi.db import DB
     db = sqlite3.connect(f"file:{db_path or DB}?mode=ro", uri=True, timeout=30)
     try:
-        rows = db.execute("SELECT stage, step, mc, oc, late, won, q FROM ledger_rows ORDER BY t DESC LIMIT ?", (int(limit),)).fetchall()
+        rows = db.execute("SELECT stage, step, mc, oc, late, won, q FROM ledger_rows WHERE length(q)=? ORDER BY t DESC LIMIT ?", (4 * NQ, int(limit))).fetchall()
     except sqlite3.OperationalError:   # no rows logged yet (the table is made by the first record())
         rows = []
     db.close()

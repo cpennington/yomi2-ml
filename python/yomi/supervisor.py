@@ -371,7 +371,7 @@ class Supervisor:
         if not self.dry:   # 2026-12-21 (Cale): refit the resource ledger from the boundaries training logged (python/ledger_log.py), in the background on the CPU
             try:
                 if getattr(self, "_ledger", None) is None or self._ledger.poll() is not None:
-                    self._ledger = subprocess.Popen([PY, "-u", "python/ledger_cond.py", "--db", "400000"], cwd=ROOT, env=dict(self.env, YOMI_DDTRACE="0"),
+                    self._ledger = subprocess.Popen([PY, "-u", "python/ledger_cond.py", "--db", "600000"], cwd=ROOT, env=dict(self.env, YOMI_DDTRACE="0"),
                                                     stdin=subprocess.DEVNULL, stdout=open(f"{F}/ledger.log", "ab"), stderr=subprocess.STDOUT, creationflags=0x08000000)
             except Exception as e:
                 self.say(f"ledger refit: not started ({e!r})")

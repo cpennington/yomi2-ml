@@ -53,16 +53,38 @@ def load(paths):
     return rows, names
 
 
+def situation(Q):
+    """(2026-12-21, Cale) knockdown and edge priced by what the other side can answer with: the opponent's expected blocks and dodges in hand
+    (revealed ones plus unseen ones in the share of their unseen cards that are in hand) and hand size, against my knockdown and their edge my
+    blocks, dodges and hand size. Needs the 28 quantities ledger_log logs."""
+    share = Q[:, 3] / np.maximum(1, Q[:, 3] + Q[:, 13])
+    their_blocks = Q[:, 22] + (Q[:, 25] + Q[:, 26] + Q[:, 27]) * share; their_dodges = Q[:, 23] + Q[:, 24] * share
+    my_blocks = Q[:, 16] + Q[:, 17] + Q[:, 18]; my_dodges = Q[:, 19]
+    them = np.stack([their_blocks, their_dodges, Q[:, 3]], 1); me = np.stack([my_blocks, my_dodges, Q[:, 2]], 1)
+    return np.concatenate([np.stack([their_blocks, their_dodges], 1), Q[:, 9:10] * them, Q[:, 6:7] * them, Q[:, 8:9] * me, Q[:, 7:8] * me], 1)
+
+
+SITU = ["their expected blocks", "their expected dodges"] + [f"{a} x {b}" for a, bs in (("them knocked down", ("their blocks", "their dodges", "their hand")),
+        ("my edge", ("their blocks", "their dodges", "their hand")), ("me knocked down", ("my blocks", "my dodges", "my hand")),
+        ("their edge", ("my blocks", "my dodges", "my hand"))) for b in bs]
+
+
+CHAR_Q = [0, 2, 3, 4, 5, 6, 7, 8, 9]   # life difference, hand sizes, meters, edges, knockdowns
+
+
 def design(rows, mode):
     Q = np.stack([r[2] for r in rows]); n, k = Q.shape
     blocks = [Q]
-    if mode in ("stage", "both"):
+    if mode in ("stage", "both", "situ", "all"):
         late = np.array([r[5] for r in rows], np.float32)[:, None]
         blocks += [Q * late, late]
-    if mode in ("chars", "both"):
+    if mode in ("situ", "all"):
+        blocks += [situation(Q)]
+    if mode in ("chars", "both", "all"):
         mc = np.zeros((n, NC), np.float32); mc[np.arange(n), [r[3] for r in rows]] = 1
         oc = np.zeros((n, NC), np.float32); oc[np.arange(n), [r[4] for r in rows]] = 1
-        blocks += [(Q[:, :, None] * mc[:, None, :]).reshape(n, -1), mc, (Q[:, :, None] * oc[:, None, :]).reshape(n, -1), oc]
+        Qc = Q if mode != "all" else Q[:, CHAR_Q]   # "all": only the main quantities per character, so 600k rows stay a few GB
+        blocks += [(Qc[:, :, None] * mc[:, None, :]).reshape(n, -1), mc, (Qc[:, :, None] * oc[:, None, :]).reshape(n, -1), oc]
     return np.concatenate(blocks, 1)
 
 
@@ -99,7 +121,8 @@ def from_db(n):
 
 NAMES = ["life difference", "my life", "my hand size", "their hand size", "my meter", "their meter", "my edge", "their edge", "me knocked down",
          "them knocked down", "my storm used", "their storm used", "my deck", "their deck", "my reshuffles", "their reshuffles", "my high blocks",
-         "my low blocks", "my full blocks", "my dodges", "my throws", "my burst held", "their revealed blocks", "their revealed dodges"]
+         "my low blocks", "my full blocks", "my dodges", "my throws", "my burst held", "their revealed blocks", "their revealed dodges",
+         "their unseen dodges", "their unseen low blocks", "their unseen high blocks", "their unseen full blocks"]
 
 
 def db_main(n):
@@ -116,17 +139,21 @@ def db_main(n):
     curve = {}
     for frac in (0.25, 0.5, 1.0):
         keep = set(trg[:max(1, int(frac * len(trg)))]); tr = [r for r in rows if r[1] in keep]
-        for mode in ("flat", "stage", "both"):
+        for mode in ("flat", "stage", "situ", "all"):
             w, b = fit(design(tr, mode), y(tr), 1e-3, steps=200)
             curve[f"{mode}@{frac}"] = round(logloss(design(te, mode), y(te), w, b), 5)
-        print(f"  {frac:.2f} of the training rows ({len(tr)}): " + "  ".join(f"{m} {curve[f'{m}@{frac}']:.4f}" for m in ("flat", "stage", "both")), flush=True)
-    mode = min(("flat", "stage", "both"), key=lambda m: curve[f"{m}@1.0"])
+        print(f"  {frac:.2f} of the training rows ({len(tr)}): " + "  ".join(f"{m} {curve[f'{m}@{frac}']:.4f}" for m in ("flat", "stage", "situ", "all")), flush=True)
+    mode = min(("flat", "stage", "situ", "all"), key=lambda m: curve[f"{m}@1.0"])
     w, b = fit(design(rows, mode), y(rows), 1e-3, steps=300)
     from yomi.db import connect
     db = connect()
     db.execute("INSERT OR REPLACE INTO blobs VALUES('ledger', ?, ?)", (time.time(), json.dumps(
         {"mode": mode, "rows": len(rows), "names": names, "chars": CHARS, "w": [float(v) for v in w], "b": b, "curve": curve,
-         "note": "design(): quantities, then (stage) x late and late, then (chars) x my char, my char, x their char, their char"})))
+         "note": "design(): quantities, then (stage, situ, all) x late and late, then (situ, all) situation(), then (chars, all) x my char, my char, x their char, their char"})))
+    if mode in ("situ", "all"):   # what a knockdown on them is worth (early game, life points) by their expected blocks and dodges in hand, at 6 cards
+        k = len(names); o = 2 * k + 1
+        print("  knockdown on them, early, their hand 6:  " + "  ".join(
+            f"blocks {b} dodges {d}: {(w[9] + w[o + 2] * b + w[o + 3] * d + w[o + 4] * 6) / w[0]:+.1f}" for b in (0, 1, 2) for d in (0, 1)), flush=True)
     db.commit(); db.close()
     print(f"ledger: {mode} fitted on {len(rows)} rows -> blobs('ledger')")
 
