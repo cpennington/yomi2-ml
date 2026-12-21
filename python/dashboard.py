@@ -20,6 +20,7 @@ import argparse, array, codecs, gzip, hashlib, pickle, threading, json, zlib, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # trainctl, for the league controls
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from runlog import tally_gems   # shared with the trainers' logged games
+import ddspan   # Datadog APM spans, off unless data/full/DDTRACE exists
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKIP_DIRS = {"dataset", "replays", "__pycache__", ".git"}
@@ -989,7 +990,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # Datadog APM (python/ddspan.py): one span per request, resource "GET /api/data", tagged with the status code
+    def send_response(self, code, message=None):
+        self._dd_code = code
+        super().send_response(code, message)
+
+    def _traced(self, method, fn):
+        with ddspan.span("http.request", resource=f"{method} {urlparse(self.path).path}", root=True, **{"http.method": method}) as s:
+            fn()
+            ddspan.tags(s, **{"http.status_code": str(getattr(self, "_dd_code", ""))})
+
     def do_POST(self):
+        self._traced("POST", self._post)
+
+    def do_GET(self):
+        self._traced("GET", self._get)
+
+    def _post(self):
         # league controls (python/trainctl.py): /api/control/<pause|resume|stop|stop-now|start>
         import trainctl
         act = self.path.rsplit("/", 1)[-1]
@@ -1004,7 +1021,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._json({"message": f"error: {e}"}, 500)
 
-    def do_GET(self):
+    def _get(self):
         if self.path.startswith("/api/control"):
             import trainctl
             self._json(trainctl.status()); return

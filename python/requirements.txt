@@ -1,5 +1,7 @@
 # Python packages for training, the bridge and tools. For PyTorch with CUDA, install torch from pytorch.org first.
 numpy
 torch
+# optional: Datadog APM spans (python/ddspan.py), used only when data/full/DDTRACE exists
+ddtrace
 # only for building the drop-in winhttp.dll (python/build_dropin.py)
 ziglang

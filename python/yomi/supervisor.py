@@ -15,6 +15,7 @@ import glob, hashlib, os, re, shutil, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 import registry                      # noqa: E402
+import ddspan                        # noqa: E402  Datadog APM spans, off unless data/full/DDTRACE exists
 from yomi import db as yomidb        # noqa: E402
 from yomi import planner             # noqa: E402
 
@@ -333,6 +334,12 @@ class Supervisor:
         return env
 
     def round(self, I):
+        with ddspan.span("league.round", resource=f"island {I}", root=True, island=I, round=self.next_round(I)) as s:
+            ok = self._round(I)
+            ddspan.tags(s, ok=bool(ok))
+            return ok
+
+    def _round(self, I):
         T = self.island(I, "dir"); n = self.next_round(I); N = f"{n:02d}"
         self.say(f"island {I} round {n} starting")
         env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I))
@@ -421,7 +428,11 @@ class Supervisor:
         os.makedirs(f"{F}/queue/done", exist_ok=True)
         J = jobs[0]; b = os.path.basename(J)[:-3]
         self.say(f"queue: running {b}")
-        rc = self.run([BASH, J], job=b); self.say(f"queue: {b} exit {rc}")
+        with ddspan.span("queue.job", resource=b, root=True, job=b) as s:
+            rc = self.run([BASH, J], job=b); ddspan.tags(s, exit_code=rc)
+            if s is not None and rc != 0:
+                s.error = 1
+        self.say(f"queue: {b} exit {rc}")
         if self.stop():
             return False
         if not self.dry:

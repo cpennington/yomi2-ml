@@ -425,6 +425,9 @@ public static unsafe partial class SelfPlayHub
     static object Play(JsonElement c, Dictionary<string, (string token, GpuMlp net)> nets, Slot[] slots, IntPtr stream, IntPtr blas, string arch)
     {
         var t0 = Stopwatch.StartNew();
+        // Datadog APM (YOMI_DDTRACE=1, DdTrace.cs): this call is a span under the Python caller's, each worker job one under it
+        var dd = DdTrace.Enabled ? DdTrace.Start("hub.play", "play", c.TryGetProperty("dd", out var ddv) ? ddv : null) : null;
+        var ddSpans = new List<DdTrace.Span>();
         int k = c.GetProperty("k").GetInt32();
         bool record = c.GetProperty("record").GetBoolean(), greedy = c.TryGetProperty("greedy", out var g) && g.GetBoolean();
         int limit = c.TryGetProperty("feature_limit", out var fl) ? fl.GetInt32() : 0;
@@ -632,6 +635,14 @@ public static unsafe partial class SelfPlayHub
             else if (!a.J.Done)
             {
                 a.J.Done = true;
+                if (dd != null)
+                {
+                    var sp = specs[a.J.Spec];
+                    var js = dd.Child("hub.job", $"{sp[0].GetString()} vs {sp[1].GetString()}"); js.Start = DdTrace.Ns(a.Start); js.Finish();
+                    js.Meta["remote"] = w.Remote ? "true" : "false"; js.Meta["backup"] = a.Backup ? "true" : "false";
+                    js.Metrics["games"] = a.J.N; js.Metrics["spec"] = a.J.Spec;
+                    ddSpans.Add(js);
+                }
                 if (a.Buffered) { results.AddRange(a.Results); a.Rows.AddTo(rows); }
                 if (w.Remote) remoteGames += a.J.N;
                 if (a.Backup) backupWins++;
@@ -952,6 +963,18 @@ public static unsafe partial class SelfPlayHub
         }
         double tWrite = t0.Elapsed.TotalSeconds - tLoopEnd;
         if (wprof) Thread.Sleep(200);   // let the last profile lines arrive
+        if (dd != null)
+        {
+            dd.Finish();
+            foreach (var (key, v) in new (string, double)[] { ("total_s", t0.Elapsed.TotalSeconds), ("setup_s", tSetup), ("loop_s", tLoopEnd - tSetup), ("write_s", tWrite),
+                         ("wait_s", tWait), ("gpu_s", tGpu), ("cpu_s", tCpu), ("batches", batches), ("decisions", decisions), ("games", results.Count),
+                         ("worker_cpu_s", (Cpu() - cpu0).TotalSeconds), ("hub_cpu_s", (me.TotalProcessorTime - hubCpu0).TotalSeconds),
+                         ("local_workers", localWs.Count), ("remote_workers", nRemote), ("remote_games", remoteGames), ("backups", backups), ("aborted", aborted) })
+                dd.Metrics[key] = v;
+            dd.Metrics["specs"] = S; dd.Metrics["k"] = k;
+            ddSpans.Insert(0, dd);
+            DdTrace.Send(ddSpans);
+        }
         return new
         {
             results, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),

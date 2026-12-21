@@ -13,6 +13,7 @@ import engine
 RESULT_FIELDS = ["worker"] + engine.RESULT_FIELDS
 
 
+import ddspan   # Datadog APM spans, off unless data/full/DDTRACE exists (python/ddspan.py)
 from nets import save_weights   # the hub weights format lives in python/nets.py
 
 
@@ -76,13 +77,10 @@ class Hub:
                 keys.append(None); continue
             f = self._opp(o); nets[f] = [f, f]; keys.append(f)
         rows_path = os.path.join(self.dir, "rows.bin")
-        r = self._call({"cmd": "play", "nets": nets, "k": k, "record": record, "feature_limit": feature_limit,
-                        "greedy": greedy, "seed": int(seed), "rows": rows_path, "gather_frac": gather[0],
-                        "gather_ms": gather[1], "profile": bool(os.environ.get("HUB_PROF")), "rows_shm": True, "chunk": int(chunk),
-                        "specs": [[s[0], s[1], int(s[2]), int(s[3]), int(ls), kk] + ([float(s[4]), int(s[5])] if len(s) > 5 else [0.0, 0] if len(s) > 6 else [])   # optional: augmented-start fraction and turns
-                                  + ([str(s[6])] if len(s) > 6 else [])   # and (2026-12-15) the engine options fixing a seat's character/gem for the job: "--c1 5 --g1 2"
-                                  for s, ls, kk in zip(specs, lseat, keys)],
-                        **({} if record_limit is None else {"record_feature_limit": int(record_limit)})})
+        with ddspan.span("selfplay.play", resource="record" if record else "play", specs=len(specs), games=sum(int(s[2]) for s in specs), k=k) as dds:
+            r = self._play_call(dds, specs, lseat, keys, nets, k, record, feature_limit, greedy, seed, rows_path, gather, chunk, record_limit)
+            if dds is not None:
+                ddspan.tags(dds, **{k_: v for k_, v in r["prof"].items() if isinstance(v, (int, float))})
         self.prof = r["prof"]; self.worker_profiles = r.get("worker_profiles", [])
         res = [dict(zip(RESULT_FIELDS, x)) for x in r["results"]]
         if not record or r["rows"] == 0:
@@ -95,6 +93,17 @@ class Hub:
             finally:
                 m.close()
         return res, read_rows(rows_path, dev, dense)
+
+    def _play_call(self, dds, specs, lseat, keys, nets, k, record, feature_limit, greedy, seed, rows_path, gather, chunk, record_limit):
+        dd = ddspan.context(dds)   # the engine's spans go under this call's (src/Yomi.Headless/DdTrace.cs)
+        return self._call({"cmd": "play", "nets": nets, "k": k, "record": record, "feature_limit": feature_limit,
+                        "greedy": greedy, "seed": int(seed), "rows": rows_path, "gather_frac": gather[0],
+                        "gather_ms": gather[1], "profile": bool(os.environ.get("HUB_PROF")), "rows_shm": True, "chunk": int(chunk),
+                        "specs": [[s[0], s[1], int(s[2]), int(s[3]), int(ls), kk] + ([float(s[4]), int(s[5])] if len(s) > 5 else [0.0, 0] if len(s) > 6 else [])   # optional: augmented-start fraction and turns
+                                  + ([str(s[6])] if len(s) > 6 else [])   # and (2026-12-15) the engine options fixing a seat's character/gem for the job: "--c1 5 --g1 2"
+                                  for s, ls, kk in zip(specs, lseat, keys)],
+                        **({} if record_limit is None else {"record_feature_limit": int(record_limit)}),
+                        **({"dd": dd} if dd else {})})
 
     def close(self):
         try:

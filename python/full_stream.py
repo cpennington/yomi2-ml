@@ -19,6 +19,7 @@ import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from runlog import RunLog, tally_gems, tally_pair
+import ddspan   # Datadog APM spans (off unless data/full/DDTRACE exists)
 import stream_config   # the command line (build_parser, parse; --recipe)
 
 
@@ -840,9 +841,13 @@ class Trainer:
         paused = self.pause()
         pending = self.start_play(1)
         self.since_best, stop = 0, False
+        stage = ddspan.stage_name(a.out)
         for it in range(1, a.iters + 1):
+          # Datadog APM (python/ddspan.py, off unless data/full/DDTRACE exists): one trace per iteration
+          with ddspan.span("train.iteration", resource=stage, root=True, stage=stage, iteration=it) as dds:
             self.set_lr(it)
-            game, res, rows, labels, lw, lp_ = self.take_games(pending)
+            with ddspan.span("train.wait_games", iteration=it):
+                game, res, rows, labels, lw, lp_ = self.take_games(pending)
             # The next iteration's games start now (opponents picked with these results), played with the weights
             # from before this update, which runs meanwhile; an eval iteration waits, since the hub plays one call at a time.
             do_eval = it % a.eval_every == 0 or it == a.iters
@@ -850,15 +855,20 @@ class Trainer:
             if it < a.iters and not do_eval:
                 paused += self.pause()
                 pending = self.start_play(it + 1)
-            row, msg = self.update(it, res, rows, game)
+            with ddspan.span("train.update", iteration=it):
+                row, msg = self.update(it, res, rows, game)
             del rows
             if do_eval:
                 paused += self.pause()
-                msg, stop = self.eval_checkpoint(it, row, msg)
+                with ddspan.span("train.eval", iteration=it):
+                    msg, stop = self.eval_checkpoint(it, row, msg)
             if pending is None and it < a.iters and not stop:
                 paused += self.pause()
                 pending = self.start_play(it + 1)
             self.log_iteration(it, row, msg, game, res, labels, lw, lp_, paused)
+            if dds is not None:
+                ddspan.tags(dds, games=len(res), paused_s=paused, t_play=game.get("t_play"), t_wait=game.get("t_wait"),
+                            **{k: v for k, v in row.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
             paused = 0.0
             if stop:
                 print(f"no new best in {self.since_best} evals: stopping at iteration {it}", flush=True)
