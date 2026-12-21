@@ -1,0 +1,139 @@
+"""Does the resource ledger's exchange rate depend on the matchup and the game stage? (2026-12-21, Cale: "the value of the various resources
+would change depending on the matchup and the game state".)
+
+  python python/ledger_cond.py data/full/exp/ledger/E-*.pt [--out data/full/exp/ledger/cond.npz]
+
+Same boundaries and quantities as ledger_fit.py (the learner's state at each combat boundary, game result as the label, 70/30 split by game).
+Compares held-out log-loss of logistic models whose every price may shift with:
+  flat      the ledger as in ledger_fit.py
+  stage     x late game (either player reshuffled, or either at 30 life or less) and x the opponent (Hard or a net)
+  chars     x my character and x the opponent's character (one-hot each, not the pair: about 50 games per pair is too few)
+  both      stage and chars
+L2 strength picked on a validation part of the training games. Then prints, from the best model, each character's price of a card in my
+hand, a card in theirs, a point of meter and a knockdown, in life points (that character's coefficient / its life-difference coefficient),
+and the same early against late.
+"""
+import argparse
+import json
+import os
+import numpy as np
+import torch
+from combat_credit_analyse import segments
+from ledger_fit import quantities
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHARS = json.load(open(os.path.join(ROOT, "data", "full", "vocab.json")))["characters"]
+NC = len(CHARS)
+
+
+def load(paths):
+    rows = []   # (file, game, quantities, my char, their char, late, vs net, won)
+    names = None
+    for fi, path in enumerate(paths):
+        D = torch.load(path, weights_only=False)
+        if "result" not in D:
+            continue
+        X, segs = segments(D)
+        actor = D["actor"].numpy()
+        vs_net = float(str(D.get("opp", "builtin")).endswith(".pt"))
+        for s in segs:
+            res = D["result"].get(int(s[0]))
+            if res is None or res["winner"] not in (0, 1):
+                continue
+            q = quantities(X, s[1]); names = list(q)
+            x = X[s[1]].float().numpy()
+            mc, oc = int(np.argmax(x[:NC])), int(np.argmax(x[NC:2 * NC]))
+            late = float(q["my reshuffles"] + q["their reshuffles"] > 0 or min(x[56], x[66]) * 100 <= 30)
+            rows.append((fi, int(s[0]), np.array(list(q.values()), np.float32), mc, oc, late, vs_net, float(res["winner"] == actor[s[1]])))
+        print(f"{path}: {sum(1 for r in rows if r[0] == fi)} boundaries", flush=True)
+        del D, X
+    return rows, names
+
+
+def design(rows, mode):
+    Q = np.stack([r[2] for r in rows]); n, k = Q.shape
+    blocks = [Q]
+    if mode in ("stage", "both"):
+        late = np.array([r[5] for r in rows], np.float32)[:, None]; net = np.array([r[6] for r in rows], np.float32)[:, None]
+        blocks += [Q * late, late, Q * net, net]
+    if mode in ("chars", "both"):
+        mc = np.zeros((n, NC), np.float32); mc[np.arange(n), [r[3] for r in rows]] = 1
+        oc = np.zeros((n, NC), np.float32); oc[np.arange(n), [r[4] for r in rows]] = 1
+        blocks += [(Q[:, :, None] * mc[:, None, :]).reshape(n, -1), mc, (Q[:, :, None] * oc[:, None, :]).reshape(n, -1), oc]
+    return np.concatenate(blocks, 1)
+
+
+def fit(X, y, l2, steps=300):
+    X = torch.tensor(X); y = torch.tensor(y)
+    mu, sd = X.mean(0), X.std(0).clamp_min(1e-4)
+    Z = (X - mu) / sd
+    w = torch.zeros(X.shape[1], requires_grad=True); b = torch.zeros(1, requires_grad=True)
+    opt = torch.optim.LBFGS([w, b], max_iter=steps, line_search_fn="strong_wolfe")
+
+    def closure():
+        opt.zero_grad()
+        loss = torch.nn.functional.binary_cross_entropy_with_logits(Z @ w + b, y) + l2 * (w ** 2).sum()
+        loss.backward(); return loss
+    opt.step(closure)
+    wr = (w / sd).detach(); br = (b - (w * mu / sd).sum()).detach()
+    return wr.numpy(), float(br)
+
+
+def logloss(X, y, w, b):
+    z = X @ w + b; p = 1 / (1 + np.exp(-z))
+    return float(-np.mean(y * np.log(p + 1e-12) + (1 - y) * np.log(1 - p + 1e-12)))
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("rows", nargs="+"); ap.add_argument("--out", default="")
+    a = ap.parse_args()
+    torch.set_num_threads(4)   # leave the CPU to the game workers
+    rows, names = load(a.rows)
+    games = sorted({(r[0], r[1]) for r in rows}); rng = np.random.default_rng(0); rng.shuffle(games)
+    test = set(games[:int(0.3 * len(games))]); val = set(games[int(0.3 * len(games)):int(0.4 * len(games))])
+    tr = [r for r in rows if (r[0], r[1]) not in test]; te = [r for r in rows if (r[0], r[1]) in test]
+    fit_ = [r for r in tr if (r[0], r[1]) not in val]; va = [r for r in tr if (r[0], r[1]) in val]
+    y = lambda rs: np.array([r[7] for r in rs], np.float32)
+    print(f"\n{len(tr)} training boundaries, {len(te)} held out", flush=True)
+    best = None
+    for mode in ("flat", "stage", "chars", "both"):
+        Xf, Xv = design(fit_, mode), design(va, mode)
+        lls = {}
+        for l2 in (1e-5, 1e-4, 1e-3):
+            w, b = fit(Xf, y(fit_), l2); lls[l2] = logloss(Xv, y(va), w, b)
+        l2 = min(lls, key=lls.get)
+        Xt, Xe = design(tr, mode), design(te, mode)
+        w, b = fit(Xt, y(tr), l2); ll = logloss(Xe, y(te), w, b)
+        acc = float(np.mean(((Xe @ w + b) > 0) == (y(te) > 0.5)))
+        print(f"  {mode:6s} {Xt.shape[1]:5d} inputs, L2 {l2:g}: held-out log-loss {ll:.4f}, accuracy {acc:.1%}", flush=True)
+        if best is None or ll < best[1]:
+            best = (mode, ll, w, b)
+    mode, ll, w, b = best
+    k = len(names); ix = {n: i for i, n in enumerate(names)}
+    print(f"\nbest: {mode}")
+    keys = ["my hand size", "their hand size", "my meter", "them knocked down", "me knocked down", "my edge", "my burst held"]
+    off = k
+    if mode in ("stage", "both"):
+        wl, wn = w[off:off + k], w[off + k + 1:off + 2 * k + 1]
+        print("\n  price in life points        early vs Hard   late vs Hard   early vs net   late vs net")
+        for n_ in keys:
+            i = ix[n_]
+            pr = lambda late, net: (w[i] + late * wl[i] + net * wn[i]) / (w[0] + late * wl[0] + net * wn[0])
+            print(f"  {n_:26s} {pr(0, 0):+12.2f} {pr(1, 0):+14.2f} {pr(0, 1):+14.2f} {pr(1, 1):+13.2f}")
+        off += 2 * k + 2
+    if mode in ("chars", "both"):
+        wm = w[off:off + k * NC].reshape(k, NC); wo = w[off + k * NC + NC:off + 2 * k * NC + NC].reshape(k, NC)
+        counts = np.bincount([r[3] for r in rows], minlength=NC)
+        print("\n  my character   boundaries  card in my hand  card in theirs  meter  knockdown on them   (life points; my character's terms, average opponent)")
+        for c in np.argsort(-counts):
+            if counts[c] < 2000:
+                continue
+            pr = lambda n_: (w[ix[n_]] + wm[ix[n_], c]) / (w[0] + wm[0, c])
+            print(f"  {CHARS[c]:14s} {counts[c]:10d} {pr('my hand size'):+15.2f} {pr('their hand size'):+15.2f} {pr('my meter'):+6.2f} {pr('them knocked down'):+18.2f}")
+    if a.out:
+        np.savez(a.out, w=w, b=b, mode=mode, names=np.array(names), chars=np.array(CHARS))
+        print(f"\nweights -> {a.out}")
+
+
+if __name__ == "__main__":
+    main()
