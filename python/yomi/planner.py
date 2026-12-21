@@ -337,7 +337,7 @@ def plan_order(islands, source="db"):
     if source == "db":
         from yomi import db as yomidb; yomidb.connect()
     live = [s for s in (status(i) for i in islands if i in ISL) if not s["settled"]]
-    top = float(np.median([s["score"] for s in live if s["score"] is not None] or [1.0]))   # 2026-12-17 median (was the largest); 2026-12-15 (Cale): an island with no score yet counts as the least settled, it does not jump the queue
+    top = float(np.max([s["score"] for s in live if s["score"] is not None] or [1.0]))   # 2026-12-21 (Cale) the largest again (2026-12-17 to 12-21 the median); 2026-12-15 (Cale): an island with no score yet counts as the least settled, it does not jump the queue
     live.sort(key=lambda s: -(s["score"] if s["score"] is not None else top))
     return [s["island"] for s in live]
 
@@ -357,7 +357,7 @@ def weights(islands, source="db", power=None):
             power = 1.0
     got = [(i, status(i)) for i in islands if i in ISL]
     got = [(i, s) for i, s in got if not s["settled"]]
-    top = float(np.median([s["score"] for _, s in got if s["score"] is not None] or [1.0]))   # 2026-12-17 (Cale: the new eight-gem island should take about an eighth of the rounds): the median score, not the largest (island I's 20 would have given a new island 40%)
+    top = float(np.max([s["score"] for _, s in got if s["score"] is not None] or [1.0]))   # 2026-12-21 (Cale: N was not scheduled enough to get scored): the least settled scored island again; 2026-12-17 (Cale: the new eight-gem island should take about an eighth of the rounds): the median score, not the largest (island I's 20 would have given a new island 40%)
     return [(i, max(s["score"] if s["score"] is not None else top, 1e-9) ** power) for i, s in got]
 
 

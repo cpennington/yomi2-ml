@@ -969,3 +969,7 @@ Result: pending.
 Tags: python/registry.py maxround of P, Q, R (8 to 16); islands P, Q, R
 Change: P (the current exploiter scheme, the control), Q (the old per-round exploiters) and R (the league by groups with an elite set) each get 8 more rounds. At round 8 R was still rising every round (panel 0.856, 0.866, 0.867, 0.867, 0.869, 0.873 over rounds 3 to 8, Hard 0.785 to 0.812), against P 0.848 at round 8 and Q 0.847 at round 6. E itself peaked at round 10 (0.877) and declined after; whether R keeps climbing past E's peak, holds, or turns down like E is the question the longer run answers.
 How to read: panel mean and Hard score per round for each arm, R against P; the peak round and its height, and the last six rounds' mean against the peak.
+
+### 2026-12-21: planner: an island with no score yet weighs as the least settled scored island again (Cale)
+Tags: python/yomi/planner.py (order, weights); scheduling only
+Change: the stand-in score of an unscored island (fewer than 6 rounds) is the largest score among the unsettled islands again, not the median (the 2026-12-17 change). Why: Cale: "N doesn't seem to be getting scheduled enough to get on the board". Since 12-17 N trained 2 rounds; it needs 6 to get a score. Shares now, of the islands that can train (G and H are at their caps): J and N about 34% each, R 15%, P 8%, F, I and Q about 3% each.
