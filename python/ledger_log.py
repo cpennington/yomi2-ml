@@ -16,7 +16,7 @@ import numpy as np
 NR, OFF_ZONES, NC = 57, 76, 22
 MY_HAND, OPP_REVEALED = OFF_ZONES, OFF_ZONES + 8 * NR
 OFF_HIST, SLOT = 1527, 117
-KEEP_DAYS = 7
+KEEP_DAYS = 1   # the refit reads the newest 400,000 rows (about 8 hours); a day is ~1.2M rows, ~150 MB
 RATE = float(os.environ.get("YOMI_LEDGER_RATE", "0.0015"))   # about 40 rows an iteration of ~170k decisions: ~50k rows an hour of training
 SCHEMA = """CREATE TABLE IF NOT EXISTS ledger_rows(t REAL, stage TEXT, step INTEGER, mc INTEGER, oc INTEGER, late INTEGER, won INTEGER, q BLOB);
 CREATE INDEX IF NOT EXISTS ledger_rows_t ON ledger_rows(t);"""
