@@ -279,9 +279,9 @@ class Supervisor:
         else:
             init = ["--init", f"{T}/r{L}-steady-main/best.pt", "--init-reader", f"{T}/r{L}-reader-main/best.pt"]
         pat, exi, mai, lra = ["--patience", "20", "--min-iters", "300"], 500, 1000, []   # exi: an exploiter chunk (2026-12-15: 500, was 400)
-        if I in "EFGHIJKMNPQR":   # new starts: fixed stages like D, own LR schedule from 3e-4
+        if I in "EFGHIJKMNPQRS":   # new starts: fixed stages like D, own LR schedule from 3e-4
             pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,6000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
-        if I in "JKMNPQR":    # (N, 2026-12-17: E r23 continued, at the floor) L's mains continued: the learning rate stays where L's schedule ended (its floor, 3e-5)
+        if I in "JKMNPQRS":    # (N, 2026-12-17: E r23 continued, at the floor) L's mains continued: the learning rate stays where L's schedule ended (its floor, 3e-5)
             lra = ["--lr-sched", "3e-5,3e-5,1000", "--lr-file", f"data/full/lr-schedule-{I.lower()}.json"]
         if I == "L":      # three mains a round: the schedule runs over three times the iterations
             pat, mai, lra = [], 500, ["--lr-sched", "3e-4,3e-5,18000", "--lr-file", "data/full/lr-schedule-l.json"]
@@ -297,6 +297,9 @@ class Supervisor:
             extra += ["--exploit-rule", "variable"]
         if registry.ISLANDS[I].get("elite"):
             extra += ["--group-mix", mix, "--elite-list", ef]
+        if registry.ISLANDS[I].get("elite_exploit"):   # 2026-12-21 (Cale, island S): a new exploiter every round from a strong net, trained until a plateau (500 iterations gain at most 2 points) or 80%, at most 3000 iterations
+            exi = 3000
+            extra += ["--exploit-from-elite", "--exploit-stop", "500,0.02,0.8", "--group-exploiters"]
         try:   # 2026-12-15: opponents by skill with the dealt character and gem, per island (python -m yomi charopps on <island> [beta]; default off)
             import charskill
             co = charskill.beta(I)

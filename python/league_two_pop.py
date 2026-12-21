@@ -141,6 +141,9 @@ def main():
     ap.add_argument("--exploit-rule", choices=["classic", "variable"], default="classic",
                     help="main exploiters: classic = snapshot and reset at --me-threshold, or when stable, or at the chunk cap; variable (2026-12-16, python/exploit_rule.py) = snapshot at 70%% but keep "
                          "training until a plateau (or 90%%), a second snapshot if 5 points stronger, then reset to a random net with probability 25%%, otherwise carry on with the same weights against the next main")
+    ap.add_argument("--exploit-from-elite", action="store_true", help="every round's exploiter is new and starts from a member of --elite-list, a different one each round (exploit_rule.start_net; 2026-12-21, island S)")
+    ap.add_argument("--exploit-stop", default="", help="full_stream --stop-target for the exploiter stages (WINDOW,EPS,TOP); --exploit-iters is then a cap")
+    ap.add_argument("--group-exploiters", action="store_true", help="full_stream --group-exploiters for the main stages")
     ap.add_argument("--me-floor", type=float, default=0.0, help="main exploiter: a snapshot taken because it was stable or hit the chunk cap only joins the pool if its win rate is at least this (reset either way)")
     ap.add_argument("--le-threshold", type=float, default=0.7, help="a league exploiter is snapshotted into the pool (and reset) once its win rate against every population's latest main reaches this")
     ap.add_argument("--league-exploit-iters", type=int, default=0, help="iterations of a league exploiter (0: --exploit-iters)")
@@ -241,7 +244,14 @@ def main():
                 print(f"round {r}: main exploiter {p}: {me['cont']} is gone; starts from a fresh random net, counters reset", flush=True)
                 me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None}; gen += 1
             rnd_init = bool(a.main_exploit_start) and a.exploit_init == "random" and not cont   # a fresh random net: no --init, its own seed per reset
-            run([*(["--layernorm", "--init-seed", str(1000 * gen + 100 * list(pops).index(p) + 11)] if rnd_init else ["--init", cont or a.main_exploit_start] if a.main_exploit_start else ["--init", target[p]]),
+            ex_start = target[p]
+            if a.exploit_from_elite and not a.main_exploit_start:
+                import exploit_rule
+                ex_start = exploit_rule.start_net([m["path"] for m in json.load(open(a.elite_list))["members"]], r, os.path.relpath(a.out), target[p])
+                row[f"{p}_exploit_start"] = ex_start
+                print(f"round {r}: exploiter vs {p} starts from {ex_start}", flush=True)
+            run([*(["--layernorm", "--init-seed", str(1000 * gen + 100 * list(pops).index(p) + 11)] if rnd_init else ["--init", cont or a.main_exploit_start] if a.main_exploit_start else ["--init", ex_start]),
+                 *(["--stop-target", a.exploit_stop] if a.exploit_stop else []),
                  *size, "--pool", target[p], *recipe_argv("exploiter"), "--field", f"target={target[p]}",
                  *(["--lr", str(a.exploit_lr)] if a.exploit_lr else []),
                  "--iters", str(a.exploit_iters), "--games", str(a.games), "--eval-every", str(a.eval_every),
@@ -332,7 +342,7 @@ def main():
                 lr = ["--lr-sched", a.lr_sched + "," + str(lr_stage(a.lr_file, main_out))]
             run(["--init", target[p], *size, *extra, *magnet, *lr, "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-frac", str(a.league_frac),
                  "--league-uniform", str(a.league_uniform), "--hard-frac", str(a.hard_frac),
-                 *(["--group-mix", a.group_mix, "--elite-list", a.elite_list] + (["--group-picks", a.group_picks] if a.group_picks else []) if a.group_mix else []), "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
+                 *(["--group-mix", a.group_mix, "--elite-list", a.elite_list] + (["--group-picks", a.group_picks] if a.group_picks else []) + (["--group-exploiters"] if a.group_exploiters else []) if a.group_mix else []), "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
                  "--pool", *dict.fromkeys(mains + [target[q] for q in pops] + exploiters), "--field", *FIELD,
                  "--iters", str(a.main_iters), "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games or 512)], main_out)
             if a.lr_sched:

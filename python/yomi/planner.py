@@ -24,7 +24,7 @@ import registry
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # python/
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # python/yomi/planner.py -> the repo
-ISL = {"D": "fresh", "E": "seedE", "F": "zero", "G": "forkG", "H": "forkH", "L": "league", "I": "adapt", "J": "lm1", "K": "lm2", "M": "lm3", "N": "gems8", "P": "exabP", "Q": "exabQ", "R": "exabR"}   # L: three mains (m1 m2 m3) per round, scored together
+ISL = {"D": "fresh", "E": "seedE", "F": "zero", "G": "forkG", "H": "forkH", "L": "league", "I": "adapt", "J": "lm1", "K": "lm2", "M": "lm3", "N": "gems8", "P": "exabP", "Q": "exabQ", "R": "exabR", "S": "exabS"}   # L: three mains (m1 m2 m3) per round, scored together
 L_POPS = ("m1", "m2", "m3")
 # Margins: the largest change per round that still counts as flat (a decision, not a measurement). An island is settled when, for every signal, the
 # 95% interval of its change lies inside the margin: |estimate| + half-width <= margin. A wide interval (noisy or few rounds) therefore counts as unsettled.
