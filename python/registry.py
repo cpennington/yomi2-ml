@@ -78,11 +78,11 @@ ISLANDS = {
     "N": dict(dir=f"{F}/gems8", seed=f"{F}/seedE/r23-reader-main/best.pt", first=1, anchor=True, isolated=True, gems8=True, no_shared=True, inherit=(f"{F}/seedE", 23)),
     # P, Q (2026-12-19, Cale): an A/B of the exploiter scheme. Both continue E's round-25 reader main at the LR floor with E's history as pool, 8 rounds each, in nobody's pool and no shared exploiters.
     # P keeps the current scheme (chunked random-start main exploiters); Q uses the old per-round exploiters, a new one every round started from the main it attacks (fast_exploit).
-    "P": dict(dir=f"{F}/exabP", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=(f"{F}/seedE", 25)),
+    "P": dict(dir=f"{F}/exabP", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, inherit=(f"{F}/seedE", 25)),
     # R (2026-12-19, Cale): P's other arm: the same fork and exploiter scheme, but the league is played by groups with an elite set of strong, different nets from every island
     # (python/elite.py: hard / elite / snapshots / recent / self shares, data/full/GROUPMIX), not one hardness-weighted list that this stage's own checkpoints fill.
-    "R": dict(dir=f"{F}/exabR", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=(f"{F}/seedE", 25), elite=True),
-    "Q": dict(dir=f"{F}/exabQ", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=(f"{F}/seedE", 25), fast_exploit=True),
+    "R": dict(dir=f"{F}/exabR", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, inherit=(f"{F}/seedE", 25), elite=True),
+    "Q": dict(dir=f"{F}/exabQ", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, inherit=(f"{F}/seedE", 25), fast_exploit=True),
     "F": dict(dir=f"{F}/zero", seed=f"{F}/randln/net.pt", first=1, anchor=True, isolated=True, nobase=True),   # nobase: not even the BASE nets   # nobase: not even the BASE nets   # the fresh-start league (2026-12-09): LayerNorm imitation net
 }
 
