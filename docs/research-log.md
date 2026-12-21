@@ -855,6 +855,7 @@ Hypothesis: the main-phase and combo choices are near random because the outcome
 Tags: queue jobs eh-d-from-e, eh-d-from-f, eh-d-from-l
 Change: the three jobs' fixed target is D's round-43 main (was round 39), so they compare directly with the random-start runs eh-d-long (0380), eh-d-s2 and eh-d-s3 (0382), which attack r43. Starts: E r25, F r25 and L r29 mains; 3,000 iterations each, seed 1.
 Hypothesis: an exploiter that starts from a trained net, not a random one, reaches a higher win rate against D's main sooner (Cale: exploiters gain only fractions of a point early, so a head start should help). Predict: at 500 iterations at least 20% (random start: 11 to 16%), at 3,000 iterations at least 28% (random: 20 to 23%). Refuted if a trained start is within 3 points of the random-start curve at 500 and 3,000 iterations. Which start is best (E, F, L) is the second question.
+Result (2026-12-21): held. Mean win rate at 500 and 3,000 iterations: E 0.473 and 0.537, F 0.429 and 0.487, L 0.365 and 0.418, random 0.13 to 0.16 and 0.18 to 0.21. The lead is mostly the start net's strength; every arm gains about 10 to 15 points. docs/results/2026-12-21-exploit-start-nets.md
 
 ### 2026-12-20: queue job 0001-cf-heads gets a fourth arm (cf-distill) and a fresh measurement (Cale: "Yes")
 Tags: queue job 0001-cf-heads (cf-ctrl, cf-main, cf-both, cf-distill)
