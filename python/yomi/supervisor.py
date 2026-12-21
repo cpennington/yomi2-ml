@@ -356,6 +356,7 @@ class Supervisor:
             return False
         self.say(f"island {I} round {n} done")
         self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
+        self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)))   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
         try:   # 2026-12-16 (Cale): the sealed panel members swap automatically (python/panel_members.py refresh --auto): a member the islands' newest nets beat at least 0.80 on average
             import panel_members   # (and at least 2 islands report, 12 panel rows since the last swap) is retired, a fresh main sealed, a new panel generation started, the research log annotated
             names = {m["name"] for m in panel_members.sealed()}

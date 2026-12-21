@@ -979,7 +979,7 @@ function renderExperiments() {
     store.expLadder = names.includes(store.expLadder) ? store.expLadder : names[0];
     $("expLadder").innerHTML = names.map(n => `<option value="${esc(n)}" ${n === store.expLadder ? "selected" : ""}>${esc(n)} (${ago(data.now - E.ladders[n].mtime)})</option>`).join("");
     $("expLadder").onchange = e => { store.expLadder = e.target.value; save(); renderExperiments(); };
-    const L = E.ladders[store.expLadder], rows = ladderElo(L, 1024), lo = Math.min(...rows.map(r => r.elo - r.se)), hi = Math.max(...rows.map(r => r.elo + r.se)), W = x => (100 * (x - lo) / (hi - lo || 1)).toFixed(1);
+    const L = E.ladders[store.expLadder], rows = ladderElo(L, L.games || 1024), lo = Math.min(...rows.map(r => r.elo - r.se)), hi = Math.max(...rows.map(r => r.elo + r.se)), W = x => (100 * (x - lo) / (hi - lo || 1)).toFixed(1);
     $("expLadderSub").textContent = `Elo from every pair's win rate (Bradley-Terry), relative to ${rows[0].n}; the bar is ±1 standard error. Nets share seeds, so small gaps are not significant.`;
     $("expLadderTable").innerHTML = `<table><thead><tr><th>net</th><th class="num">Elo</th><th style="width:30%"></th><th class="num">vs Hard</th></tr></thead><tbody>` + rows.slice().sort((a, b) => b.elo - a.elo).map(r =>
       `<tr><td>${esc(r.n)}</td><td class="num"><b>${r.elo >= 0 ? "+" : ""}${Math.round(r.elo)}</b> <span class="sub">±${Math.round(r.se)}</span></td><td><div style="position:relative;height:10px"><span class="bar" style="position:absolute;left:${W(r.elo - r.se)}%;width:${(W(r.elo + r.se) - W(r.elo - r.se)).toFixed(1)}%;opacity:.35;border-radius:4px"></span>` +
