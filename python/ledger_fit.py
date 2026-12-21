@@ -117,7 +117,7 @@ def main():
           f"where three combats follow ({ok.sum()}): ledger change {c(dl[ok], y[ok]):+.3f}, three-combat damage {c(d3[ok], y[ok]):+.3f}")
     if a.gameend:
         rows = []
-        for p in glob.glob(a.gameend + ".*"):
+        for p in glob.glob(a.gameend + "*"):   # per-pid files: <prefix>.<pid>, or <prefix>-<seed>.<pid>
             for line in open(p):
                 f = line.split("\t")
                 if len(f) >= 8:
