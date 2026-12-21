@@ -56,17 +56,18 @@ def load(paths):
 def situation(Q):
     """(2026-12-21, Cale) knockdown and edge priced by what the other side can answer with: the opponent's expected blocks and dodges in hand
     (revealed ones plus unseen ones in the share of their unseen cards that are in hand) and hand size, against my knockdown and their edge my
-    blocks, dodges and hand size. Needs the 28 quantities ledger_log logs."""
+    blocks, dodges and hand size. Needs the 34 quantities ledger_log logs (full blocks and reversals over speed 10 apart, Cale 2026-12-21)."""
     share = Q[:, 3] / np.maximum(1, Q[:, 3] + Q[:, 13])
-    their_blocks = Q[:, 22] + (Q[:, 25] + Q[:, 26] + Q[:, 27]) * share; their_dodges = Q[:, 23] + Q[:, 24] * share
-    my_blocks = Q[:, 16] + Q[:, 17] + Q[:, 18]; my_dodges = Q[:, 19]
-    them = np.stack([their_blocks, their_dodges, Q[:, 3]], 1); me = np.stack([my_blocks, my_dodges, Q[:, 2]], 1)
-    return np.concatenate([np.stack([their_blocks, their_dodges], 1), Q[:, 9:10] * them, Q[:, 6:7] * them, Q[:, 8:9] * me, Q[:, 7:8] * me], 1)
+    their_blocks = Q[:, 22] + (Q[:, 25] + Q[:, 26]) * share; their_full = Q[:, 27] * share   # (revealed full blocks stay in their_blocks: ranks only)
+    their_dodges = Q[:, 23] + Q[:, 24] * share; their_rev = Q[:, 28] * share
+    my_blocks = Q[:, 31] + Q[:, 32]; my_full = Q[:, 33]; my_dodges = Q[:, 30]; my_rev = Q[:, 29]   # by card type
+    them = np.stack([their_blocks, their_full, their_dodges, their_rev, Q[:, 3]], 1); me = np.stack([my_blocks, my_full, my_dodges, my_rev, Q[:, 2]], 1)
+    return np.concatenate([them[:, :4], Q[:, 9:10] * them, Q[:, 6:7] * them, Q[:, 8:9] * me, Q[:, 7:8] * me], 1)
 
 
-SITU = ["their expected blocks", "their expected dodges"] + [f"{a} x {b}" for a, bs in (("them knocked down", ("their blocks", "their dodges", "their hand")),
-        ("my edge", ("their blocks", "their dodges", "their hand")), ("me knocked down", ("my blocks", "my dodges", "my hand")),
-        ("their edge", ("my blocks", "my dodges", "my hand"))) for b in bs]
+_T = ("their blocks", "their full blocks", "their dodges", "their reversals", "their hand"); _M = ("my blocks", "my full blocks", "my dodges", "my reversals", "my hand")
+SITU = ["their expected blocks", "their expected full blocks", "their expected dodges", "their expected reversals"] + [
+    f"{a} x {b}" for a, bs in (("them knocked down", _T), ("my edge", _T), ("me knocked down", _M), ("their edge", _M)) for b in bs]
 
 
 CHAR_Q = [0, 2, 3, 4, 5, 6, 7, 8, 9]   # life difference, hand sizes, meters, edges, knockdowns
@@ -122,7 +123,8 @@ def from_db(n):
 NAMES = ["life difference", "my life", "my hand size", "their hand size", "my meter", "their meter", "my edge", "their edge", "me knocked down",
          "them knocked down", "my storm used", "their storm used", "my deck", "their deck", "my reshuffles", "their reshuffles", "my high blocks",
          "my low blocks", "my full blocks", "my dodges", "my throws", "my burst held", "their revealed blocks", "their revealed dodges",
-         "their unseen dodges", "their unseen low blocks", "their unseen high blocks", "their unseen full blocks"]
+         "their unseen dodges", "their unseen low blocks", "their unseen high blocks", "their unseen full blocks",
+         "their unseen reversals", "my reversals in hand", "my dodges (type)", "my low blocks (type)", "my high blocks (type)", "my full blocks (type)"]
 
 
 def db_main(n):
@@ -152,8 +154,10 @@ def db_main(n):
          "note": "design(): quantities, then (stage, situ, all) x late and late, then (situ, all) situation(), then (chars, all) x my char, my char, x their char, their char"})))
     if mode in ("situ", "all"):   # what a knockdown on them is worth (early game, life points) by their expected blocks and dodges in hand, at 6 cards
         k = len(names); o = 2 * k + 1
-        print("  knockdown on them, early, their hand 6:  " + "  ".join(
-            f"blocks {b} dodges {d}: {(w[9] + w[o + 2] * b + w[o + 3] * d + w[o + 4] * 6) / w[0]:+.1f}" for b in (0, 1, 2) for d in (0, 1)), flush=True)
+        kd = lambda b, f, d, r: (w[9] + w[o + 4] * b + w[o + 5] * f + w[o + 6] * d + w[o + 7] * r + w[o + 8] * 6) / w[0]
+        print("  knockdown on them, early, their hand 6 (life points): " + "  ".join(
+            f"{lab} {kd(*v):+.1f}" for lab, v in (("no defense", (0, 0, 0, 0)), ("1 block", (1, 0, 0, 0)), ("2 blocks", (2, 0, 0, 0)), ("1 full block", (0, 1, 0, 0)),
+                                                  ("1 dodge", (0, 0, 1, 0)), ("1 reversal", (0, 0, 0, 1)), ("block+dodge+reversal", (1, 0, 1, 1)))), flush=True)
     db.commit(); db.close()
     print(f"ledger: {mode} fitted on {len(rows)} rows -> blobs('ledger')")
 
