@@ -3,6 +3,8 @@
 Date: 2026-12-22
 Jobs: 0409c-main-planner
 
+**Superseded (2026-12-22, job 0410a): these gains are inflated. With the random stream fixed the two-combat planner gains 0.184, not 0.310 (2026-12-22-main-planner-on-nets.md).**
+
 ## Setup
 For every legal move between combats, 16 copies of the game with the unseen cards redrawn are played on by the built-in AI for both sides (a tenth of the moves random) through the next one or two combats, and the state after them is scored with the ledger's prices (src/Yomi.Headless/MainPlanner.cs). Hard's own move is replaced only when another beats it by two standard errors. Openers and combos stay Hard's. 1,600 games an arm against Hard, paired with Hard against Hard on the same deals.
 

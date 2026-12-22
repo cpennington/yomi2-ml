@@ -1130,6 +1130,7 @@ Tags: job 0410a-main-planner-nets; MainPlanner.cs (own random stream, no back-ou
 
 ### Hypothesis for 0410a-main-planner-nets
 Job: D round 47 and E round 25 with the planner (two combats, 16 repeats, two standard errors) replacing their choices between combats, against D round 43, 2,048 games each paired with the nets' own choices (standard error about 0.011); and the planner on Hard against Hard again, 800 games, with the random stream fixed. Expected: at least +0.03 for each net, although the simulated players are Hard and the real ones are nets. A gain under 0.01 would say the simulations are only good at predicting Hard; the next step would then be the net as the simulated player, or the payoff matrix. The Hard arm should stay above +0.25; much less would mean the first result leaned on the known random stream.
+Result (docs/results/2026-12-22-main-planner-on-nets.md): refuted. E r25 +0.003, D r47 -0.007 (standard error 0.015): no gain on the nets. On Hard +0.184, below the 0.25 expected, so 0409c was inflated, most likely by the known random stream. Rollouts by the built-in AI are not a teacher for the nets.
 
 ### 2026-12-22: the exploiter test as a standard measure
 Tags: scripts/exploit_headroom.sh; no training change
