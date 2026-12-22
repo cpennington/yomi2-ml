@@ -1130,3 +1130,7 @@ Tags: job 0410a-main-planner-nets; MainPlanner.cs (own random stream, no back-ou
 
 ### Hypothesis for 0410a-main-planner-nets
 Job: D round 47 and E round 25 with the planner (two combats, 16 repeats, two standard errors) replacing their choices between combats, against D round 43, 2,048 games each paired with the nets' own choices (standard error about 0.011); and the planner on Hard against Hard again, 800 games, with the random stream fixed. Expected: at least +0.03 for each net, although the simulated players are Hard and the real ones are nets. A gain under 0.01 would say the simulations are only good at predicting Hard; the next step would then be the net as the simulated player, or the payoff matrix. The Hard arm should stay above +0.25; much less would mean the first result leaned on the known random stream.
+
+### 2026-12-22: the exploiter test as a standard measure
+Tags: scripts/exploit_headroom.sh; no training change
+Change: the fixed-effort exploiter (3,000 iterations from E round 25 against a fixed net, about 1.75 hours in a queue slot) runs on both sides of every main comparison and on each new strongest net by sealed score, not every round. Two seeds a side when the expected difference is 0.03 or less. Why: the sealed score does not show how easily a net is beaten by one trained against it (jobs 0409, 0410). Decided by Claude, proposed to Cale and easy to undo; Cale has not ruled on it yet. The exploiters' share of training games (0.15) stays until island T's result.
