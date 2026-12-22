@@ -13,6 +13,7 @@ then plays the new member against every net already scored, so a new generation 
   python python/panel_members.py report                          each sealed member's mean win rate for the islands' latest mains, saturated ones marked
   python python/panel_members.py refresh [--apply]               the retire-and-replace step; without --apply it only says what it would do
   python python/panel_members.py extend [--minutes N]            bring the scored mains into the current generation: play only the members they have not met (new rows)
+  python python/panel_members.py correct                         refit the home-advantage correction of the sealed score and apply it to this generation's rows (extend ends with it)
 """
 import argparse, glob, json, os, sys, time
 import numpy as np
@@ -114,6 +115,69 @@ def member_rates():
     return out
 
 
+def family(island):
+    from tournament import FAMILY
+    return FAMILY.get(island, island)
+
+
+def island_of(tag):
+    """The island of a panel row's tag (E-r25), or None for an experiment's net."""
+    return tag[0] if tag and tag[1:3] == "-r" and tag[0] in ISLANDS else None
+
+
+def corrected(by, island, offsets):
+    """The sealed score without the home advantage (2026-12-21, Cale: an island whose net is sealed keeps training). A net does 4 to 12 points better against a sealed net of its own family
+    than its strength predicts, so those results are replaced by what its games against the other families' members predict: logit(win rate) = strength of the net + offset of the
+    member. by: {member: win rate}; offsets: {member: offset}, fixed for a generation. The plain mean when nothing is related, or without offsets or an island."""
+    L = lambda p: float(np.log(max(min(p, 0.999), 0.001) / (1 - max(min(p, 0.999), 0.001))))
+    own = [n for n in by if island and family(n[0]) == family(island)]
+    rest = [n for n in by if n not in own]
+    if not own or not rest or not offsets or any(n not in offsets for n in by):
+        return float(np.mean(list(by.values())))
+    a = np.mean([L(by[n]) - offsets[n] for n in rest])
+    return float(np.mean([by[n] for n in rest] + [1 / (1 + np.exp(-(a + offsets[n]))) for n in own]))
+
+
+def fit_offsets(rows, names, steps=300):
+    """{member: offset} from [(island, {member: win rate})], fitted on the pairs of different families only. (Pure.)"""
+    P = np.clip([[by[n] for n in names] for _, by in rows], 0.001, 0.999); L = np.log(P / (1 - P))
+    W = np.array([[family(n[0]) != family(I) for n in names] for I, _ in rows]); b = np.zeros(len(names))
+    for _ in range(steps):
+        a = np.where(W, L - b, 0).sum(1) / W.sum(1); b = np.where(W, L - a[:, None], 0).sum(0) / np.maximum(W.sum(0), 1); b -= b.mean()
+    return dict(zip(names, map(float, b)))
+
+
+def offsets(gen):
+    from yomi.db import get_blob
+    return get_blob(f"panel-offsets-g{gen}") or {}
+
+
+def rescored(rec, island, off):
+    """A row with its corrected sealed score; the plain mean stays in sealed_raw, the single results in sealed_by."""
+    out = {**rec, "sealed": corrected(rec["sealed_by"], island, off), "sealed_raw": float(np.mean(list(rec["sealed_by"].values())))}
+    if "xholdout" in out and "hard" in out:
+        out["headline"] = float(np.mean([out["hard"], out["sealed"], out["xholdout"]]))
+    return out
+
+
+def correct():
+    """Fit the current generation's offsets from its island mains (the newest row of each) and rewrite its rows' sealed scores. Repeatable: everything comes from sealed_by."""
+    from yomi import db as D
+    db = D.connect(); gen = D.current_gen(); names = [m["name"] for m in sealed()]; last = {}; rows = []
+    for i, tag, path, raw in db.execute("SELECT id, tag, path, raw FROM panel WHERE raw LIKE '%sealed_by%' ORDER BY id").fetchall():
+        rec = json.loads(raw)
+        if str(rec.get("panel_gen", "1")) == str(gen) and set(rec["sealed_by"]) == set(names):
+            rows.append((i, tag, rec))
+            if island_of(tag) and (path or "").replace("\\", "/").endswith("-reader-main/best.pt"):
+                last[path.replace("\\", "/")] = (island_of(tag), rec["sealed_by"])
+    if len(last) < 20:
+        print(f"only {len(last)} nets scored in generation {gen}: no correction yet"); return
+    off = fit_offsets(list(last.values()), names); D.put_blob(f"panel-offsets-g{gen}", off)
+    db.execute("BEGIN IMMEDIATE")
+    db.executemany("UPDATE panel SET raw=? WHERE id=?", [(json.dumps(rescored(rec, island_of(tag), off)), i) for i, tag, rec in rows]); db.commit()
+    print(f"generation {gen}: offsets from {len(last)} nets {({k: round(v, 2) for k, v in off.items()})}; {len(rows)} rows corrected", flush=True)
+
+
 EXTEND = """# (generation @GEN@) Bring the scored mains into panel generation @GEN@: each plays the sealed members it has not met; new rows beside the old ones.
 cd @ROOT@
 export YOMI_HUB_TF32=1 YOMI_SPEED_INPUTS=1 YOMI_ORACLE= YOMI_NO_BACKOUT=1 YOMI_TURN_BUDGET=50 PYTHONPATH=python
@@ -177,6 +241,7 @@ def extend(minutes=None, games=1024):
         if ev:
             ev.close()
     print(f"extended {n} of {len(todo)}", flush=True)
+    correct()
 
 
 def queue_extend(gen):
@@ -222,13 +287,11 @@ def swap_due():
     return max(full, key=top.get) if full else None
 
 
-def eligible(scores, retiring, members, seeds=()):
+def eligible(scores, retiring, members):
     """The shortlist for a swap, strongest first. scores: [(path, island, tournament win rate, rounds behind its island's newest, island trains)]; members: {name: island} of the
-    sealed set; seeds: nets an island started from. A net that is sealed, too new, a start net or of a family that already has FAMILY_MAX members is left out."""
-    from tournament import FAMILY
-    fam = lambda I: FAMILY.get(I, I)
-    held = [fam(I) for n, I in members.items() if n != retiring]
-    ok = [x for x in scores if (x[3] >= MIN_AGE or not x[4]) and x[0] not in seeds and held.count(fam(x[1])) < FAMILY_MAX]
+    sealed set. A net that is too new or of a family that already has FAMILY_MAX members is left out; one that an island started from is fine (the score is corrected for it)."""
+    held = [family(I) for n, I in members.items() if n != retiring]
+    ok = [x for x in scores if (x[3] >= MIN_AGE or not x[4]) and held.count(family(x[1])) < FAMILY_MAX]
     return [x[:2] for x in sorted(ok, key=lambda x: -x[2])][:SHORTLIST]
 
 
@@ -261,8 +324,7 @@ def run(refresh=False, apply=False, auto=False):
         print("automatic swap held: too soon"); return
     out = max(full, key=top.get)
     of = lambda name: name.split("-r")[0]
-    seeds = {str(ISLANDS[I].get("seed")).replace("\\", "/") for I in isl if I in ISLANDS}
-    short = eligible(tournament_scores(D.connect()), out, {m["name"]: of(m["name"]) for m in sealed()}, seeds)
+    short = eligible(tournament_scores(D.connect()), out, {m["name"]: of(m["name"]) for m in sealed()})
     if not short:
         print(f"{out} is saturated, but the tournament has no eligible net to seal: no change"); return
     best = sorted((I for I in isl if I in rates.get(out, {})), key=lambda I: -rates[out][I])[:TOP]
@@ -280,7 +342,7 @@ def run(refresh=False, apply=False, auto=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["status", "crossplay", "seal", "retire", "report", "refresh", "extend"])
+    ap.add_argument("cmd", choices=["status", "crossplay", "seal", "retire", "report", "refresh", "extend", "correct"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--note", default="")
     ap.add_argument("--apply", action="store_true")
@@ -290,6 +352,8 @@ def main():
     from yomi import db as D
     if a.cmd == "extend":
         extend(a.minutes)
+    elif a.cmd == "correct":
+        correct()
     elif a.cmd == "status":
         for m in sealed():
             print(f"{m['name']:10s} {m['path']}  since {time.strftime('%Y-%m-%d', time.localtime(m['since']))}  {m['note']}")

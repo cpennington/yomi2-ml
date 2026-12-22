@@ -37,12 +37,12 @@ def test_saturation_is_the_mean_of_the_three_best_active_islands():
     assert M.top_rate({"E": 0.9, "Q": 0.9}, ["E", "Q", "R"]) is None
 
 
-def test_a_replacement_is_old_enough_from_a_family_with_room_and_nobodys_start():
+def test_a_replacement_is_old_enough_from_a_family_with_room():
     import panel_members as M
     members = {"E-r14": "E", "H-r8": "H", "R-r5": "R", "J-r20": "J", "D-r43": "D"}
     s = [("q", "Q", 0.70, 5, True), ("p", "P", 0.69, 1, True), ("d", "D", 0.64, 0, False), ("f", "F", 0.60, 4, True), ("j", "J", 0.55, 2, True), ("n", "F", 0.66, 9, True)]
-    assert M.eligible(s, "J-r20", members, {"n"}) == [("d", "D"), ("f", "F")], "E's family is full, J's net is too new, n is a start net"
-    assert M.eligible(s, "R-r5", members, {"n"})[0] == ("q", "Q"), "a slot of E's family is free when one of its members retires"
+    assert M.eligible(s, "J-r20", members) == [("n", "F"), ("d", "D"), ("f", "F")], "E's family is full, J's net is too new"
+    assert M.eligible(s, "R-r5", members)[0] == ("q", "Q"), "a slot of E's family is free when one of its members retires"
 
 
 def test_a_row_is_extended_with_only_the_new_members():
@@ -70,3 +70,21 @@ def test_extension_and_cooldown_read_the_rows():
     finally:
         M.os.path.exists = real
     assert M.rounds_since_change(db) == 1, "E round 3 is new; round 2 was only rescored"
+
+
+def test_the_home_advantage_is_taken_out_of_the_sealed_score():
+    import panel_members as M
+    import numpy as np
+    names = ["E-r14", "F-r18", "J-r20", "D-r43"]; off = dict(zip(names, (0.1, 0.0, 0.5, -0.6))); sig = lambda x: 1 / (1 + np.exp(-x))
+    def row(I, a, home=0.0):
+        return I, {n: float(sig(a + off[n] + (home if M.family(n[0]) == M.family(I) else 0))) for n in names}
+    rows = [row(I, a, 0.5) for I in "EFJDRK" for a in (0.1, 0.4, 0.8)]
+    fit = M.fit_offsets(rows, names)
+    assert all(abs(fit[n] - off[n]) < 1e-3 for n in names), "the home games do not enter the fit"
+    fair = float(np.mean(list(row("I", 0.4)[1].values())))
+    for I in "ERJD":
+        by = row(I, 0.4, 0.5)[1]
+        assert abs(M.corrected(by, I, fit) - fair) < 1e-3 and np.mean(list(by.values())) > fair + 0.02
+    by = row("E", 0.4, 0.5)[1]; plain = float(np.mean(list(by.values())))
+    assert M.corrected(by, None, fit) == plain and M.corrected(by, "E", {}) == plain, "an experiment's net, or no offsets yet: the plain mean"
+    assert M.rescored({"sealed_by": by}, "E", fit)["sealed_raw"] == plain

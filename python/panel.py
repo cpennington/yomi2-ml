@@ -101,7 +101,8 @@ def main_hub(a):
             b = 2 * len(opps) + 2 * len(xh)
             if sealed:
                 by = {n: float(np.mean([hub_eval.rate(res[b + 2 * j + s], s) for s in (0, 1)])) for j, (n, _) in enumerate(sealed)}
-                extra.update({"sealed": float(np.mean(list(by.values()))), "sealed_by": by, "panel_gen": gen})
+                from panel_members import corrected, island_of, offsets
+                extra.update({"sealed": corrected(by, island_of(a.tag), offsets(gen)), "sealed_raw": float(np.mean(list(by.values()))), "sealed_by": by, "panel_gen": gen})   # sealed: without the home advantage against the net's own family
                 extra.update({"by_char": by_character(res[b:b + 2 * len(sealed)]), "by_char_of": "sealed"})   # win rate with each character and gem against the sealed mains (2026-12-21; before, over the old panel's weak opponents)
             b += 2 * len(sealed)
             if field:

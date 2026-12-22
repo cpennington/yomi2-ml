@@ -633,7 +633,7 @@ def island_detail(letter):
     for rnd, key, val in db.execute("SELECT round, key, value FROM round_stats WHERE island=? AND value IS NOT NULL AND (key LIKE 'reader\\_%' ESCAPE '\\' OR key IN ('seconds','round_seconds'))", (letter,)):
         rs.setdefault(rnd, {})[key.replace("reader_", "")] = val
     out["rounds"] = {str(r): v for r, v in sorted(rs.items())}
-    meta = {"t", "tag", "name", "path", "panel_mean", "held_out_mean", "worst", "hard", "engine", "arm", "variant", "by_char", "by_char_of", "line", "n", "games", "seed", "xholdout", "xholdout_n", "sealed", "field", "headline"}
+    meta = {"t", "tag", "name", "path", "panel_mean", "held_out_mean", "worst", "hard", "engine", "arm", "variant", "by_char", "by_char_of", "line", "n", "games", "seed", "xholdout", "xholdout_n", "sealed", "sealed_raw", "field", "headline"}
     try:   # the panel's per-character rows are keyed by the character and gem numbers of the engine's vocabulary
         voc = json.load(open(os.path.join(os.path.dirname(HERE), "data", "full", "vocab.json")))
     except (OSError, ValueError):

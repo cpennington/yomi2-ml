@@ -1052,3 +1052,10 @@ Also: the tournament's "best by sealed score" now compares within the newest gen
 
 ### Hypothesis for 0000-panel-extend-g2
 Job: 169 mains against D r43 and R r5, 2,048 games each. Expected: scores fall for every net (the two new members are stronger), by 0.02 to 0.08; the order of the islands' newest nets stays within one or two places; D gains on R and E, because the tournament puts it first.
+
+### 2026-12-21: the sealed score is corrected for the home advantage (Cale)
+Tags: python/panel_members.py corrected, fit_offsets; sealed score of generation 2 rows; no change to training
+Why: Cale: "we only have a limited set of islands, and you're arguing we can't continue training an island that's been sealed. We'll run out of islands to seal/train on." An island may keep training after one of its nets is sealed; what needs care is the comparison. Over 162 nets, a net does about 9 points better against its own island's earlier sealed net than its strength predicts, 12 against the sealed net it was forked from, 4 against one of a related island (generation 1, additive fit).
+Change: a result against a sealed net of the same family (E and its forks; J, K, M; D, F, I alone) is replaced by what the results against the other families predict: logit(win rate) = strength of the net + offset of the member, offsets fitted once per generation on the different-family pairs. `sealed` is the corrected mean, `sealed_raw` the plain one, `sealed_by` every result. At most 3 members per family, so at least 5 results stay measured. Experiments' nets keep the plain mean.
+Check: a hidden result against another family's member is predicted to 0.045 (rms). Rank correlation of the 16 roster nets with the tournament score: 0.89 plain, 0.94 corrected (the tournament leaves out games inside a family too, so the two are not independent evidence).
+Also: a net an island started from may be sealed now.
