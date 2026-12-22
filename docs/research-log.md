@@ -1116,8 +1116,15 @@ For every legal move between combats, 16 copies of the game with the unseen card
 
 ### Hypothesis for 0409c-main-planner
 Job: Hard with the planner against Hard, 1,600 games for two combats ahead and 1,600 for one, paired with Hard against Hard on the same deals (standard error about 0.012). Expected: two combats ahead gains at least 0.03, and at least as much as one combat ahead. A gain under 0.02 would say that planning against the built-in AI's own play is not enough, and the payoff matrix is the next step to try or the idea is dropped. A large gain against Hard does not show a gain on top of the nets: the rollouts know how Hard plays.
+Result (docs/results/2026-12-22-main-planner-on-hard.md): held, by far. Two combats +0.310 (win rate 0.810), one combat +0.271 (0.771), standard error 0.015. The copies kept the real random stream, fixed since; the next job reruns it.
 
 ### 2026-12-22: the ledger counts attacks and throws by type, and first and second copies (Cale)
 Tags: python/ledger_log.py, ledger_cond.py; docs/results/2026-12-22-ledger-card-types.md; no change to what is trained
 Cale: "Could the ledger learn more about card types, rather than just single cards (blocks, dodges, reversals, attacks, throws)?"
 Change: each logged row adds six quantities, 40 in all: attacks of speed 0 to 5, attacks of speed 6 to 10 and throws up to speed 10, in my hand and among the opponent's unseen cards. The refit's situation models get a term for having one and for having two of each type. The refit skips the older rows, so it waits for 20,000 new ones. Tested on recorded games: held-out log-loss 0.0010 lower in the situation model, prices by type from about 0 (attacks of speed 5 or less, a second block) to about 6 life (a full block).
+
+### 2026-12-22: the look-ahead planner on the nets' choices
+Tags: job 0410a-main-planner-nets; MainPlanner.cs (own random stream, no back-out moves), SelfPlayServer.cs YOMI_MAIN_PLANNER (seat: YOMI_COMBO_SEAT; off by default), combo_eval.py --planner main --arms; no training change
+
+### Hypothesis for 0410a-main-planner-nets
+Job: D round 47 and E round 25 with the planner (two combats, 16 repeats, two standard errors) replacing their choices between combats, against D round 43, 2,048 games each paired with the nets' own choices (standard error about 0.011); and the planner on Hard against Hard again, 800 games, with the random stream fixed. Expected: at least +0.03 for each net, although the simulated players are Hard and the real ones are nets. A gain under 0.01 would say the simulations are only good at predicting Hard; the next step would then be the net as the simulated player, or the payoff matrix. The Hard arm should stay above +0.25; much less would mean the first result leaned on the known random stream.

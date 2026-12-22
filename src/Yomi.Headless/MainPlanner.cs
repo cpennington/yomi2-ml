@@ -29,13 +29,22 @@ public sealed class MainAgent(IAgent inner, int combats, int reps, double z) : I
     public string Choose(YRulesGame g, Actions.Decision d, Random rng)
     {
         string own = inner.Choose(g, d, rng);
+        return Plan(g, d, own, rng);
+    }
+
+    /// <summary>Never offered to the planner: they only take a step back, which could loop (the nets cannot play them either, YOMI_NO_BACKOUT). They stay possible as the inner agent's own move.</summary>
+    static bool BackOut(string m) => m.Contains("c_cancel") || m.EndsWith("c_undo") || m.Contains("c_toggle_");
+
+    /// <summary>The planned move for a decision between combats; <paramref name="own"/> (another player's choice) for every other decision and when nothing is clearly better.</summary>
+    public string Plan(YRulesGame g, Actions.Decision d, string own, Random rng)
+    {
         if (d.Actor != d.Target || d.Moves.Count < 2 || Opener(d.Phase) || ComboAgent.IsCombo(d)) return own;
         int b = d.Moves.IndexOf(own);
         if (b < 0) return own;
         int n = d.Moves.Count, seed = rng.Next();
         var v = new double[n, reps];
         for (int r = 0; r < reps; r++)
-            for (int i = 0; i < n; i++) v[i, r] = Play(g, d, d.Moves[i], unchecked(seed + r * 7919));
+            for (int i = 0; i < n; i++) v[i, r] = i != b && BackOut(d.Moves[i]) ? double.NaN : Play(g, d, d.Moves[i], unchecked(seed + r * 7919));
         int best = b; double bv = 0;
         for (int i = 0; i < n; i++)
         {
@@ -59,6 +68,7 @@ public sealed class MainAgent(IAgent inner, int combats, int reps, double z) : I
         try
         {
             var c = OpenerSearch.Determinize(g, me, rng);
+            c.randomGen._rng._state = (ulong)rng.NextInt64();   // the real game's random stream must not be known
             c.HandleMove(move, me, false, out _);
             for (; steps < MaxSteps; steps++)
             {

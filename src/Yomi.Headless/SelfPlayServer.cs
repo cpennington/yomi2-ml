@@ -246,8 +246,11 @@ public static class SelfPlayServer
         // YOMI_COMBO_PLANNER=<prices> (2026-12-22, measurements only): the exact combo planner replaces the net's combo choices, on seat YOMI_COMBO_SEAT (default both net seats).
         var planner = Environment.GetEnvironmentVariable("YOMI_COMBO_PLANNER") is { Length: > 0 } cps ? ComboAgent.Parse(cps == "ledger" ? "combo" : "combo:" + cps, null) : null;
         int plannerSeat = int.Parse(Environment.GetEnvironmentVariable("YOMI_COMBO_SEAT") is { Length: > 0 } csv ? csv : "-1");
+        // YOMI_MAIN_PLANNER=<combats,repeats,z> (2026-12-22, measurements only): the look-ahead planner for the choices between combats, on the same seat.
+        var ahead = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } mps ? MainAgent.Parse("main:" + mps, null) : null;
         void Apply(Slot s, Actions.Decision d, string m)
         {
+            if (ahead != null && agents[d.Actor] == null && (plannerSeat < 0 || plannerSeat == d.Actor)) m = ahead.Plan(s.G, d, m, new Random(unchecked(s.Setup.Seed * 31 + s.Moves)));
             if (planner != null && agents[d.Actor] == null && (plannerSeat < 0 || plannerSeat == d.Actor)) m = planner.Plan(s.G, d, m);
             if (cfW != null && agents[d.Actor] == null && Counterfactual.Eligible(d, d.Actor) && cfRng.NextDouble() < cfP)
                 Counterfactual.Branch(s.G, d, d.Actor, s.Game, s.Setup.Seed, m, cfReps, cfEps, cfAgent, cfW, cfD, enc);

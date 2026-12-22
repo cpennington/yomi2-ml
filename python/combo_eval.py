@@ -10,6 +10,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ARMS, SEED = {"own": "", "damage": "damage", "ledger": "ledger"}, 19_000_000
+VAR = {"combo": "YOMI_COMBO_PLANNER", "main": "YOMI_MAIN_PLANNER"}
 
 
 def gain(a, b):
@@ -20,14 +21,17 @@ def gain(a, b):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("nets", nargs="+"); ap.add_argument("--opp", nargs="+", default=["builtin"]); ap.add_argument("--games", type=int, default=8192)
-    ap.add_argument("--out", required=True); a = ap.parse_args()
+    ap.add_argument("--out", required=True); ap.add_argument("--planner", choices=list(VAR), default="combo", help="main: the look-ahead planner for the choices between combats (MainPlanner.cs)")
+    ap.add_argument("--arms", nargs="*", default=None, metavar="NAME=SETTING", help="instead of damage and ledger, e.g. two=2,16,2 for --planner main; the net's own choices are always played")
+    a = ap.parse_args()
+    arms = ARMS if a.arms is None else {"own": "", **dict(x.split("=", 1) for x in a.arms)}
     import hub_eval
     from yomi.db import put_blob
     nets = [x.split("=", 1) for x in a.nets]; opps = [(o, o) if "=" not in o else tuple(o.split("=", 1)) for o in a.opp]
     won = {}
-    for arm, prices in ARMS.items():
+    for arm, prices in arms.items():
         for seat in (0, 1):
-            os.environ["YOMI_COMBO_PLANNER"], os.environ["YOMI_COMBO_SEAT"] = prices, str(seat)
+            os.environ[VAR[a.planner]], os.environ["YOMI_COMBO_SEAT"] = prices, str(seat)
             ev = hub_eval.HubEval()
             try:
                 for n, p in nets:
@@ -40,7 +44,7 @@ def main():
     for n, _ in nets:
         for o, _ in opps:
             own = won[n, o, "own"]
-            for arm in ARMS:
+            for arm in arms:
                 g, se = gain(won[n, o, arm], own)
                 out[f"{n} vs {o}, {arm}"] = dict(rate=float(np.mean(won[n, o, arm])), gain=g, se=se)
                 print(f"{n:6s} vs {o:8s} {arm:7s} {np.mean(won[n, o, arm]):.4f}  gain {g:+.4f} (se {se:.4f})", flush=True)
