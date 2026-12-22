@@ -1079,6 +1079,7 @@ Result (docs/results/2026-12-22-exploit-generality.md): held. Gains against the 
 
 ### Hypothesis for 0410-eh-d47-from-e
 Job: 0383 again with D r47 as the fixed target (start E r25, seed 1, 3,000 iterations). Expected: the exploiter reaches the same win rate as against D r43 (0.537 at the end, mean of 20 readings) within 0.03: the new opponents made D better against the nets in its pool, not harder to exploit. Below 0.507 would mean D did get harder to exploit.
+Result (docs/results/2026-12-22-exploiter-d47.md): held. 0.526 at the end against 0.537 for D r43, 0.01 to 0.02 lower all along, inside what the seed alone changes.
 
 ### 2026-12-22: technique audit, Setsuki's draw-4 trigger (rules-review idea 4; python/technique_audit.py)
 Tags: analysis of job 0007's recorded games on the CPU; no training change
@@ -1109,6 +1110,7 @@ Why: job 0409a: D's mains lost their answer to strategies nothing in the pool us
 Setup: T continues D's round-48 main for 8 rounds with D's recipe, D's pool as of its round 49, D's mains counted as its own history (--group-own) and D's current exploiter (its weights and win-rate history copied, 0.676 after 5 chunks). The one difference is --me-every: each round's exploiter chunk is copied into the pool, however strong it is. When the exploiter resets is unchanged. The exploiters' share of the games is unchanged (0.15, three nets an iteration), so newer, stronger exploiters displace old ones in it. D goes on as the control: T's round n compares with D's round 48+n.
 Hypothesis: a new exploiter with fixed training (from E r25 and from F r25, 3,000 iterations each, the 0383 and 0384 recipe) ends lower against T r8 than against D r56, by at least 0.03 on the mean of the two starts; the sealed scores of the two stay within 0.01. Against: a difference under 0.015, or T's sealed score lower by more than 0.01. In between: more seeds. One run an arm, so a small difference may be chance.
 Limits: both arms' elite lists can contain the other arm's mains, which would pull them together.
+Addendum (before any result of T): two seeds for each of the two starts, not one, because two seeds against the same target ended 0.03 apart (0380, 0381).
 
 ### 2026-12-22: a look-ahead planner for the choices between combats (rules-review idea 1; Cale 2026-12-20)
 Tags: job 0409c-main-planner; src/Yomi.Headless/MainPlanner.cs, agent "main:combats,repeats,z"; python/planner_batch.py; no training change
