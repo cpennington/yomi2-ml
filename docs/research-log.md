@@ -1041,3 +1041,14 @@ What is different from round 9: the exploiter rules of 2026-12-13 to 12-21 (runs
 Expected: both keep climbing at about E's pace, G r16 near E r18 and H r16 near E r20. Clearly above E at the matching round would point to the newer exploiter rules.
 Use: H and S both start from H r8, so H r(8+n) against S r(n) compares E's recipe with S's setup at matching rounds.
 Caution: H r8 is a sealed net and the start of both, so their sealed scores are contaminated; compare H and S by the tournament. G's sealed score is clean.
+
+### 2026-12-21: panel generation 2: D r43 and R r5 join the sealed set; swap at 70% (Cale)
+Tags: what the pools hold (D r43 and R r5 leave every pool and elite set); panel generation 2; python/panel_members.py
+Why: the six sealed mains date from 2026-12-16 and four of them lose 71 to 73% of their games to the three best islands. Cale agreed to a larger set chosen from the tournament and to a lower swap threshold.
+Change 1: eight sealed mains: the six, D r43 (tournament score 0.635) and R r5 (0.614). Nothing trains from either; R r10 descends from R r5 (five rounds back), so R's score against it is a little favorable, as E's is against E r14. S had R r5 in its pool for two rounds.
+Change 2: a member is swapped when the three best islands' newest nets beat it 0.70 on average (before: 0.80 over all islands), the most beaten one first, at most one per 40 island rounds, about a day. The replacement: the four best nets by tournament score that are at least 3 rounds behind their island's newest (or whose island is off), that no island started from, and whose family has fewer than 3 sealed members; of these the one the best islands beat least, and only below 0.65.
+Change 3: a new generation no longer rescores nets from scratch. `panel_members.py extend` plays only the members a net has not met and stores a new row, for every scored island main (169 now), not only the last six rounds; D's nets stay in the elite sets that way.
+Also: the tournament's "best by sealed score" now compares within the newest generation an island has.
+
+### Hypothesis for 0000-panel-extend-g2
+Job: 169 mains against D r43 and R r5, 2,048 games each. Expected: scores fall for every net (the two new members are stronger), by 0.02 to 0.08; the order of the islands' newest nets stays within one or two places; D gains on R and E, because the tournament puts it first.

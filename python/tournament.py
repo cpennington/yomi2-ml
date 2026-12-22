@@ -38,9 +38,9 @@ def roster(db, islands=ISL):
         paths = [norm(m) + "/best.pt" for m in registry.finished_mains(I)]
         if not paths:
             continue
-        score = {}
-        for _, _, _, p, v, _ in sealed_rows(db):
-            score[p] = v
+        rows = [(p, v, int(g)) for _, _, _, p, v, g in sealed_rows(db) if p in paths]
+        top = max((g for _, _, g in rows), default=0)   # scores compare within a panel generation: the newest this island has
+        score = {p: v for p, v, g in rows if g == top}
         have = [p for p in paths if p in score]
         for p in dict.fromkeys([paths[-1]] + ([max(have, key=score.get)] if have else [])):
             out.append((f"{I}-r{registry.round_of(p)}", I, p))

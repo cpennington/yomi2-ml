@@ -378,10 +378,9 @@ class Supervisor:
         self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)))   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
         if n == registry.ISLANDS[I].get("maxround"):
             self.notify(f"Island {I} finished its last round ({n})", "Its panel row and tournament pairs are in the database; the results note is due.")
-        try:   # 2026-12-16 (Cale): the sealed panel members swap automatically (python/panel_members.py refresh --auto): a member the islands' newest nets beat at least 0.80 on average
-            import panel_members   # (and at least 2 islands report, 12 panel rows since the last swap) is retired, a fresh main sealed, a new panel generation started, the research log annotated
-            names = {m["name"] for m in panel_members.sealed()}
-            if any(by and sum(by.values()) / len(by) >= panel_members.SATURATED for n, by in panel_members.member_rates().items() if n in names) and not self.dry:
+        try:   # 2026-12-16, rule of 2026-12-21 (Cale): a sealed panel member the three best islands beat 70% of the time is swapped for a strong net of the tournament, at most one per
+            import panel_members   # 40 island rounds (python/panel_members.py); that starts a panel generation, a research-log entry and the job that brings the scored nets into it
+            if not self.dry and panel_members.swap_due():
                 self.run([PY, "-u", "python/panel_members.py", "refresh", "--auto"], log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
         except Exception as e:
             self.say(f"panel members check failed: {e!r}")

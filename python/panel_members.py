@@ -2,8 +2,9 @@
 
 Sealed mains are a fixed set of strong nets that no pool contains (registry.pool_for filters them out, for every island), so a net's win rate against them is a yardstick that
 stays comparable from round to round. They are kept in the database (table panel_sealed); the panel (python/panel.py) plays them besides Hard AI and the newest held-out
-exploiter snapshots. As the islands' nets get stronger a sealed member saturates (they beat it nearly every game and it stops telling nets apart): `report` shows each member's
-win rate against the islands' latest mains, and `refresh` retires the saturated ones (back into the pools) and seals a replacement. See docs/research-log.md 2026-12-16.
+exploiter snapshots. As the islands' nets get stronger a sealed member saturates: `report` shows how often the islands' latest mains beat each member, and `refresh` retires a
+member the three best islands beat 70% of the time (back into the pools) and seals a strong net of the tournament in its place, at most one per COOLDOWN island rounds. `extend`
+then plays the new member against every net already scored, so a new generation starts with its history. See docs/research-log.md 2026-12-16 and 2026-12-21.
 
   python python/panel_members.py status
   python python/panel_members.py crossplay [name=path ...]       candidates (the default list) against the islands' latest mains: win rates, nothing is changed
@@ -11,6 +12,7 @@ win rate against the islands' latest mains, and `refresh` retires the saturated 
   python python/panel_members.py retire name                     unseal a net (it may join the pools again)
   python python/panel_members.py report                          each sealed member's mean win rate for the islands' latest mains, saturated ones marked
   python python/panel_members.py refresh [--apply]               the retire-and-replace step; without --apply it only says what it would do
+  python python/panel_members.py extend [--minutes N]            bring the scored mains into the current generation: play only the members they have not met (new rows)
 """
 import argparse, glob, json, os, sys, time
 import numpy as np
@@ -25,12 +27,13 @@ def repo_root():
     return '"' + os.path.abspath(r).replace("\\", "/") + '"'
 from registry import ISLANDS
 
-SATURATED = 0.80    # a member the islands' latest mains beat this often (mean over islands) no longer separates nets
-TARGET_NET = 0.60   # a replacement is the candidate the islands' newest mains beat closest to this often (informative, not saturated)
+SATURATED = 0.70    # 2026-12-21 (Cale; 0.80 over all islands before): a member is swapped when the TOP best islands' newest mains beat it this often on average
+TOP = 3
+FAMILY_MAX = 3      # sealed members of one family (tournament.FAMILY: E and its forks, L's three, the others alone)
+SHORTLIST = 4       # candidates that play the best islands' newest mains before one is sealed
 MIN_AGE = 3         # a replacement is a main at least this many rounds behind its island's newest (the newest stay in training)
 GAMES = 256         # per seat per pair
-MIN_ISLANDS = 2     # automatic swap: at least this many islands' newest nets have been scored against the saturated member
-COOLDOWN = 12       # automatic swap: at least this many panel rows since the last swap (about two rounds of every island)
+COOLDOWN = 40       # automatic swap: at least this many island rounds (about a day) since the last change of the set
 
 
 def active_islands():
@@ -111,21 +114,75 @@ def member_rates():
     return out
 
 
-RESCORE = """# (generation @GEN@) Rescore the last six finished rounds of every training island under the current panel generation (the sealed set changed): new rows beside the old ones.
+EXTEND = """# (generation @GEN@) Bring the scored mains into panel generation @GEN@: each plays the sealed members it has not met; new rows beside the old ones.
 cd @ROOT@
 export YOMI_HUB_TF32=1 YOMI_SPEED_INPUTS=1 YOMI_ORACLE= YOMI_NO_BACKOUT=1 YOMI_TURN_BUDGET=50 PYTHONPATH=python
-.venv/Scripts/python.exe - <<'PY'
-import glob, os, subprocess, sys
-sys.path.insert(0, "python")
-import registry
-for I in registry.active_islands():
-    ms = registry.finished_mains(I, 6)
-    for m in ms:
-        n = int(os.path.basename(m)[1:3])
-        subprocess.run([sys.executable, "-u", "python/panel.py", "--tag", f"{I}-r{n:02d}", f"{I}-r{n}r={m}/best.pt"], check=False)
-PY
-echo "panel rescore done"
+.venv/Scripts/python.exe -u python/panel_members.py extend
 """
+
+
+def extension(rec, members, played, chars=None):
+    """A panel row brought into another sealed set: the scores against the members it already met, plus the new ones. members: the current names; played: {new member: win rate};
+    chars: by_character of the new games. The per-character counts stay only while no member they contain has left. None when a member is still missing."""
+    by = {**(rec.get("sealed_by") or {}), **played}
+    if any(n not in by for n in members):
+        return None
+    out = {k: v for k, v in rec.items() if k not in ("by_char", "by_char_of")}
+    out["sealed_by"] = {n: by[n] for n in members}
+    out["sealed"] = float(np.mean(list(out["sealed_by"].values())))
+    if rec.get("by_char_of") == "sealed" and chars and set(rec["sealed_by"]) <= set(members):
+        old = rec["by_char"]
+        out["by_char"] = {kind: {k: [old[kind].get(k, [0, 0])[x] + chars[kind].get(k, [0, 0])[x] for x in (0, 1)] for k in {**old[kind], **chars[kind]}} for kind in ("c", "g")}
+        out["by_char_of"] = "sealed"
+    if "xholdout" in out and "hard" in out:
+        out["headline"] = float(np.mean([out["hard"], out["sealed"], out["xholdout"]]))
+    versus = {**{k: out[k] for k in ("hard",) if k in out}, **out["sealed_by"]}
+    out["worst"] = min(versus, key=versus.get)
+    return out
+
+
+def to_extend(db, gen, names):
+    """[(row, members to play)]: the newest row with sealed scores of every island main that has none in this generation and has met at least half of the members; newest rounds first."""
+    last = {}
+    for tag, path, raw in db.execute("SELECT tag, path, raw FROM panel WHERE raw LIKE '%sealed_by%' ORDER BY id"):
+        path = (path or "").replace("\\", "/")
+        if path.endswith("-main/best.pt") and (tag or "")[:1] in ISLANDS and (tag or "")[1:3] == "-r":
+            last[path] = (tag, json.loads(raw))
+    out = []
+    for path, (tag, rec) in last.items():
+        miss = [n for n in names if n not in rec["sealed_by"]]
+        if str(rec.get("panel_gen", "1")) != str(gen) and 2 * len(miss) <= len(names) and os.path.exists(path):
+            out.append((registry.round_of(path), tag, {**rec, "path": path}, miss))
+    return [(rec, miss) for _, _, rec, miss in sorted(out, key=lambda x: (-x[0], x[1]))]
+
+
+def extend(minutes=None, games=1024):
+    """Each stored row after its net's games, so a stopped run goes on where it was. The same seeds and games per seat as python/panel.py."""
+    import hub_eval
+    from panel import by_character
+    from yomi import db as D
+    registry.refresh()
+    mem = {m["name"]: m["path"] for m in sealed()}; gen = D.current_gen(); todo = to_extend(D.connect(), gen, list(mem)); t0 = time.time(); n = 0
+    print(f"generation {gen}: {len(todo)} nets to bring in", flush=True)
+    ev = hub_eval.HubEval() if any(miss for _, miss in todo) else None
+    try:
+        for rec, miss in todo:
+            if minutes and time.time() - t0 > 60 * minutes:
+                break
+            res = ev.play((rec["path"], 0), [((mem[m], 0), s, games, 14_000_000) for m in miss for s in (0, 1)]) if miss else []
+            new = extension(rec, list(mem), {m: float(np.mean([hub_eval.rate(res[2 * j + s], s) for s in (0, 1)])) for j, m in enumerate(miss)}, by_character(res) if res else None)
+            D.add_panel_row({**new, "t": time.time(), "panel_gen": str(gen), "extended": str(rec.get("panel_gen", "1"))}); n += 1
+            print(f"{rec['name']:8s} sealed {rec['sealed']:.3f} -> {new['sealed']:.3f}  {' '.join(f'{m} {new['sealed_by'][m]:.2f}' for m in miss)}  [{time.time() - t0:.0f}s]", flush=True)
+    finally:
+        if ev:
+            ev.close()
+    print(f"extended {n} of {len(todo)}", flush=True)
+
+
+def queue_extend(gen):
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    job = os.path.join(root, "data", "full", "queue", f"0000-panel-extend-g{gen}.sh")   # first in the queue: the elite sets take only nets of the current generation
+    open(job, "w", encoding="utf-8", newline="\n").write(EXTEND.replace("@GEN@", str(gen)).replace("@ROOT@", repo_root()))
 
 
 def annotate(gen, old, new, rates, new_rate, auto):
@@ -134,62 +191,106 @@ def annotate(gen, old, new, rates, new_rate, auto):
     day = time.strftime("%Y-%m-%d")
     with open(os.path.join(root, "docs", "research-log.md"), "a", encoding="utf-8") as f:
         f.write(f"\n## {day}: panel generation {gen}: sealed member {old} replaced by {new} ({'automatic' if auto else 'by hand'})\n\n"
-                f"Sealed panel member {old} was saturated: the islands' newest nets beat it {np.mean(list(rates.values())):.2f} on average ({', '.join(f'{k} {v:.2f}' for k, v in sorted(rates.items()))}). "
-                f"It is retired (it may join the pools again) and {new} is sealed in its place (the islands' newest mains beat it {new_rate:.2f}); it leaves every pool from the next round. "
-                f"The panel rows from now on are generation {gen}; the dashboard compares islands by generation (Island tab, \"Panel generations\"). A queue job rescores each island's last six rounds under generation {gen}. "
-                f"Rule (python/panel_members.py refresh --auto, run by the supervisor after a panel run): swap when a member's mean saturation is at least {SATURATED}, at least {MIN_ISLANDS} islands report on it, and at least {COOLDOWN} panel rows have been added since the last swap; one member per swap.\n")
-    job = os.path.join(root, "data", "full", "queue", f"{4000 + gen}-panel-rescore-g{gen}.sh")
-    open(job, "w", encoding="utf-8", newline="\n").write(RESCORE.replace("@GEN@", str(gen)).replace("@ROOT@", repo_root()))
+                f"Sealed panel member {old} was saturated: the {TOP} best islands' newest nets beat it {np.mean(list(rates.values())):.2f} on average ({', '.join(f'{k} {v:.2f}' for k, v in sorted(rates.items()))}). "
+                f"It is retired (it may join the pools again) and {new} is sealed in its place (the best islands' newest mains beat it {new_rate:.2f}); it leaves every pool from the next round. "
+                f"The panel rows from now on are generation {gen}. Queue job 0000-panel-extend-g{gen} plays the new member against the nets scored so far; expected: the order of the islands' newest nets does not change by more than 0.02. "
+                f"Rule (python/panel_members.py refresh --auto, run by the supervisor after a panel run): swap when the {TOP} best islands beat a member {SATURATED:.2f} on average, at most one swap per {COOLDOWN} island rounds.\n")
+    queue_extend(gen)
+
+
+def top_rate(by, islands):
+    """The mean of the TOP best islands' win rates against a member (None with fewer islands). by: {island: rate}."""
+    v = sorted((r for I, r in by.items() if I in islands), reverse=True)[:TOP]
+    return float(np.mean(v)) if len(v) == TOP else None
+
+
+def rounds_since_change(db):
+    """Island rounds scored for the first time since the sealed set last changed (rescored and extended rows do not count)."""
+    line = (db.execute("SELECT line FROM panel_gen ORDER BY gen DESC LIMIT 1").fetchone() or [0])[0]
+    tags = lambda q: {t for t, in db.execute(f"SELECT DISTINCT tag FROM panel WHERE line {q} ?", (line,)) if (t or "")[:1] in ISLANDS and (t or "")[1:3] == "-r"}
+    return len(tags(">") - tags("<="))
+
+
+def swap_due():
+    """The member to swap now, or None: the one the best islands beat most, when that is SATURATED or more and COOLDOWN rounds have passed."""
+    from yomi.db import connect
+    if rounds_since_change(connect()) < COOLDOWN:
+        return None
+    rates = member_rates(); isl = active_islands()
+    top = {m["name"]: top_rate(rates.get(m["name"], {}), isl) for m in sealed()}
+    full = [n for n, v in top.items() if v is not None and v >= SATURATED]
+    return max(full, key=top.get) if full else None
+
+
+def eligible(scores, retiring, members, seeds=()):
+    """The shortlist for a swap, strongest first. scores: [(path, island, tournament win rate, rounds behind its island's newest, island trains)]; members: {name: island} of the
+    sealed set; seeds: nets an island started from. A net that is sealed, too new, a start net or of a family that already has FAMILY_MAX members is left out."""
+    from tournament import FAMILY
+    fam = lambda I: FAMILY.get(I, I)
+    held = [fam(I) for n, I in members.items() if n != retiring]
+    ok = [x for x in scores if (x[3] >= MIN_AGE or not x[4]) and x[0] not in seeds and held.count(fam(x[1])) < FAMILY_MAX]
+    return [x[:2] for x in sorted(ok, key=lambda x: -x[2])][:SHORTLIST]
+
+
+def tournament_scores(db):
+    """The input of eligible(): every main with tournament results (at least 5 pairs outside its family), with its mean win rate over the other families, each counting the same."""
+    from tournament import FAMILY, results
+    of = {m.replace("\\", "/") + "/best.pt": I for I in ISLANDS for m in registry.finished_mains(I)}
+    gone = registry.sealed_paths(); act = active_islands(); newest = {I: mains(I)[-1][0] for I in set(of.values())}; by = {}
+    for (a, b), r in results(db).items():
+        if a in of and b in of and FAMILY.get(of[a], of[a]) != FAMILY.get(of[b], of[b]):
+            by.setdefault(a, {}).setdefault(FAMILY.get(of[b], of[b]), []).append(r)
+    return [(p, of[p], float(np.mean([np.mean(v) for v in f.values()])), newest[of[p]] - registry.round_of(p), of[p] in act)
+            for p, f in by.items() if sum(map(len, f.values())) >= 5 and registry._key(p) not in gone and os.path.exists(p)]
 
 
 def run(refresh=False, apply=False, auto=False):
-    """report: each sealed member's mean win rate for the islands' newest nets; refresh: retire the saturated ones and seal replacements."""
+    """report: how often the islands' newest nets beat each sealed member; refresh: retire the most saturated one and seal the strongest eligible net of the tournament."""
     from yomi import db as D
-    rates = member_rates(); sat = []
+    rates = member_rates(); isl = active_islands(); top = {}
     for m in sealed():
-        r = rates.get(m["name"], {})
-        mean = float(np.mean(list(r.values()))) if r else None
-        flag = mean is not None and mean >= SATURATED
-        print(f"{m['name']:10s} islands' newest nets beat it {'-' if mean is None else f'{mean:.2f}'} ({' '.join(f'{k} {v:.2f}' for k, v in sorted(r.items()))})" + ("  SATURATED" if flag else ""))
-        if flag:
-            sat.append(m["name"])
+        r = rates.get(m["name"], {}); top[m["name"]] = v = top_rate(r, isl)
+        print(f"{m['name']:10s} the {TOP} best islands beat it {'-' if v is None else f'{v:.3f}'} ({' '.join(f'{k} {x:.2f}' for k, x in sorted(r.items()) if k in isl)})" + ("  SATURATED" if v is not None and v >= SATURATED else ""))
+    n = rounds_since_change(D.connect()); print(f"{n} island rounds since the set last changed (a swap needs {COOLDOWN})")
     if not refresh:
         return
-    if not sat:
+    full = [k for k, v in top.items() if v is not None and v >= SATURATED]
+    if not full:
         print("nothing is saturated: no change"); return
-    if auto:   # the automatic rule: at least MIN_ISLANDS islands report on the member, and at least COOLDOWN new panel rows since the last swap (no thrash)
-        from yomi.db import connect
-        db = connect()
-        line = (db.execute("SELECT line FROM panel_gen ORDER BY gen DESC LIMIT 1").fetchone() or [0])[0]
-        fresh = db.execute("SELECT COUNT(*) FROM panel WHERE line > ?", (line,)).fetchone()[0]
-        sat = [n for n in sat if len(rates.get(n, {})) >= MIN_ISLANDS]
-        if not sat or fresh < COOLDOWN:
-            print(f"automatic swap held: saturated with enough islands {sat}, {fresh} panel rows since the last swap (needs {COOLDOWN})"); return
-        sat = sat[:1]   # one member per swap, so a generation differs from the last in one member
-    taken = {m["path"] for m in sealed()}
-    cands = {n: p for n, p in default_candidates().items() if p not in taken}
-    opps = latest_mains()
-    scores = crossplay(cands, opps)
-    best = sorted(scores, key=lambda n: abs((1 - np.mean(list(scores[n].values()))) - TARGET_NET))
-    show(scores, opps)
-    for name, new in zip(sat, best):
-        print(f"{'retire' if apply else 'would retire'} {name}; {'seal' if apply else 'would seal'} {new} (the islands' newest mains beat it {1 - np.mean(list(scores[new].values())):.2f})")
-        if apply:
-            D.retire_member(name); D.seal_member(new, cands[new], f"replaces {name} (saturated {time.strftime('%Y-%m-%d')})")
-            g = D.new_gen(f"{name} retired (the islands' newest nets beat it {np.mean(list(rates[name].values())):.2f}), {new} sealed")
-            annotate(g, name, new, rates[name], 1 - float(np.mean(list(scores[new].values()))), auto)
+    if auto and n < COOLDOWN:
+        print("automatic swap held: too soon"); return
+    out = max(full, key=top.get)
+    of = lambda name: name.split("-r")[0]
+    seeds = {str(ISLANDS[I].get("seed")).replace("\\", "/") for I in isl if I in ISLANDS}
+    short = eligible(tournament_scores(D.connect()), out, {m["name"]: of(m["name"]) for m in sealed()}, seeds)
+    if not short:
+        print(f"{out} is saturated, but the tournament has no eligible net to seal: no change"); return
+    best = sorted((I for I in isl if I in rates.get(out, {})), key=lambda I: -rates[out][I])[:TOP]
+    cands = {f"{I}-r{registry.round_of(p)}": p for p, I in short}; opps = {I: mains(I)[-1][1] for I in best}
+    scores = crossplay(cands, opps); show(scores, opps)
+    beaten = {k: 1 - float(np.mean(list(v.values()))) for k, v in scores.items()}; new = min(beaten, key=beaten.get)
+    if beaten[new] >= SATURATED - 0.05:
+        print(f"{out} is saturated, but the best candidate {new} nearly is too ({beaten[new]:.2f}): no change"); return
+    print(f"{'retire' if apply else 'would retire'} {out}; {'seal' if apply else 'would seal'} {new} (the best islands' newest mains beat it {beaten[new]:.2f})")
+    if apply:
+        D.retire_member(out); D.seal_member(new, cands[new], f"replaces {out} (saturated {time.strftime('%Y-%m-%d')})")
+        g = D.new_gen(f"{out} retired (the best islands beat it {top[out]:.2f}), {new} sealed")
+        annotate(g, out, new, {I: rates[out][I] for I in best}, beaten[new], auto)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["status", "crossplay", "seal", "retire", "report", "refresh"])
+    ap.add_argument("cmd", choices=["status", "crossplay", "seal", "retire", "report", "refresh", "extend"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--note", default="")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--auto", action="store_true", help="refresh as the supervisor runs it: applies the swap when the rule's conditions hold, quietly does nothing otherwise")
+    ap.add_argument("--minutes", type=float, default=None, help="extend: stop after this long")
     a = ap.parse_args()
     from yomi import db as D
-    if a.cmd == "status":
+    if a.cmd == "extend":
+        extend(a.minutes)
+    elif a.cmd == "status":
         for m in sealed():
             print(f"{m['name']:10s} {m['path']}  since {time.strftime('%Y-%m-%d', time.localtime(m['since']))}  {m['note']}")
         print(f"{len(sealed())} sealed")
