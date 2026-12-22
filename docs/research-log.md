@@ -1014,13 +1014,13 @@ Expected: the deal moves the win chance by a standard deviation of 0.10 to 0.20,
 Known already: luck does not cap the edge at the 65 to 75% our mains reach against the sealed nets. Island S's first exploiter beat H r8 78% (best of its evals) after 500 iterations, from R r10's 74%.
 
 ### 2026-12-21: main exploiters restart from strong nets, not random ones (Cale)
-Tags: islands D to N and R; P and Q (their exploiter comparison goes on, Cale), and S (already so) unchanged
+Tags: islands D to N; P, Q and R (their comparisons go on, Cale), and S (already so) unchanged
 Why: a random-start exploiter needs 5 to 10 rounds to become a threat and often stalls short of 70%: P's sat at 0.57 for five rounds, E's fell from 0.74 to 0.69. Strong starts beat random ones by about 30 points at equal training (docs/results/2026-12-21-exploit-start-nets.md).
 Change (python/exploit_rule.py stalled, python/league_two_pop.py, python/yomi/supervisor.py):
 - A kept exploiter that has plateaued below 70% restarts before its next chunk, from the elite list (python/elite.py: strong, distinct nets by sealed score; not the island's own, never a sealed net), rotating through the list by reset.
 - One that is still improving keeps its weights. Every later reset also goes to a strong net, and is certain when a run ends (it was a 25% draw below 80%, to a random net).
-- Restarted at its next round: E (0.694, 14 chunks). P (0.568, stalled) keeps the old scheme, random starts and the 25% draw (registry random_exploit), as the control for Q. R (0.597), J, N, F and D are still improving; K, I and M are above 80% and go by the usual end-of-run rule, which takes a last snapshot first.
+- Restarted at its next round: E (0.694, 14 chunks). P (0.568, stalled) keeps the old scheme, random starts and the 25% draw (registry random_exploit), as the control for Q. R (0.597) keeps the old scheme too, so that against P only its pool differs. J, N, F and D are still improving; K, I and M are above 80% and go by the usual end-of-run rule, which takes a last snapshot first.
 - Shared exploiters (python/shared_exploiter.py): the same, a run that ends always resets, to a strong net. Both (worst target 0.479 and 0.439) are still improving and keep their weights for now.
 - Planner: chunks after a strong start are levels of their own in the exploiter signal, and the raw slope never spans the change, so the jump is not read as the main becoming easier to exploit.
 Expected: the restarted exploiters are above 0.60 after one chunk, and reach 70% or stall within 4 chunks.
-Experiments touched: P against Q (exploiter scheme) goes on unchanged to round 16. Once R's exploiter restarts from a strong net, R against P no longer isolates the group pool.
+Experiments touched: P against Q (exploiter scheme) and R against P (group pool) go on unchanged to round 16.
