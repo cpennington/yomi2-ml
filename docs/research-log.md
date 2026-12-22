@@ -1024,3 +1024,11 @@ Change (python/exploit_rule.py stalled, python/league_two_pop.py, python/yomi/su
 - Planner: chunks after a strong start are levels of their own in the exploiter signal, and the raw slope never spans the change, so the jump is not read as the main becoming easier to exploit.
 Expected: the restarted exploiters are above 0.60 after one chunk, and reach 70% or stall within 4 chunks.
 Experiments touched: P against Q (exploiter scheme) and R against P (group pool) go on unchanged to round 16.
+
+### 2026-12-21: experiments message the session that looks after them (Cale)
+Tags: queue jobs, island rounds; no change to training
+Why: jobs without an `# owner-session:` line sent nothing, and the older ones named a session that had been closed, so finished experiments went unreported.
+Change: scripts/notify_owner.sh sends to the job's owner-session and falls back to the id in data/full/queue/OWNER (local) when the job names none or its session is closed. Every queue job reports when it ends; the supervisor also reports a failed island round and an island's last round (maxround).
+
+### Hypothesis for 0001-message-test
+Job: an echo. Expected: a message about it reaches the session, sent by the supervisor's own environment.

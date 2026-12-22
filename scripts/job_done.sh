@@ -3,7 +3,7 @@
 # Stores the job's result (exit code and a short summary) in the database (jobs.result) and, if the job file carries
 #   # owner-session: <id>      the session that queued it
 #   # expect: <hours>          how long it should take (shown in the result)
-# and the `claude` CLI is on PATH, sends the summary to that session: claude -p "<msg>" --cloud <id> --output-format json.
+# sends the summary to that session, or to the one in data/full/queue/OWNER when the job names none or its session is closed (scripts/notify_owner.sh).
 # Failures here are logged to queue/callback.log and never matter to the queue.
 cd "$(dirname "$0")/.." || exit 0
 export PATH="$PATH:$HOME/.local/bin"   # the supervisor may predate the CLI install and lack it on PATH
@@ -26,8 +26,5 @@ SUMMARY=$({
   echo "-- log tail (database job_log)"; $PY -m yomi job-log $b 5 2>/dev/null | cut -c1-300
 } 2>&1)
 printf '%s\n' "$SUMMARY" | $PY -m yomi job-result $b
-if [ -n "$owner" ] && command -v claude > /dev/null 2>&1; then
-  ( echo "$(date "+%F %T") sending $b to $owner (${#SUMMARY} bytes)" >> $Q/callback.log; timeout 180 claude -p "Queue job $b finished on $(hostname). Summary follows (also in the database: jobs.result)." --cloud "$owner" --output-format json <<< "$SUMMARY" \
-      >> $Q/callback.log 2>&1 || echo "$(date '+%F %T') callback for $b failed" >> $Q/callback.log ) &
-fi
+( bash scripts/notify_owner.sh "Queue job $b finished with exit code $rc (summary also in the database: jobs.result)" "$owner" <<< "$SUMMARY" ) > /dev/null 2>&1 &   # to the job's owner-session, else to data/full/queue/OWNER
 exit 0

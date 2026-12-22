@@ -351,6 +351,15 @@ class Supervisor:
             ddspan.tags(s, ok=bool(ok))
             return ok
 
+    def notify(self, subject, body):
+        """2026-12-21 (Cale): experiments report to the session that looks after them (scripts/notify_owner.sh; queue jobs do it through scripts/job_done.sh)."""
+        if self.dry or F != "data/full":
+            return
+        try:
+            subprocess.run([BASH, "scripts/notify_owner.sh", subject], input=body, text=True, cwd=ROOT, env=self.env, timeout=400, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+        except Exception as e:
+            self.say(f"message not sent: {e!r}")
+
     def _round(self, I):
         T = self.island(I, "dir"); n = self.next_round(I); N = f"{n:02d}"
         self.say(f"island {I} round {n} starting")
@@ -360,12 +369,15 @@ class Supervisor:
             if self.stop():
                 return False
             self.say(f"island {I} round {n} failed (exit {rc}); see {T}.log. Retrying in 10 minutes.")
+            self.notify(f"Island {I} round {n} failed (exit {rc}); retrying in 10 minutes", f"see {T}.log")
             if not self.dry:
                 time.sleep(600)
             return False
         self.say(f"island {I} round {n} done")
         self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
         self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)))   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
+        if n == registry.ISLANDS[I].get("maxround"):
+            self.notify(f"Island {I} finished its last round ({n})", "Its panel row and tournament pairs are in the database; the results note is due.")
         try:   # 2026-12-16 (Cale): the sealed panel members swap automatically (python/panel_members.py refresh --auto): a member the islands' newest nets beat at least 0.80 on average
             import panel_members   # (and at least 2 islands report, 12 panel rows since the last swap) is retired, a fresh main sealed, a new panel generation started, the research log annotated
             names = {m["name"] for m in panel_members.sealed()}
