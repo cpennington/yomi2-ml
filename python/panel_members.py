@@ -99,15 +99,18 @@ def sealed():
     return sealed_members()
 
 
-def member_rates():
-    """{member: {island: win rate of that island's newest scored net against it}} from the panel rows (they store sealed_by): no new games."""
+def member_rates(db=None):
+    """{member: {island: win rate of that island's newest scored net against it}} from the panel rows (they store sealed_by): no new games. The newest net is the one of the highest
+    round, not of the last row: rescored and extended rows of old rounds come later (2026-12-21)."""
     from yomi.db import connect
-    db = connect(); last = {}
-    for tag, raw in db.execute("SELECT tag, raw FROM panel WHERE raw LIKE '%sealed_by%' ORDER BY line"):
-        try:
-            last[tag[:1]] = json.loads(raw).get("sealed_by") or {}
-        except ValueError:
-            pass
+    db = db or connect(); best = {}
+    for tag, path, raw in db.execute("SELECT tag, path, raw FROM panel WHERE raw LIKE '%sealed_by%' ORDER BY id"):
+        path = (path or "").replace("\\", "/")
+        if island_of(tag) and path.endswith("-reader-main/best.pt"):
+            r = registry.round_of(path)
+            if r >= best.get(tag[0], (-1,))[0]:
+                best[tag[0]] = (r, json.loads(raw).get("sealed_by") or {})
+    last = {I: by for I, (_, by) in best.items()}
     out = {}
     for isl, by in last.items():
         for name, wr in by.items():

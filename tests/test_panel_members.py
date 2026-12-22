@@ -69,6 +69,8 @@ def test_extension_and_cooldown_read_the_rows():
         assert [(x["path"], m) for x, m in M.to_extend(db, 2, ["a", "b", "x"])] == [("d/r03-reader-main/best.pt", ["x"]), ("d/r01-reader-main/best.pt", ["x"])]
     finally:
         M.os.path.exists = real
+    r(6, "E-r01", "d/r01-reader-main/best.pt", {"a": 0.1, "b": 0.1}, "2")
+    assert M.member_rates(db)["a"] == {"E": 0.5}, "the highest round counts, not the last row"
     assert M.rounds_since_change(db) == 1, "E round 3 is new; round 2 was only rescored"
 
 
