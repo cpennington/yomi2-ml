@@ -87,6 +87,9 @@ ISLANDS = {
     # that starts from a strong net, keeps training across rounds until its win rate against the main is flat or reaches 80%, and only then resets to the next strong net of the elite list. History: H's rounds and E's 1-4.
     "S": dict(dir=f"{F}/exabS", seed=f"{F}/forkH/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=[(f"{F}/forkH", 8), (f"{F}/seedE", 4)], elite=True,
               elite_exploit=True),
+    # T (2026-12-22, Cale): does an exploiter in the pool every round keep weaknesses from staying open? D's round-48 main continued with D's recipe, pool, history and current exploiter; the one difference: every
+    # round's exploiter joins the pool, however strong it is (D: only at 70%, or at a plateau from 40%). T's round n compares with D's round 48+n.
+    "T": dict(dir=f"{F}/exabT", seed=f"{F}/fresh/r48-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, pool_of=("D", 49), elite=True, elite_exploit=True, every_exploiter=True),
     "F": dict(dir=f"{F}/zero", seed=f"{F}/randln/net.pt", first=1, anchor=True, isolated=True, nobase=True),   # nobase: not even the BASE nets   # nobase: not even the BASE nets   # the fresh-start league (2026-12-09): LayerNorm imitation net
 }
 
@@ -199,7 +202,9 @@ HOLDOUT_FROM, HOLDOUT_EVERY = 9, 3   # 2026-12-14: from round 9 of a snapshot-ta
 def holdout_snapshots(d):
     """The exploiter snapshots of the island in d that no pool contains: of the snapshots taken from round HOLDOUT_FROM on (in round order, then
     folder name), every HOLDOUT_EVERY-th (the 3rd, 6th, ...). A snapshot's place in the order does not depend on later ones, so a round's pool is the same
-    however many rounds exist."""
+    however many rounds exist. None on an island whose test is that every exploiter joins (T)."""
+    if any(v.get("every_exploiter") and v["dir"] == d for v in ISLANDS.values()):
+        return []
     snaps = sorted(p for p in _glob(f"{d}/r*-*exploiter*/snapshot.pt")
                    if int(os.path.basename(os.path.dirname(p))[1:3]) >= HOLDOUT_FROM)
     return snaps[HOLDOUT_EVERY - 1::HOLDOUT_EVERY]
@@ -241,7 +246,7 @@ def finished_rounds(d, upto):
     return out
 
 
-def pool_for(island, rnd, record=False, thin=True):
+def pool_for(island, rnd, record=False, thin=True, elite=True):
     """The training pool of an island's round: BASE, its rounds before rnd, and the other islands' finished mains
     (migration)."""
     me = ISLANDS[island]
@@ -256,7 +261,9 @@ def pool_for(island, rnd, record=False, thin=True):
         for j in ISLANDS:
             if j != island:
                 pool += [m + "/best.pt" for m in _glob(ISLANDS[j]["dir"] + "/r*-reader-main") if _exists(m + "/last.pt")]
-    if me.get("elite"):   # 2026-12-19: the elite set's members (every island's strong, different mains; python/elite.py writes data/full/elite/<island>.json each round)
+    if me.get("pool_of"):   # T: another island's whole pool as it was for one of its rounds (its history, guests and shared snapshots), without that island's elite list: its own is read below
+        pool += [p for p in pool_for(*me["pool_of"], thin=thin, elite=False) if p not in pool]
+    if elite and me.get("elite"):   # 2026-12-19: the elite set's members (every island's strong, different mains; python/elite.py writes data/full/elite/<island>.json each round)
         try:
             pool += [m["path"] for m in json.load(open(f"{F}/elite/{island}.json"))["members"] if _exists(m["path"])]
         except (OSError, ValueError, KeyError):

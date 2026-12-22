@@ -570,8 +570,8 @@ class Trainer:
             return "elite"
         if os.path.basename(o).startswith("snapshot") or (getattr(self.a, "group_exploiters", False) and "exploiter" in os.path.basename(os.path.dirname(k))):
             return "snap"
-        own = os.path.normcase(os.path.abspath(os.path.dirname(self.a.out.rstrip("/\\"))))
-        return "recent" if k.startswith(own + os.sep) else None
+        own = [os.path.dirname(self.a.out.rstrip("/\\")), *(getattr(self.a, "group_own", None) or [])]
+        return "recent" if k.startswith(tuple(os.path.normcase(os.path.abspath(d)) + os.sep for d in own)) else None
 
     def plan_groups(self, it):
         """--group-mix (2026-12-19, Cale): the games by group with fixed shares, so the number of near-identical entries (this stage's checkpoints) no longer sets the share of

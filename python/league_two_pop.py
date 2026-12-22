@@ -143,6 +143,8 @@ def main():
                          "training until a plateau (or 90%%), a second snapshot if 5 points stronger, then reset to a random net with probability 25%%, otherwise carry on with the same weights against the next main")
     ap.add_argument("--me-top", type=float, default=0.9, help="variable rule: a run ends once the win rate against the main reaches this")
     ap.add_argument("--me-reset-p", type=float, default=0.25, help="variable rule: probability that a finished run resets (1: always)")
+    ap.add_argument("--me-every", action="store_true", help="every chunk's exploiter joins the pool as a snapshot, however strong it is (island T, 2026-12-22); when it resets does not change")
+    ap.add_argument("--group-own", nargs="*", default=[], help="full_stream --group-own for the main stages; exploiters do not start from these folders' nets either")
     ap.add_argument("--group-exploiters", action="store_true", help="full_stream --group-exploiters for the main stages")
     ap.add_argument("--me-floor", type=float, default=0.0, help="main exploiter: a snapshot taken because it was stable or hit the chunk cap only joins the pool if its win rate is at least this (reset either way)")
     ap.add_argument("--le-threshold", type=float, default=0.7, help="a league exploiter is snapshotted into the pool (and reset) once its win rate against every population's latest main reaches this")
@@ -254,7 +256,7 @@ def main():
             me_start = a.main_exploit_start
             if me_start == "elite" and not cont:   # 2026-12-21 (Cale, island S): every reset starts from the next strong net of the elite list
                 import exploit_rule
-                me_start = exploit_rule.start_net([m["path"] for m in json.load(open(a.elite_list))["members"]], gen, os.path.relpath(a.out), target[p])
+                me_start = exploit_rule.start_net([m["path"] for m in json.load(open(a.elite_list))["members"]], gen, [os.path.relpath(a.out), *a.group_own], target[p])
                 row[f"{p}_exploit_start"] = me_start
                 print(f"round {r}: main exploiter {p} number {gen + 1} starts from {me_start}", flush=True)
             run([*(["--layernorm", "--init-seed", str(1000 * gen + 100 * list(pops).index(p) + 11)] if rnd_init else ["--init", cont or me_start] if a.main_exploit_start else ["--init", target[p]]),
@@ -282,6 +284,8 @@ def main():
                     if keep:
                         snap_chunk = chunks
                     why = dec["snapshot"]
+                    if a.me_every and not keep:   # the rule's own record (snap, its chunk) stays as it is, so the exploiter resets when it would have
+                        keep, why = True, "every round"
                 else:
                     stable = len(hist) > a.me_window and max(hist[-a.me_window:]) <= max(hist[:-a.me_window]) + a.me_eps
                     done = last_wr >= a.me_threshold or stable or chunks >= a.me_timeout
@@ -352,7 +356,7 @@ def main():
                 lr = ["--lr-sched", a.lr_sched + "," + str(lr_stage(a.lr_file, main_out))]
             run(["--init", target[p], *size, *extra, *magnet, *lr, "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-frac", str(a.league_frac),
                  "--league-uniform", str(a.league_uniform), "--hard-frac", str(a.hard_frac),
-                 *(["--group-mix", a.group_mix, "--elite-list", a.elite_list] + (["--group-picks", a.group_picks] if a.group_picks else []) + (["--group-exploiters"] if a.group_exploiters else []) if a.group_mix else []), "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
+                 *(["--group-mix", a.group_mix, "--elite-list", a.elite_list] + (["--group-picks", a.group_picks] if a.group_picks else []) + (["--group-exploiters"] if a.group_exploiters else []) + (["--group-own", *a.group_own] if a.group_own else []) if a.group_mix else []), "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
                  "--pool", *dict.fromkeys(mains + [target[q] for q in pops] + exploiters), "--field", *FIELD,
                  "--iters", str(a.main_iters), "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games or 512)], main_out)
             if a.lr_sched:
