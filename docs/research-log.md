@@ -1067,3 +1067,14 @@ Change: opponents by groups (hard 0.11, elite 0.44, exploiter snapshots 0.15, re
 D r43 is sealed, so it is in neither D's pool nor its elite set.
 Expected: if the old opponents held D back, D r47 is above D r43 by 0.01 or more on the corrected sealed score and beats it more than 52% in the tournament. If it stays within 0.005, the limit is not the opponents (learning rate, net size and the inputs are next). R, with the group pool and random-start exploiters, has been level since its round 5, which speaks against a large gain.
 Schedule: the first four rounds are pinned (data/full/NEXT), because the planner still sees D as settled from its old rounds.
+
+### 2026-12-22: do the nets learn opponents' tendencies, or a mix nobody can exploit? (Cale)
+Tags: jobs 0409, 0410; no training change
+Cale: "it seems like networks get better against the nets they play against, but it doesn't generalize against nets they aren't playing against. Does this mean we're learning opponent tendencies, but not optimal unexploitable strategy mixes?"
+What the stored results say: early in a run the gains do carry over (E r7 to r25: 0.482 to 0.647 against sealed nets of other families, 0.265 to 0.605 against its own; D r10 to r34: 0.470 to 0.657 against the others). Late in a run they do not (D r34 to r47: 0.657 to 0.671 against the others, 0.36 to 0.56 against D r43; R r1 to r10: 0.652 to 0.652 against the others, 0.606 to 0.676 against its own). Exploiters win 71 to 82% against the current mains of D, J and S at their best reading; a mix nobody can exploit loses at most 50% over both seats.
+
+### Hypothesis for 0409-exploit-generality
+Job: three exploiters (against D r47, D r43 and S r2) and the nets they started from, each against the target and eight other nets, 2,048 games a pair. Expected: the exploiters gain at least 0.10 against the target and less than 0.03 on average against the others: they are counters to one net, so the mains do have tendencies to exploit.
+
+### Hypothesis for 0410-eh-d47-from-e
+Job: 0383 again with D r47 as the fixed target (start E r25, seed 1, 3,000 iterations). Expected: the exploiter reaches the same win rate as against D r43 (0.537 at the end, mean of 20 readings) within 0.03: the new opponents made D better against the nets in its pool, not harder to exploit. Below 0.507 would mean D did get harder to exploit.
