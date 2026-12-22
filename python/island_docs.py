@@ -73,6 +73,6 @@ def island_docs():
         out.append(dict(island=I, status=status, story=STORY.get(I, ""), start=start, folder=d, rounds=rounds or 0, last_round=last_round,
                         last_activity=t_last, anchored=bool(c.get("anchor")), pool=pool, cap=cap, char_opps=charskill.beta(I, db) or None,
                         reader=reader_flags(fo), share_all=bool(c.get("share_all"))))
-    shared = dict(exploiters="Main exploiters (every island): a net trained against the island's current main in chunks, snapshotted into the pool at 70% against it, then reset or kept by the variable rule. Shared exploiters: two nets that train against the latest mains of 2 to 4 islands at once.",
-                  panel="Every island is scored on the same held-out panel (Hard AI, scripted bots, old nets, sealed mains, held-out exploiters, other islands' mains).")
+    shared = dict(exploiters="Main exploiters (every island): a net trained against the island's current main in chunks, snapshotted into the pool at 70% against it. It keeps its weights while it improves; when it stalls it restarts from a strong net of another island (2026-12-21; before, usually kept or restarted from a random net). Islands P and Q are the exceptions, for their comparison: P keeps the random starts, Q trains a new exploiter every round, started from its main. Shared exploiters: two nets that train against the latest mains of 2 to 4 islands at once.",
+                  panel="Every island is scored on the same panel (Hard AI, sealed mains, held-out exploiters, other islands' mains); the sealed score, the mean against the sealed mains, is what counts.")
     return dict(islands=out, shared=shared)

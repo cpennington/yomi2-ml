@@ -258,8 +258,9 @@ class Supervisor:
     def round_cmd(self, I, n):
         """The league_two_pop.py command line of island I's round n (the words the bash supervisor built)."""
         T = self.island(I, "dir"); N, L = f"{n:02d}", f"{n - 1:02d}"
-        if registry.ISLANDS[I].get("elite"):   # 2026-12-19 (Cale): the league by groups with an elite set from every island (python/elite.py, refreshed before the pool is read); shares: data/full/GROUPMIX
-            ef = f"{F}/elite/{I}.json"
+        strong = registry.ISLANDS[I].get("elite") or (I != "L" and not registry.ISLANDS[I].get("fast_exploit") and not registry.ISLANDS[I].get("random_exploit"))   # islands that need the list of strong nets: for the pool (R, S) or for the exploiter's starts (all but P and Q)
+        ef = f"{F}/elite/{I}.json"
+        if strong:   # 2026-12-19 (Cale): the league by groups with an elite set from every island (python/elite.py, refreshed before the pool is read); shares: data/full/GROUPMIX
             if not self.dry:
                 self.run([PY, "-u", "python/elite.py", "select", "--out", ef], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
             try:
@@ -298,9 +299,16 @@ class Supervisor:
             extra += ["--exploit-rule", "variable"]
         if registry.ISLANDS[I].get("elite"):
             extra += ["--group-mix", mix, "--elite-list", ef]
+        elif strong and os.path.exists(ef) and "def stalled" in open(f"{self.pyd()}/exploit_rule.py", encoding="utf-8").read():
+            # 2026-12-21 (Cale): no more random starts. An exploiter that stalls short of 70% restarts from a strong net before its next chunk, and every later reset (now certain when a run
+            # ends, no 25% draw) starts from the next strong net. One that is still improving keeps its weights
+            extra[extra.index("--main-exploit-start") + 1] = "elite"; extra[extra.index("--exploit-init") + 1] = "start"
+            extra += ["--elite-list", ef, "--me-reset-p", "1"]
         if registry.ISLANDS[I].get("elite_exploit"):   # 2026-12-21 (Cale, island S): the exploiter keeps its weights across rounds and resets only when its run ends (a plateau, or 80%), to a strong net
             k = extra.index("--main-exploit-start"); extra[k + 1] = "elite"; extra[extra.index("--exploit-init") + 1] = "start"
             extra += ["--me-top", "0.8", "--me-reset-p", "1", "--group-exploiters"]
+        elif registry.ISLANDS[I].get("elite") and "def stalled" in open(f"{self.pyd()}/exploit_rule.py", encoding="utf-8").read():   # R
+            extra[extra.index("--main-exploit-start") + 1] = "elite"; extra[extra.index("--exploit-init") + 1] = "start"; extra += ["--me-reset-p", "1"]
         try:   # 2026-12-15: opponents by skill with the dealt character and gem, per island (python -m yomi charopps on <island> [beta]; default off)
             import charskill
             co = charskill.beta(I)

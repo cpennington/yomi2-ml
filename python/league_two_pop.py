@@ -245,6 +245,11 @@ def main():
             if me and me.get("cont") and not cont:   # the weights it should continue from are gone (2026-12-16: the league split moved the folders): a fresh random net, and its counters start over
                 print(f"round {r}: main exploiter {p}: {me['cont']} is gone; starts from a fresh random net, counters reset", flush=True)
                 me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None}; gen += 1
+            if a.main_exploit_start == "elite" and cont and not counted:
+                import exploit_rule
+                if exploit_rule.stalled(me.get("hist", []), a.me_threshold):   # 2026-12-21 (Cale): a random-start exploiter that slowed down short of the threshold gives way to a strong net
+                    print(f"round {r}: main exploiter {p} stalled at {me['hist'][-1]:.3f} after {me.get('chunks', 0)} chunks: restarts from a strong net", flush=True)
+                    me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None, "snaps": {}}; gen += 1; cont = ""
             rnd_init = bool(a.main_exploit_start) and a.exploit_init == "random" and not cont   # a fresh random net: no --init, its own seed per reset
             me_start = a.main_exploit_start
             if me_start == "elite" and not cont:   # 2026-12-21 (Cale, island S): every reset starts from the next strong net of the elite list

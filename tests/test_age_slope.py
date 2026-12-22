@@ -19,6 +19,16 @@ def test_recovers_slope_through_cycles():
     assert abs(P.age_slope(flat, r)[0]) < 1e-6
 
 
+def test_a_change_to_strong_starts_is_not_a_change_of_the_main():
+    from yomi import planner as P
+    ex = {r: 0.5 + 0.001 * r for r in range(1, 9)}; age = {r: (r, ex[r]) for r in ex}
+    for i, r in enumerate((9, 10, 11, 12)):
+        ex[r] = 0.75; age[r] = (P.STRONG + i + 1, 0.75)
+    s, last = P.same_start(ex, age, 11); assert last == 8 and max(s) == 8          # three strong rounds: still the rounds before
+    s, last = P.same_start(ex, age, 12); assert last == 12 and min(s) == 9
+    assert P.same_start(ex, {}, 8) == ({r: ex[r] for r in range(1, 9)}, 8)
+
+
 def test_needs_data():
     from yomi import planner as P
     assert P.age_slope({1: (1, .3), 2: (2, .4)}, 2) is None

@@ -252,10 +252,26 @@ def age_obs_db(db, letter):
     for pop in (L_POPS if letter == "L" else ("reader",)):
         ch = {r: v for r, v in db.execute("SELECT round, value FROM round_stats WHERE island=? AND key=?", (letter, f"{pop}_exploit_chunks"))}
         la = {r: v for r, v in db.execute("SELECT round, value FROM round_stats WHERE island=? AND key=?", (letter, f"{pop}_exploit_last"))}
-        for r in ch:
+        starts = {r for r, in db.execute("SELECT round FROM round_stats WHERE island=? AND key=?", (letter, f"{pop}_exploit_start"))}   # rounds whose exploiter began from a strong net
+        strong = False
+        for r in sorted(ch):
+            strong = r in starts or (strong and ch[r] > 1)
             if r in la and pop in ("reader", "m1"):
-                out[r] = (int(ch[r]), float(la[r]))
+                out[r] = (int(ch[r]) + (STRONG if strong else 0), float(la[r]))
     return out
+
+
+STRONG = 1000   # 2026-12-21: added to the chunk number of an exploiter that started from a strong net, so its chunks are a level of their own beside the random starts' (0.7 against 0.15 at chunk 1)
+
+
+def same_start(ex, age, r):
+    """(series, its last round) for the raw slope of the exploiter's win rate up to r, over rounds with one kind of start: the current kind once it has 4 rounds, until then the
+    rounds before the change (the jump from a random to a strong start is not the main getting easier to exploit)."""
+    kind = lambda x: age[x][0] > STRONG if x in age else False
+    xs = sorted(x for x in ex if x <= r)
+    cut = next((i for i in range(len(xs) - 1, 0, -1) if kind(xs[i]) != kind(xs[i - 1])), 0)
+    use = xs[cut:] if len(xs) - cut >= 4 or not cut else xs[:cut]
+    return {x: ex[x] for x in use}, (use[-1] if use else r)
 
 
 def age_slope(obs, r):
@@ -311,7 +327,7 @@ def estimates(letter):
             G = sum(sp[x][1] for x in W); gain = sum(sp[x][0] * sp[x][1] for x in W) / G
             sig["selfplay"] = (float(gain), float(Z * 0.5 / np.sqrt(G)))
         for name, s in (("exploit", ex), ("panel", pan)):
-            c = slope_ci(s, r, name)
+            c = slope_ci(*(same_start(s, age, r) if name == "exploit" else (s, r)), name)
             if c:
                 sig[name] = c
         t = age_slope(age, r)
