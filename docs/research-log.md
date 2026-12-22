@@ -1078,3 +1078,8 @@ Job: three exploiters (against D r47, D r43 and S r2) and the nets they started 
 
 ### Hypothesis for 0410-eh-d47-from-e
 Job: 0383 again with D r47 as the fixed target (start E r25, seed 1, 3,000 iterations). Expected: the exploiter reaches the same win rate as against D r43 (0.537 at the end, mean of 20 readings) within 0.03: the new opponents made D better against the nets in its pool, not harder to exploit. Below 0.507 would mean D did get harder to exploit.
+
+### 2026-12-22: technique audit, Setsuki's draw-4 trigger (rules-review idea 4; python/technique_audit.py)
+Tags: analysis of job 0007's recorded games on the CPU; no training change
+Question: do the nets reach the trigger (4 or fewer cards at the start of either turn) less often than they could?
+Result (docs/results/2026-12-22-setsuki-draw-four.md): E round 25 draws 4 at 17 to 24% of turn starts, Hard at 19%, D round 43 at 22 to 23%. No pile-up at 4 cards against 5, so no sign of steering to it, but no measurable cost either (win rate at 4 cards against 5, given life, hand and meter: +0.006, se about 0.025). Near misses with a combo choice are about 4% of her turn starts. No branching run or extra input for Setsuki alone; the combo planner's leaf should count the coming draw. Other characters open.
