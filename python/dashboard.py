@@ -1054,6 +1054,17 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 body = json.dumps({"error": repr(e)}).encode()
             ctype = "application/json"
+        elif self.path.startswith("/api/investigations"):   # the open and closed investigations (python/yomi/investigations.py)
+            try:
+                from yomi import investigations
+                c = investigations.connect()
+                try:
+                    body = json.dumps(investigations.overview(c, closed=True)).encode()
+                finally:
+                    c.close()
+            except Exception as e:
+                body = json.dumps({"error": repr(e)}).encode()
+            ctype = "application/json"
         elif self.path.startswith("/api/panelgen"):
             try:
                 body = panel_generations()

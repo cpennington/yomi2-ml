@@ -219,6 +219,12 @@ label { cursor: pointer; }
     </div>
   </div>
   <div id="expsView" style="display:none">
+    <div class="card">
+      <h2>Investigations</h2>
+      <div class="sub" id="invSub"></div>
+      <div class="controls"><label><input type="checkbox" id="invClosed"> show closed</label></div>
+      <div class="runs" id="invTable" style="max-height:none"></div>
+    </div>
     <div id="svelteHistory"></div>   <!-- web/src/HistoryCard.svelte -->
     <div class="card">
       <h2>Experiment queue</h2>
@@ -539,6 +545,18 @@ function isdLetter() {
   return store.isd;
 }
 let pgText = "", pgData = null;
+async function invLoad() {   // open investigations: what is due, what waits for what (python/yomi/investigations.py)
+  try {
+    const D = await (await fetch("/api/investigations", {cache: "no-cache"})).json();
+    if (D.error) throw new Error(D.error);
+    const shut = e => e.state === "done" || e.state === "dropped", open = D.filter(e => !shut(e)), day = t => new Date(t * 1000).toLocaleDateString();
+    $("invSub").textContent = `${open.length} open, ${open.filter(e => e.due).length} due now. Every open one has a next step, and becomes due when what it waits for is finished or when nobody has worked on it for a while.`;
+    $("invClosed").onchange = invLoad;
+    const status = e => shut(e) ? e.state : e.due ? "Due: " + e.due : e.state === "waiting" ? "Waiting for " + e.wait.replace(/^(job|id):/, "").replace(/^round:(\w):/, "island $1 round ").replace(/^user$/, "Cale") : e.state === "parked" ? "Parked until " + day(e.until) : "Open";
+    $("invTable").innerHTML = `<table><thead><tr><th style="text-align:left">Investigation</th><th style="text-align:left">Status</th><th style="text-align:left">Next step or result</th><th style="text-align:left">Last worked on</th></tr></thead><tbody>` +
+      ($("invClosed").checked ? D : open).map(e => `<tr><td style="text-align:left;white-space:normal" title="${esc(e.why || "")}">${esc(e.title)}</td><td style="text-align:left;white-space:normal">${e.due ? "<b>" + esc(status(e)) + "</b>" : esc(status(e))}</td><td style="text-align:left;white-space:normal">${esc(shut(e) ? e.result : e.next)}</td><td style="text-align:left">${day(e.touched)}</td></tr>`).join("") + "</tbody></table>";
+  } catch (e) { $("invSub").textContent = "not reachable: " + e.message; }
+}
 async function pgLoad() {
   try {
     const text = await (await fetch("/api/panelgen", {cache: "no-cache"})).text();
@@ -929,6 +947,7 @@ function expEstimates(jobs, arms, now) {
 const fmtWhen = ms => new Date(ms).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"});
 
 function renderExperiments() {
+  invLoad();
   const E = expData(), arms = expArms(), pf = (x, d = 1) => x == null ? "–" : pctf(x, d);
   // ---- queue
   const rank = j => ({running: 0, "started, not finished": 1, queued: 2, held: 3, done: 4})[jobStatus(j)[0]];

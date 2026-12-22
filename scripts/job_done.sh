@@ -23,6 +23,7 @@ SUMMARY=$({
   for o in $(grep -o '\-\-out [A-Za-z0-9_./-]*' $J 2>/dev/null | awk '{print $2}' | sort -u); do
     [ -f $o/summary.md ] && { echo "-- $o/summary.md (tail)"; tail -40 $o/summary.md; }
   done
+  $PY -m yomi inv for-job $b 2>/dev/null   # the investigations that waited for this job, with their next steps
   echo "-- log tail (database job_log)"; $PY -m yomi job-log $b 5 2>/dev/null | cut -c1-300
 } 2>&1)
 printf '%s\n' "$SUMMARY" | $PY -m yomi job-result $b

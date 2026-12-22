@@ -360,6 +360,18 @@ class Supervisor:
         except Exception as e:
             self.say(f"message not sent: {e!r}")
 
+    def remind(self):
+        """2026-12-22 (Cale): the investigations that are due go to the session that looks after the experiments, at most every 12 hours (yomi/investigations.py)."""
+        if self.dry or F != "data/full":
+            return
+        try:
+            from yomi import investigations
+            c = investigations.connect(); body = investigations.digest(c); c.close()
+            if body:
+                self.notify("Investigations are due", body)
+        except Exception as e:
+            self.say(f"investigations: reminder failed ({e!r})")
+
     def _round(self, I):
         T = self.island(I, "dir"); n = self.next_round(I); N = f"{n:02d}"
         self.say(f"island {I} round {n} starting")
@@ -403,6 +415,7 @@ class Supervisor:
             self.ladder_A(n)
         if not self.dry:
             self.shared_exploit()
+        self.remind()
         return True
 
     SHARED_EVERY = 4   # a shared-exploiter chunk after every 4th finished island round, the two exploiters in turn

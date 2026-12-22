@@ -52,6 +52,9 @@ def main(argv=None):
                 c.executemany("INSERT OR REPLACE INTO archived(island, t) VALUES(?,?)", [(x.upper(), time.time()) for x in rest])
         print("archived:", " ".join(r[0] for r in c.execute("SELECT island FROM archived ORDER BY island")) or "none")
         return 0
+    if cmd == "inv":   # the open investigations: python -m yomi inv [list|due|all|show|add|note|done|drop]
+        from yomi import investigations
+        return investigations.main(rest)
     if cmd == "supervise":
         from yomi import supervisor
         return supervisor.main(rest) or 0
