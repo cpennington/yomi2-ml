@@ -60,9 +60,10 @@ public sealed class ComboAgent(IAgent inner, double hand, double meter, double k
         return best;
     }
 
-    double Score(YRulesGame c, int me, bool over)
+    /// <summary>The state in life points for <paramref name="me"/>; a finished game counts plus or minus <paramref name="win"/>.</summary>
+    internal double Score(YRulesGame c, int me, bool over, double win = 1000)
     {
-        if (over) { try { return c.GetWinnerPlayerIdx() == me ? 1000 : -1000; } catch { } }
+        if (over) { try { return c.GetWinnerPlayerIdx() == me ? win : -win; } catch { } }
         return Side(c.players[me]) - Side(c.players[1 - me]) + (c.players[1 - me].isKnockedDown ? knockdown : 0) - (c.players[me].isKnockedDown ? knockdown : 0);
     }
 

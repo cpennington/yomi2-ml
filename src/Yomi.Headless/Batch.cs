@@ -66,6 +66,7 @@ public static class Batch
         });
         foreach (var (gz, w) in parts) { w.Flush(); w.Dispose(); gz.Dispose(); }
         sw.Stop();
+        if (MainAgent.Planned > 0) Console.Error.WriteLine($"main planner: {MainAgent.Planned} decisions, {(double)MainAgent.Differ / MainAgent.Planned:P1} changed, {MainAgent.Steps / MainAgent.Planned} moves on copies each");
         return (o.Games, decisions, sw.Elapsed.TotalSeconds);
     }
 
@@ -74,6 +75,7 @@ public static class Batch
         "random" => RandomAgent.Instance,
         "builtin" or "hard" or "ai" => BuiltinAgent.Instance,
         var x when x == "combo" || x.StartsWith("combo:") => ComboAgent.Parse(x, BuiltinAgent.Instance),
+        var x when x == "main" || x.StartsWith("main:") => MainAgent.Parse(x, BuiltinAgent.Instance),
         var x when ScriptedAgent.Styles.Contains(x) => new ScriptedAgent(x),
         _ => throw new ArgumentException($"unknown agent '{name}' (builtin|random|{string.Join("|", ScriptedAgent.Styles)})"),
     };
