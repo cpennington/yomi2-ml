@@ -1092,3 +1092,11 @@ First measurement (CPU, Hard with the planner's combos against Hard, 4,000 games
 
 ### Hypothesis for 0409b-combo-planner
 Job: E round 25 and D round 47 with their own combos, the planner by life only, and the planner with the ledger's prices, 16,384 games each against Hard and against D round 43 (python/combo_eval.py). The rules review's bar: the planner adds at least 0.01 to the win rate. Expected, given no gain over Hard's combos: the ledger arm stays within 0.01 of the nets' own combos, and life only is worse by 0.005 or more. A gain of 0.01 or more in either net would make the planner worth using as a teacher for the combo head.
+
+### 2026-12-22: do the mains forget how to beat an exploiter? (Cale)
+Tags: job 0409a-exploit-memory; python/exploit_memory.py; no training change
+Cale: "Are they learning to block the specific exploiters, and then forgetting that information?"
+From the league games of D to H, J, K and M: no loss is visible. A main's win rate against its island's own exploiter rises by about 4 points a round for the first four rounds, more slowly to about round 14, and is level after that (mean change per round between -0.007 and +0.010 through lag 45). D: 0.43 in the first round, 0.47 after 1, 0.59 after 4, 0.68 after 8, 0.74 after 16. Within the first round it gains only 0.02. New exploiters of the same effort did worse with time: D's best reading fell from 0.757 (r1) to about 0.56 (r25 to r29). All of these exploiters stay in the opponent pool, so this shows nothing about knowledge that is no longer practiced.
+
+### Hypothesis for 0409a-exploit-memory
+Job: five exploiters that never joined D's pool (0381 to 0385, all trained against D r43) and five that did, each against D's mains of 19 rounds, 1,024 games a pair (standard error about 0.016). Expected: against the five outside the pool, D's mains improve by at most 0.03 from r43 to the mean of r45 to r48, where the pool's r43 snapshot shows at least 0.08: the defence is learned by practice against that exploiter. Forgetting would show as D's earlier mains (mean of r37 to r41) beating the outside exploiters by at least 0.03 more than r43 does.
