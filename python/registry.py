@@ -43,7 +43,7 @@ ISLANDS = {
     "A": dict(dir=f"{F}/twopop2", seed=None, first=27, anchor=True),
     "B": dict(dir=f"{F}/islandB", seed=NETS["sp6"], first=1, anchor=False),
     "C": dict(dir=f"{F}/islandC", seed=f"{F}/exp/vshard/last.pt", first=1, anchor=True),
-    "D": dict(dir=f"{F}/fresh", seed=f"{F}/imitln/net.pt", first=1, anchor=True, isolated=True),   # isolated: the new islands D, E, F exchange nothing; D, E still draw on BASE and the old islands A-C
+    "D": dict(dir=f"{F}/fresh", seed=f"{F}/imitln/net.pt", first=1, anchor=True, isolated=True, elite=True, elite_exploit=True, no_shared=True),   # from round 44 (2026-12-22, Cale) S's regimen: the group pool with the elite set, exploiters from strong nets, no shared exploiters   # isolated: the new islands D, E, F exchange nothing; D, E still draw on BASE and the old islands A-C
     # F (2026-12-10, Cale): zero start, no Hard imitation, to see whether self-play bootstraps past Hard. Random LayerNorm net; isolated:
     # its pool is its own earlier rounds only (no BASE nets, no other islands) and its mains are in nobody else's pool;
     # E (2026-12-10, Cale): D's recipe again from another Hard-imitation net (new game seeds and net seed), to see whether imitation ends in the same place.

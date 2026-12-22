@@ -1059,3 +1059,11 @@ Why: Cale: "we only have a limited set of islands, and you're arguing we can't c
 Change: a result against a sealed net of the same family (E and its forks; J, K, M; D, F, I alone) is replaced by what the results against the other families predict: logit(win rate) = strength of the net + offset of the member, offsets fitted once per generation on the different-family pairs. `sealed` is the corrected mean, `sealed_raw` the plain one, `sealed_by` every result. At most 3 members per family, so at least 5 results stay measured. Experiments' nets keep the plain mean.
 Check: a hidden result against another family's member is predicted to 0.045 (rms). Rank correlation of the 16 roster nets with the tournament score: 0.89 plain, 0.94 corrected (the tournament leaves out games inside a family too, so the two are not independent evidence).
 Also: a net an island started from may be sealed now.
+
+### 2026-12-22: island D trains again from round 44 with S's regimen (Cale)
+Tags: registry D elite, elite_exploit, no_shared; island D r44 on
+Why: D r43 leads the corrected sealed score (0.648) and the tournament with D r37, but its last six rounds gained only 0.008 with the old pool. Cale: "It doesn't need a new island, just adjust it to use the new best training regimen (exploiters and opponents) and continue".
+Change: opponents by groups (hard 0.11, elite 0.44, exploiter snapshots 0.15, recent own nets 0.15, self 0.15) instead of one hardness-weighted list; exploiters start from the elite list's strong nets, keep their weights across rounds and reset at a plateau or 80%; no shared exploiters. D keeps its net, adapters, learning rate (3e-5, the floor) and round numbers.
+D r43 is sealed, so it is in neither D's pool nor its elite set.
+Expected: if the old opponents held D back, D r47 is above D r43 by 0.01 or more on the corrected sealed score and beats it more than 52% in the tournament. If it stays within 0.005, the limit is not the opponents (learning rate, net size and the inputs are next). R, with the group pool and random-start exploiters, has been level since its round 5, which speaks against a large gain.
+Schedule: the first four rounds are pinned (data/full/NEXT), because the planner still sees D as settled from its old rounds.
