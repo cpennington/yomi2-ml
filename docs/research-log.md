@@ -1092,6 +1092,7 @@ First measurement (CPU, Hard with the planner's combos against Hard, 4,000 games
 
 ### Hypothesis for 0409b-combo-planner
 Job: E round 25 and D round 47 with their own combos, the planner by life only, and the planner with the ledger's prices, 16,384 games each against Hard and against D round 43 (python/combo_eval.py). The rules review's bar: the planner adds at least 0.01 to the win rate. Expected, given no gain over Hard's combos: the ledger arm stays within 0.01 of the nets' own combos, and life only is worse by 0.005 or more. A gain of 0.01 or more in either net would make the planner worth using as a teacher for the combo head.
+Result (docs/results/2026-12-22-combo-planner.md): held, but for one of the four life-only pairs. Ledger prices -0.008 to +0.007 against the nets' own combos (mean -0.001), life only -0.002 to -0.014 (mean -0.010). Below the bar: the planner does not become a teacher.
 
 ### 2026-12-22: do the mains forget how to beat an exploiter? (Cale)
 Tags: job 0409a-exploit-memory; python/exploit_memory.py; no training change
