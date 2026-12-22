@@ -1,7 +1,7 @@
 # Future tests
 
 Ideas worth testing that are not queued yet, one file each. A test moves out of here when it is queued (data/full/queue)
-or run; leave a line in its file with where the result is. Write a new idea as `<short-name>.md` with: the question, the
+or run; leave a line in its file with where the result is. What is still worth doing is tracked in the investigation list (docs/investigations.md, `yomi inv`), not here. Write a new idea as `<short-name>.md` with: the question, the
 design, the cost, what would count as a yes, and what it depends on.
 
 | Idea | Question | Depends on |
@@ -34,3 +34,25 @@ frozen-base variant, the slow-magnet and long-stage arms, the revert A/B arms, b
 are in data/full/exp and data/full/panel.log (tags `exp-...`).
 
 Ideas from the 2026-12-07 literature review (ema-policy through augmented-starts) are ranked in https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy.
+
+## Where each one stands (gone through 2026-12-22)
+
+Judged from docs/research-log.md and the finished queue jobs.
+
+| Idea | Status |
+|---|---|
+| augmented-starts, plasticity, schedules, rnad-magnet, mixture-of-experts | Run as arms (log 2026-12-07 to 12-10): augmented starts and shrink-and-perturb flat and dropped; slow magnet worse against Hard; LR decay adopted; clip arms, character experts and the wider net no gain. The dormant-unit reset was adopted |
+| q-boosting | Tested on the mini-game with perfect advantages, worse than GAE, dropped (its file) |
+| ema-policy | Adopted: league stages keep an average of the weights |
+| minigame-testbed | Built and used (docs/mini-game.md) |
+| eval-power | Superseded by the sealed score, the tournament and the exploiter jobs |
+| balanced-matchups | The engine deals characters and gems evenly (python/deal.py reproduces the deal) |
+| gem-adapters, opponent-adapters, matchup-adapters | Run as islands and as adapters on frozen D (2026-12-15, 12-18, 12-19); notes for 0370 to 0374 still to be written: investigation missing-results-notes |
+| patch-league, character-islands | Dropped: per-character specialists gained about 4 points against Hard but little head to head (docs/results/2026-12-18-adapters-on-frozen-d.md) |
+| island-pressures | Covered by islands P, Q, R and S, which train under different exploiters and opponents |
+| island-crossover | Dropped: no result since asks for it, and averaging nets with different histories is unlikely to work |
+| nash-league | The mixture half was tested (jobs 0320, 0321); drawing opponents from the Nash mixture was not: investigation nash-opponents |
+| net-body | LayerNorm nets are in use and a wider net gave nothing; the HL-Gauss value loss was not tried and is dropped, because no critic is trained now |
+| in-context-opponent, tendency-bots | Mini-game and stage 0 run, the full-game exploiter that reads tendencies not built: investigation tendency-exploiter |
+| regularized-search | Not run: investigation regularized-search |
+| endgame-benchmark | Not run: investigation endgame-benchmark |
