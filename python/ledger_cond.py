@@ -56,7 +56,7 @@ def load(paths):
 def situation(Q):
     """(2026-12-21, Cale) knockdown and edge priced by what the other side can answer with: the opponent's expected blocks and dodges in hand
     (revealed ones plus unseen ones in the share of their unseen cards that are in hand) and hand size, against my knockdown and their edge my
-    blocks, dodges and hand size. Needs the 34 quantities ledger_log logs (full blocks and reversals over speed 10 apart, Cale 2026-12-21)."""
+    blocks, dodges and hand size. Needs the quantities ledger_log logs (full blocks and reversals over speed 10 apart, Cale 2026-12-21)."""
     share = Q[:, 3] / np.maximum(1, Q[:, 3] + Q[:, 13])
     their_blocks = Q[:, 22] + (Q[:, 25] + Q[:, 26]) * share; their_full = Q[:, 27] * share   # (revealed full blocks stay in their_blocks: ranks only)
     their_dodges = Q[:, 23] + Q[:, 24] * share; their_rev = Q[:, 28] * share
@@ -70,6 +70,23 @@ SITU = ["their expected blocks", "their expected full blocks", "their expected d
     f"{a} x {b}" for a, bs in (("them knocked down", _T), ("my edge", _T), ("me knocked down", _M), ("their edge", _M)) for b in bs]
 
 
+COPIES = (("block", (31, 32)), ("full block", (33,)), ("dodge", (30,)), ("reversal", (29,)), ("medium attack", (35,)), ("slow attack", (34,)), ("throw", (36,)))
+
+
+def copies(Q):
+    """(2026-12-22, Cale: card types) for each type in my hand: is there one, are there two. The straight-line counts are quantities already, so these let a first and a second copy differ from the later ones."""
+    out = []
+    for _, ix in COPIES:
+        n = Q[:, list(ix)].sum(1); out += [np.minimum(n, 1), np.clip(n - 1, 0, 1)]
+    return np.stack(out, 1)
+
+
+def type_prices(w, k):
+    """{type: (first copy, second copy)} in life points, early game: hand size, the straight-line count (its mean over the type's columns) and the copy terms. w: a situ or all model's weights."""
+    o = 2 * k + 1 + len(SITU)
+    return {t: tuple(float((w[2] + np.mean([w[i] for i in ix]) + w[o + 2 * j + c]) / w[0]) for c in (0, 1)) for j, (t, ix) in enumerate(COPIES)}
+
+
 CHAR_Q = [0, 2, 3, 4, 5, 6, 7, 8, 9]   # life difference, hand sizes, meters, edges, knockdowns
 
 
@@ -80,7 +97,7 @@ def design(rows, mode):
         late = np.array([r[5] for r in rows], np.float32)[:, None]
         blocks += [Q * late, late]
     if mode in ("situ", "all"):
-        blocks += [situation(Q)]
+        blocks += [situation(Q), copies(Q)]
     if mode in ("chars", "both", "all"):
         mc = np.zeros((n, NC), np.float32); mc[np.arange(n), [r[3] for r in rows]] = 1
         oc = np.zeros((n, NC), np.float32); oc[np.arange(n), [r[4] for r in rows]] = 1
@@ -124,7 +141,8 @@ NAMES = ["life difference", "my life", "my hand size", "their hand size", "my me
          "them knocked down", "my storm used", "their storm used", "my deck", "their deck", "my reshuffles", "their reshuffles", "my high blocks",
          "my low blocks", "my full blocks", "my dodges", "my throws", "my burst held", "their revealed blocks", "their revealed dodges",
          "their unseen dodges", "their unseen low blocks", "their unseen high blocks", "their unseen full blocks",
-         "their unseen reversals", "my reversals in hand", "my dodges (type)", "my low blocks (type)", "my high blocks (type)", "my full blocks (type)"]
+         "their unseen reversals", "my reversals in hand", "my dodges (type)", "my low blocks (type)", "my high blocks (type)", "my full blocks (type)",
+         "my slow attacks", "my medium attacks", "my throws (type)", "their unseen slow attacks", "their unseen medium attacks", "their unseen throws"]
 
 
 def db_main(n):
@@ -151,13 +169,14 @@ def db_main(n):
     db = connect()
     db.execute("INSERT OR REPLACE INTO blobs VALUES('ledger', ?, ?)", (time.time(), json.dumps(
         {"mode": mode, "rows": len(rows), "names": names, "chars": CHARS, "w": [float(v) for v in w], "b": b, "curve": curve,
-         "note": "design(): quantities, then (stage, situ, all) x late and late, then (situ, all) situation(), then (chars, all) x my char, my char, x their char, their char"})))
+         "note": "design(): quantities, then (stage, situ, all) x late and late, then (situ, all) situation() and copies(), then (chars, all) x my char, my char, x their char, their char"})))
     if mode in ("situ", "all"):   # what a knockdown on them is worth (early game, life points) by their expected blocks and dodges in hand, at 6 cards
         k = len(names); o = 2 * k + 1
         kd = lambda b, f, d, r: (w[9] + w[o + 4] * b + w[o + 5] * f + w[o + 6] * d + w[o + 7] * r + w[o + 8] * 6) / w[0]
         print("  knockdown on them, early, their hand 6 (life points): " + "  ".join(
             f"{lab} {kd(*v):+.1f}" for lab, v in (("no defense", (0, 0, 0, 0)), ("1 block", (1, 0, 0, 0)), ("2 blocks", (2, 0, 0, 0)), ("1 full block", (0, 1, 0, 0)),
                                                   ("1 dodge", (0, 0, 1, 0)), ("1 reversal", (0, 0, 0, 1)), ("block+dodge+reversal", (1, 0, 1, 1)))), flush=True)
+        print("  a card in my hand by type, early, first and second copy (life points): " + "  ".join(f"{t} {a:+.1f} {b_:+.1f}" for t, (a, b_) in type_prices(w, k).items()), flush=True)
     db.commit(); db.close()
     print(f"ledger: {mode} fitted on {len(rows)} rows -> blobs('ledger')")
 

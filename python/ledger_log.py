@@ -25,15 +25,17 @@ CREATE INDEX IF NOT EXISTS ledger_rows_t ON ledger_rows(t);"""
 OFF_PROPS = OFF_HIST + 6 * SLOT   # card-property groups (46 columns each): my hand, my deck, their revealed cards, their unseen cards; attack speeds 0-15, then throw speeds
 REVERSAL = [11, 12, 13, 14, 15, 16 + 11, 16 + 12, 16 + 13, 16 + 14, 16 + 15]   # attacks and throws above speed 10 (Cale, 2026-12-21: a reversal is anything over speed 10)
 COLS = np.r_[0:OFF_ZONES, MY_HAND:MY_HAND + NR, OPP_REVEALED:OPP_REVEALED + NR, OFF_HIST:OFF_HIST + SLOT, OFF_UNSEEN_PROPS:OFF_UNSEEN_PROPS + 4,
-             [OFF_PROPS + j for j in REVERSAL], [OFF_PROPS + 3 * 46 + j for j in REVERSAL], OFF_PROPS + 32:OFF_PROPS + 36]
-NQ = 34   # quantities per row (24, then 28 from 2026-12-21 14:50 UTC, 34 from 17:20 UTC; load() skips rows of another length)
+             [OFF_PROPS + j for j in REVERSAL], [OFF_PROPS + 3 * 46 + j for j in REVERSAL], OFF_PROPS + 32:OFF_PROPS + 36,
+             OFF_PROPS:OFF_PROPS + 11, OFF_PROPS + 16:OFF_PROPS + 27, OFF_PROPS + 138:OFF_PROPS + 149, OFF_PROPS + 154:OFF_PROPS + 165]   # the last 44: attacks and throws of speed 0 to 10 in my hand, and among their unseen cards
+NQ = 40   # quantities per row (24, then 28 from 2026-12-21 14:50 UTC, 34 from 17:20 UTC, 40 from 2026-12-22; load() skips rows of another length)
 _db, _calls = None, 0
 
 
 def quantities(x):
-    """x: rows of the COLS columns -> (n, 34) float32: ledger_fit.quantities's 24, then the opponent's unseen dodges, low, high and full blocks,
+    """x: rows of the COLS columns -> (n, 40) float32: ledger_fit.quantities's 24, then the opponent's unseen dodges, low, high and full blocks,
     their unseen reversals and my reversals in hand (attacks and throws above speed 10), my hand's dodges, low, high and full blocks by card type
     (Entangling Vines and the like count as full blocks there, which the rank counts miss)
+    Last (2026-12-22, Cale: card types): attacks of speed 0 to 5, attacks of speed 6 to 10 and throws up to speed 10 (the reversals are the faster ones) in my hand, then the same among their unseen cards.
     (2026-12-21, Cale: a knockdown is worth more when the opponent is likely short of blocks and reversals)."""
     c = lambda i: x[:, i]
     hand = lambda rk: x[:, OFF_ZONES + rk] * 4
@@ -43,7 +45,8 @@ def quantities(x):
                      rev(9) + rev(10) + rev(11), rev(12)] + [x[:, OFF_ZONES + 2 * NR + SLOT + j] * 4 for j in range(4)]
                     + [x[:, OFF_ZONES + 2 * NR + SLOT + 14:OFF_ZONES + 2 * NR + SLOT + 24].sum(1) * 4,   # their unseen reversals
                        x[:, OFF_ZONES + 2 * NR + SLOT + 4:OFF_ZONES + 2 * NR + SLOT + 14].sum(1) * 4]   # my reversals in hand
-                    + [x[:, OFF_ZONES + 2 * NR + SLOT + 24 + j] * 4 for j in range(4)], 1).astype(np.float32)   # my hand's dodges, low, high, full blocks by card type
+                    + [x[:, OFF_ZONES + 2 * NR + SLOT + 24 + j] * 4 for j in range(4)]
+                    + [x[:, OFF_ZONES + 2 * NR + SLOT + 28 + a:OFF_ZONES + 2 * NR + SLOT + 28 + b].sum(1) * 4 for a, b in ((0, 6), (6, 11), (11, 22), (22, 28), (28, 33), (33, 44))], 1).astype(np.float32)   # my hand's dodges, low, high, full blocks by card type
 
 
 def boundaries(key, actor, hist):
