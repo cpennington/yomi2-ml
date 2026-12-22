@@ -50,9 +50,9 @@ ISLANDS = {
     "E": dict(dir=f"{F}/seedE", seed=f"{F}/imitE/net.pt", first=1, anchor=True, isolated=True),
     # G, H (2026-12-11, Cale): forks of E, to see whether the same run diverges: G starts from E's round-2 reader main, H from round 4,
     # each with fresh seeds, E's recipe and learning-rate position (data/full/lr-schedule-g|h.json start where E stood), and E's own
-    # earlier rounds in the pool (inherit). Eight rounds each (maxround; re-evaluate then, Cale 2026-12-12); G's round n is E's round n+2, H's is E's n+4.
-    "G": dict(dir=f"{F}/forkG", seed=f"{F}/seedE/r02-reader-main/best.pt", first=1, anchor=True, isolated=True, inherit=(f"{F}/seedE", 2), maxround=8),
-    "H": dict(dir=f"{F}/forkH", seed=f"{F}/seedE/r04-reader-main/best.pt", first=1, anchor=True, isolated=True, inherit=(f"{F}/seedE", 4), maxround=8),
+    # earlier rounds in the pool (inherit). Eight rounds each (Cale 2026-12-12), 16 since 2026-12-21 (Cale: both were still gaining); G's round n is E's round n+2, H's is E's n+4.
+    "G": dict(dir=f"{F}/forkG", seed=f"{F}/seedE/r02-reader-main/best.pt", first=1, anchor=True, isolated=True, inherit=(f"{F}/seedE", 2), maxround=16),
+    "H": dict(dir=f"{F}/forkH", seed=f"{F}/seedE/r04-reader-main/best.pt", first=1, anchor=True, isolated=True, inherit=(f"{F}/seedE", 4), maxround=16),
     # L (2026-12-12, Cale): AlphaStar's league: three mains from three random starts (the F recipe with seeds 1-3) in one league, so each plays the
     # others' rounds, a main exploiter each plus two league exploiters (restarted every round, against every main), and it also plays the finished mains of
     # D, E, F, G, H (share_all). Its nets went into no other pool until 2026-12-14; now its mains are guests of D, E, F, G, H every third round (guests()). Compare with F (same kind of start, isolated). Not scored by python/island_status.py:

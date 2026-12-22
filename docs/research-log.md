@@ -1032,3 +1032,12 @@ Change: scripts/notify_owner.sh sends to the job's owner-session and falls back 
 
 ### Hypothesis for 0001-message-test
 Job: an echo. Expected: a message about it reaches the session, sent by the supervisor's own environment.
+
+### 2026-12-21: islands G and H train again, to round 16 (Cale)
+Tags: registry maxround of G and H (8 to 16); islands G r9-16, H r9-16
+Why: Cale: "Can we start G and H again, if they are still gaining?" On the sealed score they gained 0.02 to 0.04 in most rounds up to the cap (G r4 0.411 to r8 0.529, H r3 0.435 to r8 0.563). The 2026-12-15 note called them dead ends on the old panel.
+What they are: forks of E (G's round n is E's round n+2, H's is E's n+4), and they have tracked it: G r8 0.519 to 0.529 against E r10 0.520, H r8 0.563 against E r12 0.577.
+What is different from round 9: the exploiter rules of 2026-12-13 to 12-21 (runs across rounds, resets, a strong start for a stalled run). Pool and learning-rate schedule are as before.
+Expected: both keep climbing at about E's pace, G r16 near E r18 and H r16 near E r20. Clearly above E at the matching round would point to the newer exploiter rules.
+Use: H and S both start from H r8, so H r(8+n) against S r(n) compares E's recipe with S's setup at matching rounds.
+Caution: H r8 is a sealed net and the start of both, so their sealed scores are contaminated; compare H and S by the tournament. G's sealed score is clean.
