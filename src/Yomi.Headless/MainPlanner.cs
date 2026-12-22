@@ -24,7 +24,7 @@ public sealed class MainAgent(IAgent inner, int combats, int reps, double z) : I
         return new MainAgent(inner, int.Parse(p[0]), int.Parse(p[1]), double.Parse(p[2], CultureInfo.InvariantCulture));
     }
 
-    static bool Opener(string phase) => phase is OpenerSearch.FirstOpener or OpenerSearch.SecondOpener;
+    internal static bool Opener(string phase) => phase is OpenerSearch.FirstOpener or OpenerSearch.SecondOpener;
 
     public string Choose(YRulesGame g, Actions.Decision d, Random rng)
     {
@@ -38,14 +38,21 @@ public sealed class MainAgent(IAgent inner, int combats, int reps, double z) : I
     /// <summary>The planned move for a decision between combats; <paramref name="own"/> (another player's choice) for every other decision and when nothing is clearly better.</summary>
     public string Plan(YRulesGame g, Actions.Decision d, string own, Random rng)
     {
-        if (d.Actor != d.Target || d.Moves.Count < 2 || Opener(d.Phase) || ComboAgent.IsCombo(d)) return own;
-        int b = d.Moves.IndexOf(own);
-        if (b < 0) return own;
-        int n = d.Moves.Count, seed = rng.Next();
+        if (!Plans(d, own)) return own;
+        int n = d.Moves.Count, b = d.Moves.IndexOf(own), seed = rng.Next();
         var v = new double[n, reps];
         for (int r = 0; r < reps; r++)
             for (int i = 0; i < n; i++) v[i, r] = i != b && BackOut(d.Moves[i]) ? double.NaN : Play(g, d, d.Moves[i], unchecked(seed + r * 7919));
-        int best = b; double bv = 0;
+        return Pick(d, own, v, z);
+    }
+
+    /// <summary>Whether this decision is planned: the mover's own choice between combats, neither a combat opener nor a combo.</summary>
+    internal static bool Plans(Actions.Decision d, string own) => d.Actor == d.Target && d.Moves.Count >= 2 && !Opener(d.Phase) && !ComboAgent.IsCombo(d) && d.Moves.Contains(own);
+
+    /// <summary>The move to play from the scores [move, repeat] (NaN = no score): own, unless another beats it by z standard errors of the paired difference.</summary>
+    internal static string Pick(Actions.Decision d, string own, double[,] v, double z)
+    {
+        int n = d.Moves.Count, reps = v.GetLength(1), b = d.Moves.IndexOf(own), best = b; double bv = 0;
         for (int i = 0; i < n; i++)
         {
             if (i == b) continue;
@@ -60,6 +67,45 @@ public sealed class MainAgent(IAgent inner, int combats, int reps, double z) : I
         return d.Moves[best];
     }
 
+    static YRulesGame Copy(YRulesGame g, int me, string move, Random rng)
+    {
+        var c = OpenerSearch.Determinize(g, me, rng);
+        c.randomGen._rng._state = (ulong)rng.NextInt64();   // the real game's random stream must not be known
+        c.HandleMove(move, me, false, out _);
+        return c;
+    }
+
+    /// <summary>
+    /// The same plan with the nets playing the copies (YOMI_MAIN_PLANNER=net:combats,repeats,z; the server sends the copies' decisions out with the games' own, so they are answered in
+    /// the same batches by the nets of their seats). One per planned decision; the server plays each copy to Stop and records Value.
+    /// </summary>
+    internal sealed class NetPlan(YRulesGame g, Actions.Decision d, string own, int combats, int reps, double z, int seed, bool worst = false)
+    {
+        public readonly Actions.Decision D = d;
+        readonly double[,] v = new double[d.Moves.Count, reps];
+        int next, open = d.Moves.Count * reps;
+        public bool Done => open == 0;
+        public string Choice() { Interlocked.Increment(ref Planned); string m = Pick(D, own, v, z); if (m != own) Interlocked.Increment(ref Differ); return m; }
+
+        /// <summary>The next copy to play, its move already made; false when none is left. Every move of a repeat gets the same redraw and random stream.</summary>
+        public bool Next(out YRulesGame copy, out int cell)
+        {
+            for (; next < d.Moves.Count * reps;)
+            {
+                cell = next++; int i = cell / reps, r = cell % reps;
+                if (d.Moves[i] == own || !BackOut(d.Moves[i]))
+                    try { copy = Copy(g, d.Actor, d.Moves[i], new Random(unchecked(seed + r * 7919))); return true; } catch { }
+                Record(cell, double.NaN);
+            }
+            copy = null; cell = -1; return false;
+        }
+
+        public bool Stop(Actions.Decision e, int openers) => openers >= 2 * combats && !ComboAgent.IsCombo(e);
+        /// <summary>worst: the sign is turned, so the planner picks the move that looks worst (a control: it must lose games if the planner works).</summary>
+        public double Value(YRulesGame c, bool over) => (worst ? -1 : 1) * (over ? Prices.Score(c, d.Actor, true, 100) : Prices.Score(c, d.Actor, false));
+        public void Record(int cell, double x) { v[cell / reps, cell % reps] = x; open--; }
+    }
+
     /// <summary>The score for the mover after this move and the next combats; NaN when the copy fails or never gets there.</summary>
     double Play(YRulesGame g, Actions.Decision d, string move, int seed)
     {
@@ -67,9 +113,7 @@ public sealed class MainAgent(IAgent inner, int combats, int reps, double z) : I
         var rng = new Random(seed);
         try
         {
-            var c = OpenerSearch.Determinize(g, me, rng);
-            c.randomGen._rng._state = (ulong)rng.NextInt64();   // the real game's random stream must not be known
-            c.HandleMove(move, me, false, out _);
+            var c = Copy(g, me, move, rng);
             for (; steps < MaxSteps; steps++)
             {
                 var e = Actions.Legal(c);

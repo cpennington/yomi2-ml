@@ -48,8 +48,13 @@ public static class SelfPlayServer
         // the last moves, printed ("capped ...", to stderr) when the game reaches the move cap: such a game is taken
         // to be a loop in the rules or the action guards until shown otherwise
         public readonly (int turn, int actor, string phase, List<string> moves, string m)[] Last = new (int, int, string, List<string>, string)[40];
+        public MainAgent.NetPlan Plan; public Copy Sim;   // the plan this game waits for; what this slot is a copy for
         public FullEncoder.SetPrior Set; public int InSet;   // set play: earlier games' totals, and this game's index in the set
     }
+
+    /// <summary>A copy of a game that a planned decision (MainAgent.NetPlan) plays on: its game state as a slot, the slot it belongs to, and the combat openers so far.</summary>
+    sealed class Copy { public Slot S, Root; public int Cell, Openers; public bool Stopped; }
+    const int CopyMoves = 400;   // a copy that long has no score
 
     static int sampleJobs;
 
@@ -204,6 +209,7 @@ public static class SelfPlayServer
             {
                 var d = Actions.Legal(s.G);
                 if (d == null || d.Moves.Count == 0 || s.Moves >= maxMoves) return null;
+                if (s.Sim != null && s.Sim.Root.Plan.Stop(d, s.Sim.Openers)) { s.Sim.Stopped = true; return null; }
                 if (s.DeadTurn != s.G.turnNumber) { s.Dead.Clear(); s.DeadTurn = s.G.turnNumber; s.Toggles = 0; s.TurnMoves = 0; }
                 if (s.PrevKey != null && s.PrevActor == d.Actor && OnlyBackOut(d.Moves)) s.Dead.Add(s.PrevKey);
                 if (s.AugTurn > 0)
@@ -232,6 +238,7 @@ public static class SelfPlayServer
                 if (agents[d.Actor] == null)
                 {
                     bool noToggle = s.Toggles >= maxToggles;
+                    if (s.Sim != null && d.Moves.Count == 1) { Apply(s, d, d.Moves[0]); continue; }
                     if (s.Dead.Count == 0 && !noToggle && !noBackout) return d;
                     var keep = d.Moves.Where(m => !s.Dead.Contains(d.Phase + "|" + m) && !(noToggle && m.StartsWith("c_toggle_"))
                                                   && !(noBackout && IsBackOut(m))).ToList();
@@ -247,9 +254,54 @@ public static class SelfPlayServer
         var planner = Environment.GetEnvironmentVariable("YOMI_COMBO_PLANNER") is { Length: > 0 } cps ? ComboAgent.Parse(cps == "ledger" ? "combo" : "combo:" + cps, null) : null;
         int plannerSeat = int.Parse(Environment.GetEnvironmentVariable("YOMI_COMBO_SEAT") is { Length: > 0 } csv ? csv : "-1");
         // YOMI_MAIN_PLANNER=<combats,repeats,z> (2026-12-22, measurements only): the look-ahead planner for the choices between combats, on the same seat.
-        var ahead = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } mps ? MainAgent.Parse("main:" + mps, null) : null;
+        var ahead = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } mps && !mps.StartsWith("net:") ? MainAgent.Parse("main:" + mps, null) : null;
+        // =net:<combats,repeats,z>[,1] (a fourth number: pick the worst instead, a control): the nets play the copies. The game waits while its copies' decisions go out in the frames' free rows (at most k rows a frame, at most k copies at a time).
+        double[] netPlan = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } nps && nps.StartsWith("net:")
+            ? nps[4..].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray() : null;
+        var copies = new List<Copy>();
+        // Plays the open copies up to their next net decision (added to pending) or their end; starts new ones while there is room. A finished plan's move is made.
+        void PlayCopies()
+        {
+            foreach (var root in live)
+                while (root.Plan != null && copies.Count < k && root.Plan.Next(out var g, out int cell))
+                {
+                    var c = new Copy { Root = root, Cell = cell };
+                    c.S = new Slot { Game = root.Game, Setup = root.Setup, G = g, Rng = new Random(unchecked(root.Setup.Seed * 31 + root.Moves * 7 + cell)), Moves = maxMoves - CopyMoves, Sim = c,
+                                     Dead = [.. root.Dead], DeadTurn = root.DeadTurn, Toggles = root.Toggles, TurnMoves = root.TurnMoves };
+                    copies.Add(c);
+                }
+            for (int i = 0; i < copies.Count && pending.Count < k; i++)
+            {
+                var c = copies[i]; double x = double.NaN;
+                try
+                {
+                    var d = Advance(c.S);
+                    if (d != null) { pending.Add((c.S, d)); continue; }
+                    bool over = !c.Stopped && Actions.Legal(c.S.G) == null;
+                    if (over || c.Stopped) x = c.Root.Plan.Value(c.S.G, over);
+                }
+                catch { }
+                c.Root.Plan.Record(c.Cell, x);
+                copies.RemoveAt(i--);
+            }
+            foreach (var root in live)
+                if (root.Plan is { Done: true } p)
+                {
+                    root.Plan = null;
+                    try { Apply(root, p.D, p.Choice()); } catch { root.Moves = maxMoves; }
+                }
+        }
         void Apply(Slot s, Actions.Decision d, string m)
         {
+            if (s.Sim != null)
+            {
+                s.G.HandleMove(m, d.Actor, false, out _);
+                s.Moves++; s.TurnMoves++; Interlocked.Increment(ref MainAgent.Steps);
+                if (m.StartsWith("c_toggle_")) s.Toggles++;
+                if (MainAgent.Opener(d.Phase)) s.Sim.Openers++;
+                s.PrevKey = d.Phase + "|" + m; s.PrevActor = d.Actor;
+                return;
+            }
             if (ahead != null && agents[d.Actor] == null && (plannerSeat < 0 || plannerSeat == d.Actor)) m = ahead.Plan(s.G, d, m, new Random(unchecked(s.Setup.Seed * 31 + s.Moves)));
             if (planner != null && agents[d.Actor] == null && (plannerSeat < 0 || plannerSeat == d.Actor)) m = planner.Plan(s.G, d, m);
             if (cfW != null && agents[d.Actor] == null && Counterfactual.Eligible(d, d.Actor) && cfRng.NextDouble() < cfP)
@@ -271,6 +323,7 @@ public static class SelfPlayServer
             if (prof) Lap();
             for (int i = 0; i < live.Count; i++)
             {
+                if (live[i].Plan != null) continue;
                 Actions.Decision d = null; bool err = false;
                 try { d = Advance(live[i]); } catch { err = true; }
                 if (d != null)
@@ -293,13 +346,18 @@ public static class SelfPlayServer
                 live[i] = null;
             }
             live.RemoveAll(s => s == null);
+            if (netPlan != null && live.Count > 0)
+            {
+                PlayCopies();
+                if (pending.Count == 0) continue;   // plans finished without a new question: go on with their games
+            }
             if (pending.Count == 0 && jobs.Count == 0 && live.Count < k && next < games) continue;   // refill finished slots first
 
             if (prof) tAdvance += Lap();
             bool done = pending.Count == 0 && jobs.Count == 0 && live.Count == 0 && next >= games;
             int nEval = jobs.Sum(j => j.job.Rows.Count);
             stdout.Write(done ? -1 : pending.Count); stdout.Write(results.Count); stdout.Write(nEval);
-            foreach (var (s, d) in pending) { stdout.Write(live.IndexOf(s)); stdout.Write(s.Game); stdout.Write(d.Actor); }
+            foreach (var (s, d) in pending) { stdout.Write(live.IndexOf(s.Sim?.Root ?? s)); stdout.Write(s.Game); stdout.Write(d.Actor); }
             // v3: features are sparse: nnz per row, then all column indices (uint16), then all values (float32).
             if (prof) tWrite += Lap();
             nnz.Clear(); idx.Clear(); val.Clear();
@@ -342,6 +400,11 @@ public static class SelfPlayServer
                 string m = d.Moves.FirstOrDefault(x => enc.ActionOf(x) == a);
                 if (m == null) { illegal++; m = d.Moves[s.Rng.Next(d.Moves.Count)]; }
                 if (!double.IsNaN(margin) && jobs.Any(j => j.s == s)) { policyPick[s] = m; continue; }   // decided below
+                if (netPlan != null && s.Sim == null && (plannerSeat < 0 || plannerSeat == d.Actor) && MainAgent.Plans(d, m))
+                {
+                    s.Plan = new MainAgent.NetPlan(s.G, d, m, (int)netPlan[0], (int)netPlan[1], netPlan[2], new Random(unchecked(s.Setup.Seed * 31 + s.Moves)).Next(), netPlan.Length > 3);
+                    continue;
+                }
                 try { Apply(s, d, m); }
                 catch { s.Moves = maxMoves; }
             }
@@ -382,6 +445,7 @@ public static class SelfPlayServer
         }
         if (prof)
             Console.Error.WriteLine($"profile: total {tAll.Elapsed.TotalSeconds:F2}s cpu {System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:F2}s advance {tAdvance:F2} encode {tEncode:F2} write {tWrite:F2} wait {tWait:F2} apply {tApply:F2}");
+        if (netPlan != null && MainAgent.Planned > 0) Console.Error.WriteLine($"main planner (nets): {MainAgent.Planned} decisions so far, {(double)MainAgent.Differ / MainAgent.Planned:P1} changed, {MainAgent.Steps / MainAgent.Planned} moves on copies each");
         Console.Error.WriteLine($"selfplay-serve: {games} games, {illegal} actions outside the legal set, {searched} searched decisions, {overridden} policy picks overridden");
     }
 }
