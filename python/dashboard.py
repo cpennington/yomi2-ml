@@ -336,7 +336,7 @@ def experiments(root):
             if job.get("progress_log"):
                 job["progress"] = dict(tail=lg["tail"], mtime=t)
         jobs.append(job)
-    rows = [{k: v for k, v in o.items() if isinstance(v, (int, float, str)) and k != "path"} for o in yomidb.panel_rows()]
+    rows = [{**{k: v for k, v in o.items() if isinstance(v, (int, float, str)) and k != "path"}, **{"vs " + n: v for n, v in (o.get("sealed_by") or {}).items()}} for o in yomidb.panel_rows()]   # "vs E-r14": each sealed main is a series
     ladders = {}
     for rel, kind, mt, size, v in legacy.rows(["ladder"], db):   # the older ladders, imported from their files
         if rel.startswith("full/exp/") and v.get("ladder") and "h2h" in v["ladder"]:
@@ -633,7 +633,7 @@ def island_detail(letter):
     for rnd, key, val in db.execute("SELECT round, key, value FROM round_stats WHERE island=? AND value IS NOT NULL AND (key LIKE 'reader\\_%' ESCAPE '\\' OR key IN ('seconds','round_seconds'))", (letter,)):
         rs.setdefault(rnd, {})[key.replace("reader_", "")] = val
     out["rounds"] = {str(r): v for r, v in sorted(rs.items())}
-    meta = {"t", "tag", "name", "path", "panel_mean", "held_out_mean", "worst", "hard", "engine", "arm", "variant", "by_char", "line", "n", "games", "seed", "xholdout", "xholdout_n", "sealed", "field", "headline"}
+    meta = {"t", "tag", "name", "path", "panel_mean", "held_out_mean", "worst", "hard", "engine", "arm", "variant", "by_char", "by_char_of", "line", "n", "games", "seed", "xholdout", "xholdout_n", "sealed", "field", "headline"}
     try:   # the panel's per-character rows are keyed by the character and gem numbers of the engine's vocabulary
         voc = json.load(open(os.path.join(os.path.dirname(HERE), "data", "full", "vocab.json")))
     except (OSError, ValueError):
@@ -652,8 +652,8 @@ def island_detail(letter):
         except (TypeError, ValueError):
             o = {}
         panel.append({"id": pid, "t": t, "tag": tag, "name": name, "round": int(m.group(1)) if m else None, "role": m.group(2) if m else None, "net": m.group(3) if m else None,
-                      "series": bool(re.match(rf"^{letter}-r\d+$", tag or "")), "panel": pm, "held": hm, "hard": hard, "worst": worst, "headline": o.get("headline"), "sealed": o.get("sealed"), "xh": o.get("xholdout"), "field": o.get("field"),
-                      "opp": {k: v for k, v in o.items() if k not in meta and isinstance(v, (int, float))}, "by_char": named(o.get("by_char"))})
+                      "series": bool(re.match(rf"^{letter}-r\d+$", tag or "")), "panel": pm, "held": hm, "hard": hard, "worst": min({"hard": hard, **o["sealed_by"]}.items(), key=lambda kv: kv[1])[0] if o.get("sealed_by") and hard is not None else worst, "headline": o.get("headline"), "sealed": o.get("sealed"), "xh": o.get("xholdout"), "field": o.get("field"),
+                      "opp": {**{k: v for k, v in o.items() if k not in meta and isinstance(v, (int, float))}, **{"vs " + n: v for n, v in (o.get("sealed_by") or {}).items()}}, "by_char": named(o.get("by_char")) if o.get("by_char_of") == "sealed" else None})
     out["panel"] = panel
     owner = {os.path.basename(v["dir"]): k for k, v in registry.ISLANDS.items()}
     mix, kinds = {}, {}

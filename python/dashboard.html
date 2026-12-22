@@ -140,14 +140,21 @@ label { cursor: pointer; }
     </div>
   </div>
   <div id="islView" style="display:none">
+    <div class="card" id="tourCard">
+      <h2>Island matchups</h2>
+      <div class="sub" id="tourSub"></div>
+      <div class="controls"><span class="seg" id="tourSeg"></span></div>
+      <div class="legend" id="tourLegend"></div>
+      <div class="chart" id="tourChart"><div class="tip"></div></div>
+    </div>
     <div class="card" id="settledCard">
       <h2>Settledness</h2>
-      <div class="sub">How close each island is to flat: for four signals (character matchups, self-play gain, exploiter win rate, held-out panel) the planner estimates the change per round and divides its 95% upper bound by a margin. A ratio of 1 or less is flat; the island's score is its largest ratio, so 1 or less means settled and the least settled island trains next.</div>
+      <div class="sub">How close each island is to flat: for four signals (character matchups, self-play gain, exploiter win rate, sealed score) the planner estimates the change per round and divides its 95% upper bound by a margin. A ratio of 1 or less is flat; the island's score is its largest ratio, so 1 or less means settled and the least settled island trains next.</div>
       <div id="settledTable"></div>
     </div>
     <div class="card" id="islCompareCard">
       <h2>Compare islands</h2>
-      <div class="sub">One line per island against the round number, so rounds at the same point of each run line up. The held-out panel uses each island's reader population; exploiter win rates are lower-is-better.</div>
+      <div class="sub">One line per island against the round number, so rounds at the same point of each run line up. Panel scores use each island's reader population; exploiter win rates are lower-is-better.</div>
       <div class="controls"><span>Panel score <select id="cmpMetric"></select></span></div>
       <div class="legend" id="cmpLegend"></div>
       <div id="cmpGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:8px 18px"></div>
@@ -162,7 +169,7 @@ label { cursor: pointer; }
     <div class="card" id="expSummary"></div>
     <div class="card" id="islTableCard">
       <h2>Round by round</h2>
-      <div class="sub">The end of each round: the last eval of each main in its round, and the held-out panel after it.</div>
+      <div class="sub">The end of each round: the last eval of each main in its round, and its sealed score after it.</div>
       <div class="runs" id="islTable" style="max-height:420px"></div>
     </div>
   </div>
@@ -196,7 +203,7 @@ label { cursor: pointer; }
     </div>
     <div class="card" id="isdPanelCard">
       <h2>Panel runs</h2>
-      <div class="sub">Every held-out panel run of this island's nets, newest round first: the net, its panel mean and held-out mean, win rate against the Hard AI, the weakest panel opponent, and the win rate against each panel opponent.</div>
+      <div class="sub">Every panel run of this island's nets, newest round first: the net's sealed score (its mean against the reserved strong mains), its win rate against Hard AI and the held-out exploiters, the opponent it does worst against, and its win rate against each reserved main.</div>
       <div class="controls"><span><label><input type="checkbox" id="isdSeries"> only the round series (each round's main)</label></span><span id="isdPanelInfo" class="sub"></span></div>
       <div class="runs" id="isdPanel" style="max-height:480px"></div>
     </div>
@@ -207,7 +214,7 @@ label { cursor: pointer; }
     </div>
     <div class="card" id="isdRoundCard">
       <h2>Round by round</h2>
-      <div class="sub">Each round's last evals and the held-out panel of its main, and how far its exploiter got.</div>
+      <div class="sub">Each round's last evals and the sealed score of its main, and how far its exploiter got.</div>
       <div class="runs" id="isdRounds" style="max-height:420px"></div>
     </div>
   </div>
@@ -226,7 +233,7 @@ label { cursor: pointer; }
     </div>
     <div class="card" id="expCkptCard">
       <h2>Panel score during training</h2>
-      <div class="sub">Held-out panel mean for the checkpoints that were scored along the way, ending at the final net.</div>
+      <div class="sub">Sealed score for the checkpoints that were scored along the way, ending at the final net.</div>
       <div class="legend" id="expCkptLegend"></div>
       <div class="chart" id="expCkptChart"><div class="tip"></div></div>
     </div>
@@ -385,7 +392,7 @@ function variants() {
 }
 
 const GAMES = "__games", TRENDS = "__trends", EXPS = "__exps", ISL = "__isl", ISD = "__isd";
-const ISLAND_LETTER = {twopop2: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N", exabP: "P", exabQ: "Q", exabR: "R"};
+const ISLAND_LETTER = {twopop2: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N", exabP: "P", exabQ: "Q", exabR: "R", exabS: "S"};
 const islLabel = k => ISLAND_LETTER[k] ? `${ISLAND_LETTER[k]} (${k})` : k;
 const hasIslands = () => !!(data && data.islands && Object.keys(data.islands).length);
 
@@ -398,8 +405,8 @@ function renderExpSummary() {
   const el = $("expSummary"), E = expData(); el.style.display = E.jobs.length ? "" : "none"; if (!E.jobs.length) return;
   const arms = expArms(), jobs = E.jobs, est = expEstimates(jobs, arms, Date.now()), running = jobs.filter(j => jobStatus(j)[0] === "running");
   const queued = jobs.filter(j => jobStatus(j)[0] === "queued").length;
-  const byOpt = {}; for (const a of Object.values(arms)) if (a.final) (byOpt[a.option] ||= []).push(a.final.panel_mean);
-  const opts = Object.entries(byOpt).map(([o, v]) => [o, v.reduce((a, b) => a + b, 0) / v.length, v.length]), base = opts.find(x => /^base/.test(x[0]));
+  const byOpt = {}; for (const a of Object.values(arms)) if (a.final) (byOpt[a.option] ||= []).push(a.final.sealed ?? null);
+  const opts = Object.entries(byOpt).map(([o, v]) => [o, v.filter(x => x != null)]).filter(([, v]) => v.length).map(([o, v]) => [o, v.reduce((a, b) => a + b, 0) / v.length, v.length]), base = opts.find(x => /^base/.test(x[0]));
   const rows = opts.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([o, m, n]) => `<tr><td>${esc(o)}</td><td class="num">${pctf(m, 1)}</td><td class="num">${base && o !== base[0] ? ((m - base[1] >= 0 ? "+" : "") + (100 * (m - base[1])).toFixed(1)) : "–"}</td><td class="num sub">${n} seed${n > 1 ? "s" : ""}</td></tr>`).join("");
   el.innerHTML = `<h2>Experiments</h2><div class="sub">${running.length ? "Running now: " + running.map(j => esc(j.id) + (progText(j) ? " (" + progText(j) + ")" : "")).join(", ") + ". " : "Nothing is running. "}${queued} queued` +
     `${est.totalSeconds ? `, the queue should be empty in about ${fmtDur(est.totalSeconds)} (${fmtWhen(est.doneAt)})` : ""}. Panel score by option` + (base ? `, change in points against ${esc(base[0])}` : "") + `: <a href="#" id="toExps">all experiments</a></div>` +
@@ -433,7 +440,7 @@ function renderIslCompare() {
   const I = data.islands, card = $("islCompareCard");
   const keys = Object.keys(I).filter(k => ISLAND_LETTER[k]).sort((a, b) => ISLAND_LETTER[a].localeCompare(ISLAND_LETTER[b]));
   if (keys.length < 2) { card.style.display = "none"; return; } card.style.display = "";
-  const pm = store.panelMetric || "panel_mean", slot = {}; keys.forEach((k, i) => slot[k] = i);
+  const pm = panelMetric(), slot = {}; keys.forEach((k, i) => slot[k] = i);
   const rows = {};   // letter -> round -> panel row (the reader population; the oldest islands also have a steady one)
   for (const row of expData().panel) { const m = /^([A-Z])-r(\d+)$/.exec(row.tag || ""); if (!m || !/(r|m[123])$/.test(row.name || "")) continue; ((rows[m[1]] ||= {})[+m[2]] ||= []).push(row); }   // L has three rows (mains) per round: averaged below
   const panelOf = (k, metric) => Object.entries(rows[ISLAND_LETTER[k]] || {}).map(([r, rs]) => { const v = rs.map(x => x[metric]).filter(x => typeof x === "number"); return v.length ? [+r, v.reduce((a, b) => a + b, 0) / v.length, `${ISLAND_LETTER[k]} round ${r}`] : null; }).filter(Boolean).sort((a, b) => a[0] - b[0]);
@@ -450,12 +457,12 @@ function renderIslCompare() {
     if (LK && lf) for (const p of ["m1", "m2", "m3"]) out.push({run: {id: "L " + p}, key: LK + p, style: p === "m1" ? "solid" : p === "m2" ? "dash" : "dot", slot: slot[LK], pts: lf(p)});
     if (LK && lx) for (const j of [1, 2]) out.push({run: {id: "L league exploiter " + j}, key: LK + "le" + j, style: j === 1 ? "dash" : "dot", slot: slot[LK], pts: lx(j)});
     return out.filter(s => s.pts.length); };
-  const pmLabel = pm === "panel_mean" ? "Held-out panel mean" : pm === "held_out_mean" ? "Held-out opponents only" : "Panel: vs " + pm;
+  const pmLabel = pmTitle(pm);
   const charts = [[pmLabel, "Each round's reader main against opponents no island trains against.", mk(k => panelOf(k, pm), p => mainPanel(p, pm))]];
   if (pm !== "hard") charts.push(["Win rate vs Hard AI (panel)", "Both seats, 2,048 games per round.", mk(k => panelOf(k, "hard"), p => mainPanel(p, "hard"))]);
   charts.push(["Exploiter's best win rate vs the frozen main", "Per round; lower is harder to exploit, 50% means a fresh exploiter found nothing.", mk(exploitOf, mainExploit)]);
   if (LK && leagueExp(1).length) charts.push(["L league exploiters: worst win rate vs the three mains", "Per round; a league exploiter is snapshotted into the pool and reset when this reaches 70%.", mk(() => [], null, leagueExp)]);
-  $("cmpMetric").innerHTML = ["panel_mean", "held_out_mean", ...PANEL_OPP].map(k => `<option value="${k}" ${k === pm ? "selected" : ""}>${k === "panel_mean" ? "panel mean" : k === "held_out_mean" ? "held-out opponents only" : "vs " + k}</option>`).join("");
+  $("cmpMetric").innerHTML = Object.entries(panelScores()).map(([k, v]) => `<option value="${k}" ${k === pm ? "selected" : ""}>${v}</option>`).join("");
   $("cmpMetric").onchange = e => { store.panelMetric = e.target.value; save(); renderIslands(); };
   $("cmpLegend").innerHTML = keys.map(k => `<span><i class="sw" style="background:${col(slot[k])}"></i>${esc(islLabel(k))}${k === LK ? " (m1 solid, m2 dashed, m3 dotted)" : ""}</span>`).join("");
   $("cmpGrid").innerHTML = charts.map((c, i) => `<div><div style="font-weight:600;margin-top:6px">${esc(c[0])}</div><div class="sub">${esc(c[1])}</div><div class="chart" data-i="${i}"><div class="tip"></div></div></div>`).join("");
@@ -504,6 +511,7 @@ function renderIslMatchups() {
   $("mxNote").textContent = `${islLabel(store.mxIsl)}: rounds ${A.rs.join(", ") || "none"}, ${Math.round(gm).toLocaleString()} games` + (B ? `; difference from ${islLabel(store.mxCmp)} (rounds ${B.rs.join(", ") || "none"}), blue where this island's character wins more` : "") + ".";
 }
 function renderSettled() {
+  renderTour(expData().ladders["ladder-tournament"]);
   const S = (data && data.settled) || [], card = $("settledCard");
   card.style.display = S.length ? "" : "none";
   if (!S.length) return;
@@ -519,7 +527,7 @@ function renderSettled() {
 
 // ---------- Island tab: one island in detail (python/dashboard.py island_detail: the database only, aggregated in SQL) ----------
 const isdData = {}, isdText = {};
-const ISD_HUE = {A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160};
+const ISD_HUE = {A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160, P: 115, Q: 195, R: 230, S: 15};
 const isdColor = (who, kind) => kind === "hard" ? "#8a8a8a" : kind === "base" ? "#b9b9b9" : `hsl(${ISD_HUE[who] ?? 0} 62% ${kind === "exploiter" ? 36 : 54}%)`;
 function isdLetters() {
   const I = (data && data.islands) || {};
@@ -691,15 +699,15 @@ function renderIsdMix(D) {
 function renderIsdPanel(D) {
   store.isdSeries ??= true; $("isdSeries").checked = !!store.isdSeries; $("isdSeries").onchange = e => { store.isdSeries = e.target.checked; save(); renderIsdPanel(D); };
   let rows = D.panel.filter(r => !store.isdSeries || r.series).sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.t - a.t);
-  const opps = [...new Set(rows.flatMap(r => Object.keys(r.opp)))].sort();
+  const old = new Set(["aggro", "block", "throw", "greedy", "speed", "imitw", "vshard", "sp1", "sp2"]), opps = [...new Set(rows.flatMap(r => Object.keys(r.opp)))].filter(o => !old.has(o)).sort();   // the retired weak opponents are not shown
   $("isdPanelInfo").textContent = `${rows.length} of ${D.panel.length} runs`;
-  $("isdPanel").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th style="text-align:left">Run</th><th>Net</th><th class="num" title="Hard AI, the sealed mains and the held-out exploiters, a third each (from 2026-12-16)">Headline</th><th class="num" title="Mean against the sealed panel mains (in no pool)">Sealed</th><th class="num" title="Mean against the newest held-out exploiter snapshots">Exploiters</th><th class="num" title="Against the other islands' newest mains (in pools: strength, not generalization)">Field</th><th class="num" title="Old panel: Hard AI, bots, old nets">Panel</th><th class="num">Held-out</th><th class="num">vs Hard</th><th>Weakest</th>${opps.map(o => `<th class="num">${esc(o)}</th>`).join("")}</tr></thead><tbody>`
-    + rows.map(r => `<tr><td class="num">${r.round ?? ""}</td><td>${esc(r.name)} <span class="sub">${esc(r.tag || "")}${r.role === "exploiter" ? ", exploiter" : ""}</span></td><td>${esc(r.net || "")}</td><td class="num" style="${shade(r.headline)}"><b>${f3(r.headline)}</b></td><td class="num" style="${shade(r.sealed)}">${f3(r.sealed)}</td><td class="num" style="${shade(r.xh)}">${f3(r.xh)}</td><td class="num" style="${shade(r.field)}">${f3(r.field)}</td><td class="num" style="${shade(r.panel)}">${f3(r.panel)}</td><td class="num" style="${shade(r.held)}">${f3(r.held)}</td><td class="num" style="${shade(r.hard, 0.5, 0.9)}">${f3(r.hard)}</td><td>${esc(r.worst || "")}</td>${opps.map(o => `<td class="num" style="${shade(r.opp[o])}">${f3(r.opp[o])}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
+  $("isdPanel").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th style="text-align:left">Run</th><th>Net</th><th class="num" title="Hard AI, the sealed mains and the held-out exploiters, a third each (from 2026-12-16)">Headline</th><th class="num" title="Mean against the sealed panel mains (in no pool)">Sealed</th><th class="num" title="Mean against the newest held-out exploiter snapshots">Exploiters</th><th class="num" title="Against the other islands' newest mains (in pools: strength, not generalization)">Field</th><th class="num">vs Hard</th><th>Weakest</th>${opps.map(o => `<th class="num">${esc(o)}</th>`).join("")}</tr></thead><tbody>`
+    + rows.map(r => `<tr><td class="num">${r.round ?? ""}</td><td>${esc(r.name)} <span class="sub">${esc(r.tag || "")}${r.role === "exploiter" ? ", exploiter" : ""}</span></td><td>${esc(r.net || "")}</td><td class="num" style="${shade(r.headline)}"><b>${f3(r.headline)}</b></td><td class="num" style="${shade(r.sealed)}">${f3(r.sealed)}</td><td class="num" style="${shade(r.xh)}">${f3(r.xh)}</td><td class="num" style="${shade(r.field)}">${f3(r.field)}</td><td class="num" style="${shade(r.hard, 0.5, 0.9)}">${f3(r.hard)}</td><td>${esc(r.worst || "")}</td>${opps.map(o => `<td class="num" style="${shade(r.opp[o])}">${f3(r.opp[o])}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
 }
 function renderIsdChar(D) {
   const rows = D.panel.filter(r => r.by_char).sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.t - a.t), r = rows[0];
-  if (!r) { $("isdCharSub").textContent = "No per-character panel run for this island yet."; $("isdChar").innerHTML = ""; return; }
-  $("isdCharSub").textContent = `${r.name} (${r.tag || "panel"}): win rate against the panel opponents, by the character and gem the net played; games in brackets.`;
+  if (!r) { $("isdCharSub").textContent = "No round of this island has been scored by character against the sealed mains yet (from its next round on)."; $("isdChar").innerHTML = ""; return; }
+  $("isdCharSub").textContent = `${r.name} (${r.tag || "panel"}): win rate against the sealed mains, by the character and gem the net played; games in brackets.`;
   const col = (title, m) => `<div><div style="font-weight:600;margin:4px 0">${esc(title)}</div>${Object.entries(m || {}).filter(([, v]) => v[1] > 0).map(([k, v]) => [k, v[0] / v[1], v[1]]).sort((a, b) => b[1] - a[1])
     .map(([k, w, n]) => `<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:110px;overflow:hidden;text-overflow:ellipsis">${esc(k)}</span><span style="flex:1;background:var(--surface-1);height:10px;border-radius:2px"><span style="display:block;height:10px;border-radius:2px;width:${(100 * w).toFixed(1)}%;background:hsl(${Math.round(120 * Math.max(0, Math.min(1, (w - 0.3) / 0.65)))} 55% 50%)"></span></span><span class="num" style="width:96px;text-align:right">${f1(w)} <span class="sub">(${n})</span></span></div>`).join("")}</div>`;
   $("isdChar").innerHTML = col("By character", r.by_char.c) + col("By gem", r.by_char.g);
@@ -707,14 +715,14 @@ function renderIsdChar(D) {
 function renderIsdRounds(D) {
   const R = D.rounds, rows = Object.keys(R).map(Number).sort((a, b) => b - a), pan = {};
   for (const r of D.panel) if (r.series && r.round != null) pan[r.round] = r;
-  $("isdRounds").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th class="num">Field mean</th><th class="num">vs Hard (eval)</th><th class="num">Panel</th><th class="num">Held-out</th><th class="num">vs Hard (panel)</th><th class="num">Exploiter best</th><th class="num">Exploiter last</th><th class="num">Chunk</th><th class="num">Minutes</th></tr></thead><tbody>`
-    + rows.map(r => { const x = R[r], p = pan[r]; return `<tr><td class="num">${r}</td><td class="num">${f3(x.field_mean)}</td><td class="num">${f3(x.vs_hard)}</td><td class="num" style="${shade(p?.panel)}">${f3(p?.panel)}</td><td class="num">${f3(p?.held)}</td><td class="num">${f3(p?.hard)}</td><td class="num">${f3(x.exploit_best)}</td><td class="num">${f3(x.exploit_last)}</td><td class="num">${x.exploit_chunks ?? ""}</td><td class="num">${x.round_seconds ? Math.round(x.round_seconds / 60) : ""}</td></tr>`; }).join("") + "</tbody></table>";
+  $("isdRounds").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th class="num">Field mean</th><th class="num">vs Hard (eval)</th><th class="num">Sealed</th><th class="num">vs Hard (panel)</th><th class="num">Exploiter best</th><th class="num">Exploiter last</th><th class="num">Chunk</th><th class="num">Minutes</th></tr></thead><tbody>`
+    + rows.map(r => { const x = R[r], p = pan[r]; return `<tr><td class="num">${r}</td><td class="num">${f3(x.field_mean)}</td><td class="num">${f3(x.vs_hard)}</td><td class="num" style="${shade(p?.sealed)}">${f3(p?.sealed)}</td><td class="num">${f3(p?.hard)}</td><td class="num">${f3(x.exploit_best)}</td><td class="num">${f3(x.exploit_last)}</td><td class="num">${x.exploit_chunks ?? ""}</td><td class="num">${x.round_seconds ? Math.round(x.round_seconds / 60) : ""}</td></tr>`; }).join("") + "</tbody></table>";
 }
 function renderIslands() {
   renderSettled();
   renderIslCompare();
   const I = data.islands, keys = Object.keys(I).sort((a, b) => (a === "twopop2" ? -1 : b === "twopop2" ? 1 : a.localeCompare(b)));
-  if (!keys.includes(store.island)) { const lt = k => Math.max(0, ...Object.values(I[k]).flatMap(p => Object.values(p).map(x => x.t || 0))); store.island = [...keys].sort((a, b) => lt(b) - lt(a))[0]; } store.islX ??= "iters"; store.panelMetric ??= "panel_mean";
+  if (!keys.includes(store.island)) { const lt = k => Math.max(0, ...Object.values(I[k]).flatMap(p => Object.values(p).map(x => x.t || 0))); store.island = [...keys].sort((a, b) => lt(b) - lt(a))[0]; } store.islX ??= "iters";
   $("islSel").innerHTML = keys.map(k => `<option value="${esc(k)}" ${k === store.island ? "selected" : ""}>${esc(islLabel(k))}</option>`).join("");
   $("islSel").onchange = e => { store.island = e.target.value; save(); renderIslands(); };
   seg("islX", [["iters", "training iterations"], ["round", "round"], ["days", "days"]], "islX", renderIslands);
@@ -755,7 +763,7 @@ function renderIslands() {
   const letter = ISLAND_LETTER[store.island], panel = {};
   for (const row of expData().panel) { const m = /^([A-Z])-r(\d+)$/.exec(row.tag || ""); if (!m || m[1] !== letter) continue;
     const pop = /s$/.test(row.name) ? "steady" : /r$/.test(row.name) ? "reader" : "main"; (panel[pop] ||= {})[+m[2]] = row; }
-  const pm = store.panelMetric, pmLabel = pm === "panel_mean" ? "Held-out panel mean" : pm === "held_out_mean" ? "Held-out opponents only" : "Panel: vs " + pm;
+  const pm = panelMetric(), pmLabel = pmTitle(pm);
   const panelSeries = Object.keys(panel).sort().map(p => ({run: {id: popName(p)}, key: p, style: "solid", slot: PS[p] ?? 0,
     pts: Object.entries(panel[p]).filter(([r, row]) => typeof row[pm] === "number" && len[+r]).map(([r, row]) => [xEnd(+r), row[pm]]).sort((a, b) => a[0] - b[0])})).filter(s => s.pts.length);
   // the island's per-round summary (exploiters): the run whose points are one per round
@@ -795,7 +803,7 @@ function renderIslands() {
   $("islMoreBtn").onclick = () => { store.islMore = !store.islMore; save(); renderIslands(); };
   $("islTableCard").style.display = store.islMore ? "" : "none";
   $("islGrid").innerHTML = charts.map((c, i) => `<div><div style="font-weight:600;margin-top:6px">${esc(c[0])}</div><div class="sub">${esc(c[1])}</div>` +
-    (c[4] === "panel" ? `<div class="controls" style="margin:2px 0"><select id="panelMetric">${["panel_mean", "held_out_mean", ...PANEL_OPP].map(k => `<option value="${k}" ${k === pm ? "selected" : ""}>${k === "panel_mean" ? "panel mean" : k === "held_out_mean" ? "held-out opponents only" : "vs " + k}</option>`).join("")}</select></div>` : "") +
+    (c[4] === "panel" ? `<div class="controls" style="margin:2px 0"><select id="panelMetric">${Object.entries(panelScores()).map(([k, v]) => `<option value="${k}" ${k === pm ? "selected" : ""}>${v}</option>`).join("")}</select></div>` : "") +
     `<div class="chart" data-i="${i}"><div class="tip"></div></div></div>`).join("");
   const pmEl = $("panelMetric"); if (pmEl) pmEl.onchange = e => { store.panelMetric = e.target.value; save(); renderIslands(); };
   $("islGrid").querySelectorAll(".chart").forEach(el => { const c = charts[+el.dataset.i]; lineChart(el, c[2], {xLabel, linear: true, H: 220, vlines, refs: c[3]}); });
@@ -805,16 +813,16 @@ function renderIslands() {
   const pf = (x, d = 1) => x == null ? "–" : pctf(x, d), expAt = (r, key) => { const q = sum?.points.find(x => x.step === r); return q && typeof q[key] === "number" ? q[key] : null; };
   const eloAt = (r, suf) => { const m = elo.find(s => s.key === "elo" + suf); const q = m && m.pts.find(x => x[0] === xEnd(r)); return q ? Math.round(q[1]) : null; };
   const popCols = pops.length > 1 ? pops : ["main"];
-  $("islTable").innerHTML = `<table><thead><tr><th>round</th><th class="num">iterations</th>` + popCols.map(p => `<th class="num">field mean ${p}</th><th class="num">vs Hard ${p}</th><th class="num">panel ${p}</th>`).join("") +
+  $("islTable").innerHTML = `<table><thead><tr><th>round</th><th class="num">iterations</th>` + popCols.map(p => `<th class="num">field mean ${p}</th><th class="num">vs Hard ${p}</th><th class="num">sealed ${p}</th>`).join("") +
     `<th class="num">exploiter best</th></tr></thead><tbody>` + rounds.slice().reverse().map(r => `<tr><td>${r}${popCols.some(p => D[p]?.[r]?.live) ? ' <span class="badge">live</span>' : ""}</td><td class="num">${big(endOf[r])}</td>` +
-      popCols.map(p => `<td class="num">${pf(endVal(p, r, 1))}</td><td class="num">${pf(endVal(p, r, 3))}</td><td class="num">${pf(panel[p]?.[r]?.panel_mean)}</td>`).join("") +
+      popCols.map(p => `<td class="num">${pf(endVal(p, r, 1))}</td><td class="num">${pf(endVal(p, r, 3))}</td><td class="num">${pf(panel[p]?.[r]?.sealed)}</td>`).join("") +
       `<td class="num">${pf(expAt(r, pops.includes("steady") ? "steady_exploit_best" : "exploit_best"))}${pops.includes("reader") && expAt(r, "reader_exploit_best") != null ? " / " + pf(expAt(r, "reader_exploit_best")) : ""}</td></tr>`).join("") + `</tbody></table>`;
   // ---- tiles
   const first = rounds[0], last = rounds.at(-1);
   const pfd = x => x == null ? "–" : pctf(x, 1), sgn = d => (d >= 0 ? "+" : "") + (100 * d).toFixed(1);
   // a population's value per round (the mean of that round's evals, or the panel score), compared with ten rounds earlier (three-round means)
   const perRound = (p, idx) => rounds.map(r => { const q = (D[p][r]?.pts || []).filter(x => typeof x[idx] === "number"); return q.length ? [r, q.reduce((s, x) => s + x[idx], 0) / q.length] : null; }).filter(Boolean);
-  const panelRounds = p => Object.entries(panel[p] || {}).filter(([r, row]) => typeof row.panel_mean === "number").map(([r, row]) => [+r, row.panel_mean]).sort((a, b) => a[0] - b[0]);
+  const panelRounds = p => Object.entries(panel[p] || {}).filter(([r, row]) => typeof row.sealed === "number").map(([r, row]) => [+r, row.sealed]).sort((a, b) => a[0] - b[0]);
   const avgLast = (xs, k, from) => { const v = xs.slice(Math.max(0, xs.length - from - k), xs.length - from).map(x => x[1]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const stat = xs => xs.length ? [avgLast(xs, 3, 0), xs.length > 10 ? avgLast(xs, 3, 10) : null, xs.length] : null;
   const better = list => list.filter(x => x[1]).sort((a, b) => b[1][0] - a[1][0])[0];
@@ -828,7 +836,7 @@ function renderIslands() {
   $("islSub").textContent = `${islLabel(store.island)}: ${rounds.length} rounds (r${first} to r${last}), ${big(c)} main training iterations${tEnd[last] ? ", " + new Date((tStart[first]) * 1000).toLocaleDateString() + " to " + new Date(tEnd[last] * 1000).toLocaleDateString() : ""}. ` +
     (store.islAgg === "ewma" ? `Solid lines are moving averages (half-life ${store.islHalf} rounds) over the faint raw evals.` : store.islAgg === "round" ? "Each point is the mean of that round's evals." : "Every eval shown.");
   $("tiles").innerHTML = [
-    tileOf("Held-out score", Object.keys(panel).map(p => [p, panelRounds(p)]), false),
+    tileOf("Sealed score", Object.keys(panel).map(p => [p, panelRounds(p)]), false),
     tileOf("Win rate vs Hard AI", pops.map(p => [p, perRound(p, 3)]), false),
     tileOf("Exploiter's best result", expByPop, true).map((x, i) => i === 2 && x ? x + " (lower is better)" : x),
     ["Training so far", `${rounds.length} rounds`, `${big(c)} iterations${lastT ? "; latest round ended " + ago(Date.now() / 1000 - lastT) : ""}`],
@@ -837,7 +845,11 @@ function renderIslands() {
 }
 
 // ---------- experiments: the test queue, the held-out panel's results per arm, head-to-head between arms ----------
-const PANEL_OPP = ["hard", "aggro", "block", "throw", "greedy", "speed", "imitw", "vshard", "sp1", "sp2", "xholdout"];
+// 2026-12-21 (Cale): the sealed score (against the reserved strong mains) is the measure of a net; the old panel mean (bots, early nets) is no longer shown
+const PANEL_SCORES = {sealed: "sealed score", hard: "vs Hard AI", xholdout: "vs held-out exploiters", headline: "headline (Hard, sealed, exploiters)"};
+const panelScores = () => ({...PANEL_SCORES, ...Object.fromEntries([...new Set(expData().panel.flatMap(r => Object.keys(r).filter(k => k.startsWith("vs "))))].sort().map(k => [k, k]))});   // and each sealed main by itself
+const panelMetric = () => panelScores()[store.panelMetric] ? store.panelMetric : "sealed", pmTitle = k => { const t = panelScores()[k]; return t[0].toUpperCase() + t.slice(1); };
+const PANEL_OPP = ["hard", "xholdout"];
 const expData = () => data && data.experiments || {jobs: [], panel: [], ladders: {}};
 // a panel tag: exp-<arm>, exp-<arm>-best, exp-<arm>-<iteration>, exp-<arm>-hub (rescored on the hub engine)
 function expTag(tag) {
@@ -928,7 +940,7 @@ function renderExperiments() {
     const [st, cls] = jobStatus(j), e = E2.est[j.id];
     const took = j.state === "done" ? j.arms.reduce((s, a) => s + (expRun(a.name)?.lastv?.seconds || 0), 0) : 0;
     const armCells = j.arms.map(a => { const pr = expProgress(a.name, a.iters), done = !!arms[a.name]?.final;
-      return `<div style="white-space:nowrap">${esc(a.name)} ${done ? `<span class="badge old">scored ${pf(arms[a.name].final.panel_mean)}</span>` : pr.pct != null ? `<span class="sub">${pr.step}/${a.iters} (${Math.round(100 * pr.pct)}%)</span>` : `<span class="sub">${a.iters} iterations</span>`}</div>`; }).join("");
+      return `<div style="white-space:nowrap">${esc(a.name)} ${done ? `<span class="badge old">scored ${pf(arms[a.name].final.sealed)}</span>` : pr.pct != null ? `<span class="sub">${pr.step}/${a.iters} (${Math.round(100 * pr.pct)}%)</span>` : `<span class="sub">${a.iters} iterations</span>`}</div>`; }).join("");
     const tail = j.log?.tail?.length && st !== "queued" ? `<div class="sub mono" style="white-space:normal">${esc(j.log.tail.at(-1))}</div>` : "";
     return `<tr><td>${esc(j.id)}</td><td><span class="badge ${cls}">${esc(st)}</span></td><td>${esc(j.comment)}${tail}</td><td>${armCells || "–"}</td>` +
       `<td class="num">${e ? (e.known ? `<b>${fmtDur(e.mid)}</b>${e.hi - e.lo > 600 ? ` <span class="sub">${fmtDur(e.lo)}–${fmtDur(e.hi)}</span>` : ""}` : "–") : took ? `<span class="sub">took ${fmtDur(took)}</span>` : "–"}</td><td class="sub">${e && e.known ? fmtWhen(e.eta) : "–"}</td>` +
@@ -945,18 +957,18 @@ function renderExperiments() {
   store.expBase = opts.includes(store.expBase) ? store.expBase : base0;
   $("expBase").innerHTML = opts.map(o => `<option value="${esc(o)}" ${o === store.expBase ? "selected" : ""}>${esc(o)}</option>`).join("");
   $("expBase").onchange = e => { store.expBase = e.target.value; save(); renderExperiments(); };
-  const stats = Object.fromEntries(opts.map(o => [o, {pm: stat(byOpt[o], r => r.panel_mean), hm: stat(byOpt[o], r => r.held_out_mean), opp: Object.fromEntries(PANEL_OPP.map(k => [k, stat(byOpt[o], r => r[k])]))}]));
+  const stats = Object.fromEntries(opts.map(o => [o, {pm: stat(byOpt[o], r => r.sealed), n: byOpt[o].length, opp: Object.fromEntries(PANEL_OPP.map(k => [k, stat(byOpt[o], r => r[k])]))}]));
   const seeded = opts.some(o => stats[o].pm && stats[o].pm.n > 1), noise = Math.max(0.01, ...opts.map(o => stats[o].pm && stats[o].pm.n > 1 ? stats[o].pm.hi - stats[o].pm.lo : 0));
   const B = stats[store.expBase], delta = (x, y) => x != null && y != null ? x - y : null;
   const dtxt = (d, tol) => d == null ? "" : ` <span style="color:${Math.abs(d) < tol ? "var(--text-muted)" : d > 0 ? "var(--s6)" : "var(--s8)"}">${d >= 0 ? "+" : ""}${(100 * d).toFixed(1)}</span>`;
-  $("expResultSub").textContent = opts.length ? `${Object.values(arms).filter(a => a.final).length} arms scored on the held-out panel (10 opponents, last net of each arm), grouped by option with seeds averaged. ` +
+  $("expResultSub").textContent = opts.length ? `${Object.values(arms).filter(a => a.final).length} arms scored (last net of each arm; the sealed score is the mean against the reserved strong mains, only for arms scored from 2026-12-16), grouped by option with seeds averaged. ` +
     `Deltas are percentage points against ${store.expBase}; grey means smaller than ${seeded ? "the biggest spread between seeds seen so far" : "a 1-point allowance (only one seed per option so far, so the real noise is unknown)"} (${(100 * noise).toFixed(1)} points), so likely noise.` : "No experiment arms have been scored yet.";
-  const optRows = opts.slice().sort((a, b) => (stats[b].pm?.m ?? 0) - (stats[a].pm?.m ?? 0));
-  $("expResults").innerHTML = opts.length ? `<table><thead><tr><th>option</th><th class="num">seeds</th><th class="num">panel mean</th><th class="num">vs ${esc(store.expBase)}</th><th class="num">held-out mean</th>` +
-    PANEL_OPP.map(k => `<th class="num">${k}</th>`).join("") + `<th class="num">best.pt panel</th></tr></thead><tbody>` + optRows.map(o => { const S = stats[o], as = byOpt[o], isB = o === store.expBase;
-      const bests = as.map(a => a.best?.panel_mean).filter(x => x != null);
-      return `<tr class="${isB ? "sel" : ""}"><td title="${esc(as.map(a => a.arm).join(", "))}">${esc(o)}${isB ? ' <span class="sub">(reference)</span>' : ""}</td><td class="num">${S.pm.n}</td>` +
-        `<td class="num"><b>${pf(S.pm.m)}</b>${S.pm.n > 1 ? ` <span class="sub">${pf(S.pm.lo)}–${pf(S.pm.hi)}</span>` : ""}</td><td class="num">${isB ? "–" : dtxt(delta(S.pm.m, B.pm?.m), noise).trim() || "–"}</td><td class="num">${pf(S.hm?.m)}</td>` +
+  const optRows = opts.slice().sort((a, b) => (stats[b].pm?.m ?? 0) - (stats[a].pm?.m ?? 0) || (stats[b].opp.hard?.m ?? 0) - (stats[a].opp.hard?.m ?? 0));
+  $("expResults").innerHTML = opts.length ? `<table><thead><tr><th>option</th><th class="num">seeds</th><th class="num">sealed score</th><th class="num">vs ${esc(store.expBase)}</th>` +
+    PANEL_OPP.map(k => `<th class="num">${k}</th>`).join("") + `<th class="num">best.pt sealed</th></tr></thead><tbody>` + optRows.map(o => { const S = stats[o], as = byOpt[o], isB = o === store.expBase;
+      const bests = as.map(a => a.best?.sealed).filter(x => x != null);
+      return `<tr class="${isB ? "sel" : ""}"><td title="${esc(as.map(a => a.arm).join(", "))}">${esc(o)}${isB ? ' <span class="sub">(reference)</span>' : ""}</td><td class="num">${S.n}</td>` +
+        `<td class="num"><b>${pf(S.pm?.m)}</b>${S.pm?.n > 1 ? ` <span class="sub">${pf(S.pm.lo)}–${pf(S.pm.hi)}</span>` : ""}</td><td class="num">${isB ? "–" : dtxt(delta(S.pm?.m, B.pm?.m), noise).trim() || "–"}</td>` +
         PANEL_OPP.map(k => `<td class="num">${pf(S.opp[k]?.m, 0)}${isB ? "" : dtxt(delta(S.opp[k]?.m, B.opp[k]?.m), 0.03)}</td>`).join("") +
         `<td class="num">${bests.length ? pf(mean(bests)) : "–"}</td></tr>`; }).join("") + `</tbody></table>` : "";
 
@@ -965,9 +977,9 @@ function renderExperiments() {
   $("expCkptCard").style.display = withCk.length ? "" : "none";
   if (withCk.length) {
     const series = withCk.map((a, i) => { const pr = expProgress(a.arm), last = pr.step;
-      const pts = a.ckpts.map(c => [c.iter, c.row.panel_mean]).sort((x, y) => x[0] - y[0]);
-      if (a.final && last != null && !pts.some(p => p[0] === last)) pts.push([last, a.final.panel_mean]);
-      return {run: {id: a.arm}, key: a.arm, style: "solid", slot: i % SLOTS, pts}; });
+      const pts = a.ckpts.map(c => [c.iter, c.row.sealed]).filter(x => x[1] != null).sort((x, y) => x[0] - y[0]);
+      if (a.final?.sealed != null && last != null && !pts.some(p => p[0] === last)) pts.push([last, a.final.sealed]);
+      return {run: {id: a.arm}, key: a.arm, style: "solid", slot: i % SLOTS, pts}; }).filter(s => s.pts.length);
     $("expCkptLegend").innerHTML = series.map(s => `<span><i class="sw" style="background:${col(s.slot)}"></i>${esc(s.run.id)}</span>`).join("");
     lineChart($("expCkptChart"), series, {xLabel: "iteration", linear: true, H: 220, refs: []});
   }
@@ -994,6 +1006,39 @@ function renderExperiments() {
     ["Arms scored", String(Object.values(arms).filter(a => a.final).length), `${opts.length} options`],
     ["Best vs " + store.expBase, best ? best : "–", best ? `${pf(stats[best].pm.m)} panel mean, ${bd >= 0 ? "+" : ""}${(100 * bd).toFixed(1)} points${Math.abs(bd) < noise ? " (within noise)" : ""}` : ""],
   ].map(([k, v, n]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="n" title="${esc(n)}">${esc(n)}</div></div>`).join("");
+}
+
+// ---------- island matchups: the standing tournament (python/tournament.py) as a net-against-net table ----------
+function renderTour(L) {
+  $("tourCard").style.display = L && L.latest ? "" : "none"; if (!L || !L.latest) return;
+  store.tour ??= "latest"; seg("tourSeg", [["latest", "latest net of each island"], ["all", "latest and best by panel"]], "tour", () => renderTour(L));
+  const wr = (a, b) => L.h2h[a + " vs " + b] ?? (L.h2h[b + " vs " + a] != null ? 1 - L.h2h[b + " vs " + a] : null);
+  const names = store.tour === "latest" ? L.latest : Object.keys(L.score);
+  const avg = Object.fromEntries(names.map(a => { const v = names.filter(b => b !== a).map(b => wr(a, b)).filter(x => x != null); return [a, v.length ? v.reduce((x, y) => x + y, 0) / v.length : null]; }));
+  const ord = names.slice().sort((a, b) => (avg[b] ?? -1) - (avg[a] ?? -1)), n = ord.length;
+  $("tourSub").textContent = `The row's win rate (%) against the column, ${L.games} games a pair (about ±${(100 / Math.sqrt(L.games)).toFixed(0)} points, 95%), strongest average first. Updated ${ago(data.now - L.mtime)}.`;
+  $("tourLegend").innerHTML = `<span>row loses more</span><span style="width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,var(--div-neg),var(--div-mid),var(--div-pos))"></span><span>row wins more</span><span>· full colour at 20% and 80%</span>`;
+  const el = $("tourChart"), tip = el.querySelector(".tip"); el.querySelectorAll("svg").forEach(x => x.remove());
+  const Lm = 54, T = 46, cell = Math.max(20, Math.min(44, Math.floor(((el.clientWidth || 800) - Lm - 56) / (n + 1)))), W = Lm + cell * n + 60, H = T + cell * n + 4;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="width:${W}px;max-width:100%;height:auto">`;
+  const txt = (x, y, t, sz, extra = "") => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${sz}" style="pointer-events:none;fill:var(--text-primary);font-size:${sz}px;font-variant-numeric:tabular-nums;${extra}">${t}</text>`, halo = "stroke:var(--surface-1);stroke-width:2.5px;paint-order:stroke;stroke-linejoin:round";
+  s += txt(Lm + cell * n + 32, T - 8, "average", 11, "fill:var(--text-secondary)");
+  ord.forEach((a, i) => {
+    const y = T + i * cell;
+    s += `<text x="${Lm - 6}" y="${y + cell / 2 + 4}" text-anchor="end">${esc(a)}</text><text transform="translate(${Lm + i * cell + cell / 2 + 3},${T - 6}) rotate(-45)">${esc(a)}</text>`;
+    ord.forEach((b, j) => { const p = a === b ? null : wr(a, b); if (p == null) return;
+      const f = Math.min(1, Math.abs(p - 0.5) / 0.3), x = Lm + j * cell;
+      s += `<rect data-a="${esc(a)}" data-b="${esc(b)}" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" fill="${mix("var(--div-mid)", p >= 0.5 ? "var(--div-pos)" : "var(--div-neg)", f)}"/>` + txt(x + cell / 2, y + cell / 2 + 4, Math.round(100 * p), cell >= 28 ? 12 : 10, halo); });
+    if (avg[a] != null) s += txt(Lm + cell * n + 32, y + cell / 2 + 4, `${(100 * avg[a]).toFixed(1)}`, 12, "font-weight:600");
+  });
+  el.insertAdjacentHTML("afterbegin", s + `</svg>`);
+  el.querySelectorAll("rect[data-a]").forEach(r => {
+    r.onmousemove = ev => { const a = r.dataset.a, b = r.dataset.b, bx = el.getBoundingClientRect();
+      tip.innerHTML = `<div><b>${esc(a)}</b> vs <b>${esc(b)}</b></div><div class="row">${esc(a)} wins<b>${pctf(wr(a, b), 1)}</b></div><div class="row">games<b>${L.games}</b></div>`;
+      tip.style.display = "block"; const mx = ev.clientX - bx.left, tw = tip.offsetWidth;
+      tip.style.left = (mx + 14 + tw > el.clientWidth ? mx - tw - 14 : mx + 14) + "px"; tip.style.top = (ev.clientY - bx.top + 14) + "px"; };
+    r.onmouseleave = () => tip.style.display = "none";
+  });
 }
 
 // ---------- league trends: every league run's per-round summary, in time order ----------
@@ -1245,7 +1290,7 @@ function leagueCharts(chosen, xs) {
       const s = g.reduce((a, b) => a + b, 0); return {x: xs(p), g, s, wr: names.map(n => n === "other" ? null : p.league[n]?.[2])}; }).filter(q => q.s > 0);
     // The stacked chart: one band per opponent net, grouped by lineage (the island its folder belongs to; exploiters and the fixed base nets are lineages of their own),
     // each lineage a hue, its nets shaded from light (oldest round) to dark (newest).
-    const LIN = {twopop2: "A", twopop: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N", exabP: "P", exabQ: "Q", exabR: "R"}, HUE = {P: 20, Q: 190, R: 120, A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160};
+    const LIN = {twopop2: "A", twopop: "A", islandB: "B", islandC: "C", fresh: "D", seedE: "E", zero: "F", forkG: "G", forkH: "H", league: "L", adapt: "I", lm1: "J", lm2: "K", lm3: "M", gems8: "N", exabP: "P", exabQ: "Q", exabR: "R", exabS: "S"}, HUE = {P: 20, Q: 190, R: 120, A: 25, B: 50, C: 95, D: 210, E: 135, F: 280, G: 175, H: 330, L: 5, I: 255, J: 350, K: 75, M: 305, N: 160, P: 115, Q: 195, R: 230, S: 15};
     const info = k => { const m = k.match(/^([^/]+)\/r(\d+)-([^/]*)\//); if (!m || !LIN[m[1]]) return {lin: "base nets, Hard AI", rnd: 0, hue: 220, sat: 0};
       const ex = /exploiter/.test(m[3]); return {lin: LIN[m[1]] + (ex ? " exploiters" : ""), rnd: +m[2], hue: (HUE[LIN[m[1]]] + (ex ? 18 : 0)) % 360, sat: 65}; };
     const meta = {}; for (const k of opps) meta[k] = info(k);

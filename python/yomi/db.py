@@ -645,6 +645,14 @@ def record_exploit(out_dir, rnd, pop, best):
         db.execute("INSERT OR REPLACE INTO exploit_results VALUES(?,?,?,?)", (letter, int(rnd), pop, float(best))); db.commit()
 
 
+def sealed_rows(db, where="1", args=()):
+    """[(id, tag, name, path, sealed score, panel generation)] of the panel rows that have a sealed score (from 2026-12-16), oldest first. The sealed score, the mean win rate
+    against the sealed panel mains, is THE quality of a net (Cale 2026-12-21); the old panel_mean (Hard, bots, early nets) is history. Scores compare within a generation."""
+    return [(i, tag, name, (path or "").replace("\\", "/"), float(s), str(g or "1")) for i, tag, name, path, s, g in db.execute(
+        "SELECT id, tag, name, path, json_extract(raw,'$.sealed'), json_extract(raw,'$.panel_gen') FROM panel "
+        f"WHERE raw LIKE '%\"sealed\"%' AND {where} ORDER BY id", args) if isinstance(s, (int, float))]
+
+
 def add_panel_row(rec):
     """A held-out panel result (what panel.py used to append to data/full/panel.jsonl)."""
     db = connect(); db.execute("BEGIN IMMEDIATE")

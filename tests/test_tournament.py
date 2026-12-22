@@ -1,5 +1,5 @@
 """python/tournament.py (Cale 2026-12-21): the roster, the lineage-weighted score and the ratings."""
-import os, sqlite3, sys
+import json, os, sqlite3, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "python"))
@@ -8,12 +8,13 @@ import tournament as T
 
 
 def test_roster_is_newest_and_best():
-    db = sqlite3.connect(":memory:"); db.execute("CREATE TABLE panel(path TEXT, panel_mean REAL, t REAL)")
+    db = sqlite3.connect(":memory:"); db.execute("CREATE TABLE panel(id INTEGER PRIMARY KEY, tag TEXT, name TEXT, path TEXT, raw TEXT)")
     d = registry.ISLANDS["E"]["dir"]; ps = [f"{d}/r{r:02d}-reader-main" for r in (1, 2, 3)]
-    db.executemany("INSERT INTO panel VALUES(?,?,?)", [(ps[0] + "/best.pt", 0.8, 1), (ps[1] + "/best.pt", 0.9, 2), (ps[2] + "/best.pt", 0.85, 3)])
+    db.executemany("INSERT INTO panel(path, raw) VALUES(?,?)", [(p + "/best.pt", json.dumps({"sealed": q})) for p, q in zip(ps, (0.8, 0.9, 0.85))])
     old = registry.finished_mains; registry.finished_mains = lambda I: ps
     try:
         assert [n for n, _, _ in T.roster(db, "E")] == ["E-r3", "E-r2"]
+        assert T.latest(T.roster(db, "E")) == ["E-r3"]
     finally:
         registry.finished_mains = old
 

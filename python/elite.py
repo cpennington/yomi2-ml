@@ -3,10 +3,10 @@
   python python/elite.py select --out data/full/elite/R.json [--size 12] [--cutoff 0.05] [--band 0.02] [--bank data/full/bank/bank1.pt]
   python python/elite.py show data/full/elite/R.json
 
-Quality of a net = its held-out panel mean (python/panel.py rows in the database; the opponents are ones no net trains on). Style distance of two nets = the mean Jensen-Shannon
+Quality of a net = its sealed score (python/panel.py: the mean win rate against the sealed panel mains; 2026-12-21, before it the old panel's held-out mean). Style distance of two nets = the mean Jensen-Shannon
 divergence of their move distributions over the position bank (python/style_bank.py: 0 identical, 0.693 disjoint; 0.003 for one island's consecutive rounds, 0.04 for ten rounds
-apart, 0.14 to 0.31 between islands). Every finished main of every island with a panel row is a candidate (best.pt, the file the pools use; sealed panel members and nets of a
-"nobody's pool" island are included: the elite set is a choice among all nets).
+apart, 0.14 to 0.31 between islands). Every finished main of every island with a panel row is a candidate (best.pt, the file the pools use; nets of a "nobody's
+pool" island are included; the sealed panel members never are: a net that trains against its yardstick has no yardstick).
 
 Selection, strongest first: a candidate within BAND of the best net's quality joins when its distance to every member is at least CUTOFF; if it is closer than CUTOFF to a member and
 is stronger than it, it replaces that member (and may then displace others it is close to); otherwise it is skipped. At most SIZE members; a full set keeps the SIZE strongest.
@@ -38,14 +38,13 @@ def select(cands, dist, size=SIZE, cutoff=CUTOFF, band=BAND):
 
 
 def panel_candidates(db):
-    """{best.pt path: held-out mean} of every main with a panel row of the current panel generation (the newest row of a net wins; with a single generation, every row)."""
-    ts = [r[0] for r in db.execute("SELECT t FROM panel_gen ORDER BY gen")]
-    since = ts[-1] if len(ts) > 1 else 0
+    """{best.pt path: sealed score} of every main scored in the current panel generation, the sealed members left out (the newest row of a net wins)."""
+    from yomi.db import current_gen, sealed_members, sealed_rows
+    gen, sealed = str(current_gen()), {os.path.normcase(os.path.abspath(m["path"])) for m in sealed_members()}
     out = {}
-    for path, q in db.execute("SELECT path, held_out_mean FROM panel WHERE held_out_mean IS NOT NULL AND path LIKE '%-main/best.pt' AND t >= ? ORDER BY id", (since,)):
-        path = path.replace("\\", "/")
-        if os.path.exists(path):
-            out[path] = float(q)
+    for _, _, _, path, q, g in sealed_rows(db, "path LIKE '%-main/best.pt'"):
+        if g == gen and os.path.exists(path) and os.path.normcase(os.path.abspath(path)) not in sealed:
+            out[path] = q
     return out
 
 

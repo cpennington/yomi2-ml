@@ -1,7 +1,7 @@
 """Opponent choice by ability with the dealt character and gem (2026-12-15, Cale): the league games a main plays against pool nets are drawn per
 opponent character, favoring the nets that are strongest with that character (and a gem), so a main keeps facing the best players of each.
 
-Skill of a net: its win rate with each character and with each gem over the panel's games (panel rows carry `by_char`, python/panel.py), combined
+Skill of a net: its win rate with each character and with each gem over its games against the sealed panel mains (panel rows from 2026-12-21, `by_char`, python/panel.py), combined
 additively around its overall panel win rate: skill(net, c, g) = overall + (win rate with c - overall) + (win rate with g - overall). In a block of games
 whose opponent plays character c and gem g, a pool net's draw weight is its usual difficulty weight times exp(beta * z), z = the net's skill(c, g) standardised
 over the pool (nets without a panel row: z = 0). beta is the island's setting (table char_opps; default off).
@@ -29,7 +29,7 @@ def table(paths, chars, gems):
     from yomi.db import connect
     db = connect(); out = {}
     want = {_rel(p): p for p in paths if p != "builtin"}
-    for path, raw in db.execute("SELECT path, raw FROM panel WHERE path IS NOT NULL AND raw LIKE '%by_char%' ORDER BY id"):
+    for path, raw in db.execute("SELECT path, raw FROM panel WHERE path IS NOT NULL AND raw LIKE '%by_char_of%' ORDER BY id"):
         k = _rel(path)
         if k not in want:
             continue

@@ -23,6 +23,7 @@ F = os.environ.get("YOMI_F", "data/full")   # the data folder (a test points it 
 CODE = "data/code"
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")   # absolute: Windows resolves a relative program against the wrong folder when cwd is passed
 SELF = os.path.abspath(__file__)
+WATCH = [SELF, planner.__file__, os.path.join(os.path.dirname(SELF), "db.py"), registry.__file__]   # 2026-12-21: what this process has loaded and plans with; a change to any restarts it
 
 
 def _git_bash():
@@ -51,7 +52,7 @@ class Supervisor:
         os.chdir(ROOT)
         self.dry = dry
         self.log_path = f"{F}/league-py-dry.log" if dry else f"{F}/league.log"
-        self.self_mtime = os.path.getmtime(SELF)
+        self.self_mtime = max(os.path.getmtime(p) for p in WATCH)
         self.env = dict(os.environ, YOMI_HUB_TF32="1", YOMI_SPEED_INPUTS="1", YOMI_ORACLE="1", YOMI_ROOT=ROOT.replace("\\", "/"))
         self.base = registry.BASE
 
@@ -492,7 +493,7 @@ class Supervisor:
         os.environ.pop("YOMI_RESTART", None)
 
     def restart_if_changed(self):
-        if os.path.getmtime(SELF) != self.self_mtime:
+        if max(os.path.getmtime(p) for p in WATCH) != self.self_mtime:
             self.say("supervisor code changed, restarting it")
             env = dict(os.environ, YOMI_RESTART="1")
             subprocess.Popen([sys.executable, "-m", "yomi", "supervise"], cwd=ROOT, env=dict(env, PYTHONPATH=os.path.join(ROOT, "python")),

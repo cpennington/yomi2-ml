@@ -15,6 +15,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import registry
+from yomi.db import sealed_rows
 
 GAMES = 256        # per seat per pair
 SEED = 16_000_000  # the panel uses 12 to 15 million
@@ -29,7 +30,7 @@ def norm(p):
 
 
 def roster(db, islands=ISL):
-    """[(name, island, path)]: per island the newest finished main and the best one by its newest panel row."""
+    """[(name, island, path)]: per island the newest finished main and the best one by its newest sealed score."""
     out = []
     for I in islands:
         if I not in registry.ISLANDS:
@@ -38,12 +39,20 @@ def roster(db, islands=ISL):
         if not paths:
             continue
         score = {}
-        for p, v in db.execute("SELECT path, panel_mean FROM panel WHERE panel_mean IS NOT NULL ORDER BY t"):
-            score[norm(p)] = v
+        for _, _, _, p, v, _ in sealed_rows(db):
+            score[p] = v
         have = [p for p in paths if p in score]
         for p in dict.fromkeys([paths[-1]] + ([max(have, key=score.get)] if have else [])):
             out.append((f"{I}-r{registry.round_of(p)}", I, p))
     return out
+
+
+def latest(nets):
+    """The names of each island's newest main (roster() lists it first)."""
+    seen = {}
+    for name, I, _ in nets:
+        seen.setdefault(I, name)
+    return list(seen.values())
 
 
 def results(db):
@@ -118,7 +127,7 @@ def main():
     res = results(db); rows = table(nets, res)
     if a.cmd == "update":
         hard = {norm(p): h for p, h in db.execute("SELECT path, hard FROM panel WHERE hard IS NOT NULL ORDER BY t")}
-        yomidb.put_blob(BLOB, {"engine": "hub", "games": 2 * GAMES, "hard": {r[0]: hard.get(r[2]) for r in rows}, "score": {r[0]: r[3] for r in rows},
+        yomidb.put_blob(BLOB, {"engine": "hub", "games": 2 * GAMES, "hard": {r[0]: hard.get(r[2]) for r in rows}, "score": {r[0]: r[3] for r in rows}, "latest": latest(nets),
                                "h2h": {f"{x[0]} vs {y[0]}": res[x[2], y[2]] for i, x in enumerate(rows) for y in rows[i + 1:] if (x[2], y[2]) in res}})
     db.close()
     show(rows, res)

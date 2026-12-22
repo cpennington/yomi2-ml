@@ -28,11 +28,11 @@ ISL = {"D": "fresh", "E": "seedE", "F": "zero", "G": "forkG", "H": "forkH", "L":
 L_POPS = ("m1", "m2", "m3")
 # Margins: the largest change per round that still counts as flat (a decision, not a measurement). An island is settled when, for every signal, the
 # 95% interval of its change lies inside the margin: |estimate| + half-width <= margin. A wide interval (noisy or few rounds) therefore counts as unsettled.
-MARGIN = dict(matchup=0.005, selfplay=0.04, exploit=0.005, panel=0.002, tte=40)   # tte: iterations per round (one 400-iteration chunk in ten rounds)
+MARGIN = dict(matchup=0.005, selfplay=0.04, exploit=0.005, panel=0.004, tte=40)   # tte: iterations per round (one 400-iteration chunk in ten rounds)
 MIN_ROUNDS = 6; MAX_REPEAT = 3
 # What each signal is called and measured in: the dashboard shows these, taken from here (python/dashboard.py settledness), so the card cannot drift from the score.
 LABELS = dict(matchup=("Matchups", "per cell, per round", "Matchups"), selfplay=("Self-play", "win rate above 0.5", "Self-play"), exploit=("Exploiter win rate", "per round, same chunk age", "Exploiter"),
-              tte=("Time to exploit", "iterations, per round", "Exploiter"), panel=("Panel", "per round", "Panel"))   # (name, unit, column heading)
+              tte=("Time to exploit", "iterations, per round", "Exploiter"), panel=("Sealed score", "per round", "Sealed score"))   # (name, unit, column heading)
 
 
 def slots(sig, ratios):
@@ -116,8 +116,8 @@ def panel_and_exploit(d, letter):
     for line in open(pp):
         o = json.loads(line); m = re.match(rf"^{letter}-r(\d+)$", o.get("tag", ""))
         nm = str(o.get("name", ""))
-        if m and (nm.endswith("r") or (letter == "L" and re.search(r"m[123]$", nm))) and isinstance(o.get("panel_mean"), (int, float)):
-            acc.setdefault(int(m.group(1)), {})[nm] = o["panel_mean"]
+        if m and (nm.endswith("r") or (letter == "L" and re.search(r"m[123]$", nm))) and isinstance(o.get("sealed"), (int, float)):
+            acc.setdefault(int(m.group(1)), {})[nm] = o["sealed"]
     pan = {r: float(np.mean(list(v.values()))) for r, v in acc.items() if letter != "L" or len(v) == 3}   # L: the mean over its three mains
     lp = os.path.join(ROOT, "data", "full", d + ".log")
     txt = open(lp).read() if os.path.exists(lp) else ""
@@ -185,11 +185,15 @@ def selfplay_gain_db(db, d, rounds):
 
 
 def panel_and_exploit_db(db, d, letter):
-    acc = {}
-    for tag, nm, pm in db.execute("SELECT tag, name, panel_mean FROM panel WHERE tag LIKE ? ORDER BY line", (f"{letter}-r%",)):
+    # 2026-12-21 (Cale): the sealed score, not the old panel mean. Scores compare within a panel generation, so the newest generation with 4 rounds of this island is used
+    from yomi.db import sealed_rows
+    gens = {}
+    for _, tag, nm, _, pm, g in sealed_rows(db, "tag LIKE ?", (f"{letter}-r%",)):
         m = re.match(rf"^{letter}-r(\d+)$", tag or "")
         if m and (str(nm).endswith("r") or (letter == "L" and re.search(r"m[123]$", str(nm)))) and isinstance(pm, (int, float)):
-            acc.setdefault(int(m.group(1)), {})[str(nm)] = pm
+            gens.setdefault(int(g), {}).setdefault(int(m.group(1)), {})[str(nm)] = pm
+    enough = [g for g in gens if len(gens[g]) >= 4] or list(gens)
+    acc = gens[max(enough)] if enough else {}
     pan = {r: float(np.mean(list(v.values()))) for r, v in acc.items() if letter != "L" or len(v) == 3}
     ex = {}
     by = {}
@@ -205,7 +209,7 @@ def panel_and_exploit_db(db, d, letter):
 
 
 Z = 1.96
-SIGMA0 = dict(exploit=0.0114, panel=0.0031, tte=280)   # tte: iterations (0.7 of a 400-iteration chunk)   # per-round noise of the exploiter win rate and the panel mean (D's plateau, rounds 15-29); a floor on the residual sd of short windows
+SIGMA0 = dict(exploit=0.0114, panel=0.0062, tte=280)   # tte: iterations (0.7 of a 400-iteration chunk)   # per-round noise of the exploiter win rate (D's plateau, rounds 15-29) and of the sealed score (sampling: 6 mains x 1,024 games; 0.0044 for rows from 2026-12-21, with 2,048); a floor on the residual sd of short windows
 WINDOW = 3          # rounds pooled for the matchup and self-play estimates
 SLOPE_ROUNDS = 6    # rounds in the slope fits
 TTE_ROUNDS = 12     # rounds of finished exploiter cycles in the time-to-exploit fit

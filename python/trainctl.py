@@ -129,8 +129,8 @@ def _from_db():
             last_iter = "iter %s" % r[0] + "".join(f"  {k} {v:.3f}" for k, v in zip(("vs_hard", "field", "kl", "entropy"), r[1:5]) if v is not None)
     rounds = [f"{d}: done, {n} iterations" for d, n in c.execute(
         "SELECT dir, rows FROM stages WHERE status='done' AND role='main' ORDER BY t_last DESC LIMIT 6")][::-1]
-    panel = [f"{n:14s} hard {h:.3f}  | mean {m:.3f}" for n, h, m in c.execute(
-        "SELECT name, hard, panel_mean FROM panel WHERE hard IS NOT NULL AND panel_mean IS NOT NULL ORDER BY line DESC LIMIT 4")][::-1]
+    panel = [f"{n:14s} hard {h:.3f}  | sealed {m:.3f}" for n, h, m in c.execute(
+        "SELECT name, hard, json_extract(raw,'$.sealed') FROM panel WHERE hard IS NOT NULL AND raw LIKE '%\"sealed\"%' ORDER BY line DESC LIMIT 4")][::-1]
     return stage, last_iter, rounds, panel
 
 

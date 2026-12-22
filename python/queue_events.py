@@ -60,8 +60,9 @@ def main():
     base = next((scored[a] for a in scored if re.search(r"(^|-)base(-s\d+)?$", a)), None)
     for a in sorted(set(now["scored"]) - set(old["scored"])):
         r = scored[a]
-        d = f", {100 * (r['panel_mean'] - base['panel_mean']):+.1f} points vs {base['name']}" if base and base is not r else ""
-        out.append(f"arm {a} scored: panel mean {100 * r['panel_mean']:.1f}%, vs Hard {100 * r.get('hard', 0):.1f}%{d}")
+        q, q0 = r.get("sealed"), (base or {}).get("sealed")
+        d = f", {100 * (q - q0):+.1f} points vs {base['name']}" if q is not None and q0 is not None and base is not r else ""
+        out.append(f"arm {a} scored: " + (f"sealed score {100 * q:.1f}%, " if q is not None else "") + f"vs Hard {100 * r.get('hard', 0):.1f}%{d}")
     if out and not peek:
         json.dump(now, open(STATE, "w"))
     elif not out and not peek:

@@ -117,8 +117,8 @@ export YOMI_HUB_TF32=1 YOMI_SPEED_INPUTS=1 YOMI_ORACLE= YOMI_NO_BACKOUT=1 YOMI_T
 .venv/Scripts/python.exe - <<'PY'
 import glob, os, subprocess, sys
 sys.path.insert(0, "python")
-from registry import ISLANDS
-for I in "EFIJKM":
+import registry
+for I in registry.active_islands():
     ms = registry.finished_mains(I, 6)
     for m in ms:
         n = int(os.path.basename(m)[1:3])

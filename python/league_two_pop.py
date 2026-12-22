@@ -240,6 +240,8 @@ def main():
             me = yomidb.load_exploit(me_k) if a.main_exploit_start else None
             cont = me.get("cont") if me and me.get("cont") and os.path.exists(me["cont"]) else ""
             gen = (me or {}).get("gen", 0)
+            # 2026-12-21: a round that was cut off in its main stage starts over with its exploiter stage finished and already counted; counting the chunk again would look like a plateau
+            counted = bool(me) and me.get("round") == r and os.path.exists(os.path.join(ex_out, "last.pt"))
             if me and me.get("cont") and not cont:   # the weights it should continue from are gone (2026-12-16: the league split moved the folders): a fresh random net, and its counters start over
                 print(f"round {r}: main exploiter {p}: {me['cont']} is gone; starts from a fresh random net, counters reset", flush=True)
                 me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None}; gen += 1
@@ -257,7 +259,11 @@ def main():
                  "--eval-games", str(a.eval_games or 256), "--field-games", str(a.eval_games or 512)], ex_out)
             ex = [x for x in rows(ex_out) if "vs_target" in x]
             row[f"{p}_exploit_best"] = max(x["vs_target"] for x in ex)
-            if a.main_exploit_start:
+            if counted:
+                if os.path.exists(os.path.join(ex_out, "snapshot.pt")):
+                    exploiters.append(os.path.join(ex_out, "snapshot.pt"))
+                print(f"round {r}: main exploiter {p}: this chunk was counted before the round was cut off", flush=True)
+            elif a.main_exploit_start:
                 last_wr = ex[-1]["vs_target"]; chunks = me.get("chunks", 0) + 1
                 iters_done = me.get("iters", me.get("chunks", 0) * 400) + a.exploit_iters   # a cycle's length in iterations (chunks were 400 iterations until 2026-12-15, then 500)
                 row[f"{p}_exploit_last"] = last_wr; row[f"{p}_exploit_chunks"] = chunks; row[f"{p}_exploit_iters"] = iters_done

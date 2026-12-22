@@ -987,3 +987,28 @@ Tags: 0400-tournament-fill; measurement only, no change to what is trained or to
 Why: Cale: "Can we add some type of tournament or round-robin as part of the panel?" The panel's opponents are fixed and mostly weak. H round 8 and E round 25 score 0.877 and 0.847 on it, but E round 25 wins 71% of its games against H round 8 (E's panel row, sealed_by), and D round 43, switched off as past its peak at 0.844, beats the newest main of every other island in their "field" columns (R round 10 wins 45% against it, E round 25 42%, J round 42 34%).
 Change: the roster is every island's newest main and its best main by panel mean. Each pair plays 512 games once (256 per seat, the same seeds for every pair); results are kept by net path in the table tourney. After every island round the supervisor plays the new main's missing pairs (about 20). Score = the mean win rate against the other lineages' nets, each lineage counting the same (E, G, H, N, P, Q, R and S are one; J, K and M are one); Elo = a Bradley-Terry fit of all pairs. The dashboard lists it with the ladders as ladder-tournament.
 Hypothesis: the panel understates late rounds. Predict that E round 25 scores above E round 10, and D round 43 above D round 12, each by at least 0.02. Refuted if the panel peaks score at least as high as the last rounds. If it holds, "past its peak" was judged by the wrong measure for E and D, and island S started from a weaker net than E round 25.
+
+### 2026-12-21: a round cut off in its main stage no longer counts its exploiter chunk twice (python/league_two_pop.py)
+Tags: every island with a main exploiter that trains across rounds; no change to an uninterrupted round
+Change: when a round starts over with its exploiter stage already finished and its bookkeeping stored for that round, the stored state is kept. Before, the same win rate entered the history a second time, which the plateau test reads as no progress. Found when island S's round 1 was cut off at main iteration 288 (the supervisor's processes ended at 18:55, cause not found; the scheduled task restarted it at 18:58).
+
+### 2026-12-21: the sealed score is the measure of a net everywhere (Cale)
+Tags: planner, elite set (islands R and S), tournament roster, dashboard; islands E, K and M on again
+Why: the old panel mean (Hard AI, five scripted bots, four weak or early nets) had saturated and misled: by it E, K and M were past their peak, while their win rate against the six sealed mains was still rising (E r17 to r25 0.656 to 0.707, K r27 to r35 0.453 to 0.528, M r21 to r29 0.422 to 0.517); D is flat (0.666 to 0.677 over r35 to r43). E, K and M are back in data/full/ISLANDS; D stays off.
+Change:
+- Planner (python/yomi/planner.py): the panel signal is the slope of the sealed score, within one panel generation (the newest with 4 rounds of the island). Its margin for flat is 0.004 a round (was 0.002): the sealed score's sampling noise is 0.0062 against 0.0031 for the old mean, and with 0.002 no island could ever count as settled. The noise floor is 0.0062.
+- Elite set (python/elite.py): quality is the sealed score of the current generation, same band (0.04). Sealed members can no longer be elite nets: training against them would spoil the score. None was in a set so far.
+- Tournament: an island's second net is its best by sealed score.
+- Dashboard, trainctl, queue events: the old mean and the weak opponents' columns are gone; experiment arms from before 2026-12-16 have no sealed score and show only vs Hard and the exploiters.
+- The panel no longer plays the bots and the weak nets (Cale: a per-character table from games against weak players isn't useful). The time goes to twice the games against each sealed main (1,024 a seat; the first 512 deals are the same as before), which takes the sealed score's sampling noise from 0.0062 to 0.0044. The per-character table is counted from the games against the sealed mains, only for rows from now on; character-skill picks (python/charskill.py, off on every island) read the same rows.
+- Supervisor: it restarts itself between rounds when planner.py, db.py or registry.py change too, not only its own file.
+Effect on S: its elite set changes with its first full round, so its recipe differs from R's in this too. Its hypothesis above was written against the old mean and is replaced: S's sealed score is contaminated (its seed H r8 is a sealed member), so S is judged by its tournament rate against H r8 and R r10.
+
+### Hypothesis for 0395-sealed-backfill
+Job: sealed scores for 26 strong mains from before 2026-12-16 (E r7 to r13, G r4 to r8, H r3 to r7, D r10 to r29), so the elite set and the tournament can choose them.
+Expected: they were ranked high by the old mean, but score below the islands' recent mains on the sealed panel: no E net of r7 to r13 above E r25 (0.707), no D net above D r37 (0.688). If one does score higher, that island did pass a peak.
+
+### Hypothesis for 0396-luck
+Job: the same 512 deals (characters, gems, decks, draws) replayed 16 times in both seats for D r43 vs E r25, R r10 vs E r25 and R r10 vs H r8 (python/luck.py), to see how much of a game between strong nets the deal decides before anybody moves (Cale: how large an edge can a strong net have, given the luck?).
+Expected: the deal moves the win chance by a standard deviation of 0.10 to 0.20, which is 4 to 16% of a game's variance, and the rest is guessing within the game; the favored side of a deal is the same whoever plays it (seat pull below -0.5).
+Known already: luck does not cap the edge at the 65 to 75% our mains reach against the sealed nets. Island S's first exploiter beat H r8 78% (best of its evals) after 500 iterations, from R r10's 74%.
