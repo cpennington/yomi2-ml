@@ -73,6 +73,7 @@ public static class Batch
     {
         "random" => RandomAgent.Instance,
         "builtin" or "hard" or "ai" => BuiltinAgent.Instance,
+        var x when x == "combo" || x.StartsWith("combo:") => ComboAgent.Parse(x, BuiltinAgent.Instance),
         var x when ScriptedAgent.Styles.Contains(x) => new ScriptedAgent(x),
         _ => throw new ArgumentException($"unknown agent '{name}' (builtin|random|{string.Join("|", ScriptedAgent.Styles)})"),
     };

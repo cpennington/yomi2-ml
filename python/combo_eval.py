@@ -1,0 +1,51 @@
+"""Does the exact combo planner improve a net? (rules-review idea 3, 2026-12-22; src/Yomi.Headless/ComboPlanner.cs)
+
+  python python/combo_eval.py --out NAME net=path [net=path ...] --opp builtin [name=path ...] [--games 8192]
+
+Each net plays the same games three ways: its own combos, the planner with life only ("damage"), the planner with the resource ledger's prices ("ledger"). The planner replaces only the
+net's own combo choices (YOMI_COMBO_PLANNER, YOMI_COMBO_SEAT, read by the game workers, so every arm and seat gets a hub of its own). Stores the blob data/full/exp/NAME.json.
+Env: YOMI_HUB_TF32=1 YOMI_SPEED_INPUTS=1 YOMI_ORACLE= YOMI_NO_BACKOUT=1 YOMI_TURN_BUDGET=50, YOMI_EXE = an engine with the planner."""
+import argparse, os, sys
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ARMS, SEED = {"own": "", "damage": "damage", "ledger": "ledger"}, 19_000_000
+
+
+def gain(a, b):
+    """Win rate a minus b and its standard error for two lists of 0/1 results of the same seeds (paired). Pure."""
+    d = np.asarray(a, float) - np.asarray(b, float)
+    return float(d.mean()), float(d.std() / np.sqrt(len(d)))
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("nets", nargs="+"); ap.add_argument("--opp", nargs="+", default=["builtin"]); ap.add_argument("--games", type=int, default=8192)
+    ap.add_argument("--out", required=True); a = ap.parse_args()
+    import hub_eval
+    from yomi.db import put_blob
+    nets = [x.split("=", 1) for x in a.nets]; opps = [(o, o) if "=" not in o else tuple(o.split("=", 1)) for o in a.opp]
+    won = {}
+    for arm, prices in ARMS.items():
+        for seat in (0, 1):
+            os.environ["YOMI_COMBO_PLANNER"], os.environ["YOMI_COMBO_SEAT"] = prices, str(seat)
+            ev = hub_eval.HubEval()
+            try:
+                for n, p in nets:
+                    res = ev.play((p, 0), [(o if o == q else (q, 0), seat, a.games, SEED + 100_000 * seat) for o, q in opps])
+                    for (o, _), rows in zip(opps, res):
+                        won.setdefault((n, o, arm), []).extend(r["winner"] == seat for r in sorted(rows, key=lambda r: r["seed"]))
+            finally:
+                ev.close()
+    out = {}
+    for n, _ in nets:
+        for o, _ in opps:
+            own = won[n, o, "own"]
+            for arm in ARMS:
+                g, se = gain(won[n, o, arm], own)
+                out[f"{n} vs {o}, {arm}"] = dict(rate=float(np.mean(won[n, o, arm])), gain=g, se=se)
+                print(f"{n:6s} vs {o:8s} {arm:7s} {np.mean(won[n, o, arm]):.4f}  gain {g:+.4f} (se {se:.4f})", flush=True)
+    put_blob(f"data/full/exp/{a.out}.json", dict(nets=dict(nets), opponents=dict(opps), games=2 * a.games, results=out))
+
+
+if __name__ == "__main__":
+    main()

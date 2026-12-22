@@ -243,8 +243,12 @@ public static class SelfPlayServer
                 Apply(s, d, m);
             }
         }
+        // YOMI_COMBO_PLANNER=<prices> (2026-12-22, measurements only): the exact combo planner replaces the net's combo choices, on seat YOMI_COMBO_SEAT (default both net seats).
+        var planner = Environment.GetEnvironmentVariable("YOMI_COMBO_PLANNER") is { Length: > 0 } cps ? ComboAgent.Parse(cps == "ledger" ? "combo" : "combo:" + cps, null) : null;
+        int plannerSeat = int.Parse(Environment.GetEnvironmentVariable("YOMI_COMBO_SEAT") is { Length: > 0 } csv ? csv : "-1");
         void Apply(Slot s, Actions.Decision d, string m)
         {
+            if (planner != null && agents[d.Actor] == null && (plannerSeat < 0 || plannerSeat == d.Actor)) m = planner.Plan(s.G, d, m);
             if (cfW != null && agents[d.Actor] == null && Counterfactual.Eligible(d, d.Actor) && cfRng.NextDouble() < cfP)
                 Counterfactual.Branch(s.G, d, d.Actor, s.Game, s.Setup.Seed, m, cfReps, cfEps, cfAgent, cfW, cfD, enc);
             if (anySearch && d.Phase == OpenerSearch.FirstOpener) s.Snap = s.G.Clone();   // only the search reads it

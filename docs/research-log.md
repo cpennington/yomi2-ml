@@ -1075,6 +1075,7 @@ What the stored results say: early in a run the gains do carry over (E r7 to r25
 
 ### Hypothesis for 0409-exploit-generality
 Job: three exploiters (against D r47, D r43 and S r2) and the nets they started from, each against the target and eight other nets, 2,048 games a pair. Expected: the exploiters gain at least 0.10 against the target and less than 0.03 on average against the others: they are counters to one net, so the mains do have tendencies to exploit.
+Result (docs/results/2026-12-22-exploit-generality.md): held. Gains against the target +0.262, +0.148 and +0.102; against the others -0.090, +0.017 and -0.105. The counters also work on the target's relatives (D r37, H r8).
 
 ### Hypothesis for 0410-eh-d47-from-e
 Job: 0383 again with D r47 as the fixed target (start E r25, seed 1, 3,000 iterations). Expected: the exploiter reaches the same win rate as against D r43 (0.537 at the end, mean of 20 readings) within 0.03: the new opponents made D better against the nets in its pool, not harder to exploit. Below 0.507 would mean D did get harder to exploit.
@@ -1083,3 +1084,11 @@ Job: 0383 again with D r47 as the fixed target (start E r25, seed 1, 3,000 itera
 Tags: analysis of job 0007's recorded games on the CPU; no training change
 Question: do the nets reach the trigger (4 or fewer cards at the start of either turn) less often than they could?
 Result (docs/results/2026-12-22-setsuki-draw-four.md): E round 25 draws 4 at 17 to 24% of turn starts, Hard at 19%, D round 43 at 22 to 23%. No pile-up at 4 cards against 5, so no sign of steering to it, but no measurable cost either (win rate at 4 cards against 5, given life, hand and meter: +0.006, se about 0.025). Near misses with a combo choice are about 4% of her turn starts. No branching run or extra input for Setsuki alone; the combo planner's leaf should count the coming draw. Other characters open.
+
+### 2026-12-22: an exact combo planner (rules-review idea 3; Cale 2026-12-20)
+Tags: src/Yomi.Headless/ComboPlanner.cs (agents "combo", "combo:damage", "combo:hand,meter,knockdown,edge"), Batch.cs, SelfPlayServer.cs (YOMI_COMBO_PLANNER, YOMI_COMBO_SEAT; off by default); python/combo_eval.py; engine copy data/engine-combo; no training change, nothing published
+Change: at a combo decision (phases 31 and 32) the planner plays every line to the end on copies of the game with the hidden cards redrawn, and picks the best state by life plus a price per card (2.0), meter (2.5), knockdown (9.9) and edge (4.5), the ledger's prices. The state scored is usually the next turn's first one, so Setsuki's draw of 4 counts.
+First measurement (CPU, Hard with the planner's combos against Hard, 4,000 games a variant, the gain over Hard's own combos in the same games): life only -0.005, ledger prices +0.003, a card at 1 life -0.002, a card at 4 life -0.001, knockdown at 5 life +0.000, mixed (3, 2, 6, 3) +0.001; standard error 0.006 each. This planner finds no gain over Hard's own combos.
+
+### Hypothesis for 0409b-combo-planner
+Job: E round 25 and D round 47 with their own combos, the planner by life only, and the planner with the ledger's prices, 16,384 games each against Hard and against D round 43 (python/combo_eval.py). The rules review's bar: the planner adds at least 0.01 to the win rate. Expected, given no gain over Hard's combos: the ledger arm stays within 0.01 of the nets' own combos, and life only is worse by 0.005 or more. A gain of 0.01 or more in either net would make the planner worth using as a teacher for the combo head.
