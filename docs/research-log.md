@@ -1196,6 +1196,7 @@ Change: two new ways to price the state after the two combats, both refit on the
 
 ### Hypothesis for 0418a-planner-tools
 Job: D r47 with its own net as the model of the opponent (two combats, 16 copies, two standard errors) with the ledger's prices, the flat refit and the prices by kind, against Hard, F r25 and R r13, 2,048 games an arm and opponent, paired. Hypothesis: prices by kind beat the ledger's prices by at least 0.02 over the three opponents together (standard error about 0.009), and beat the flat refit too, so it is the variety and not the new price level. Refuted below 0.01. Against Hard, where the wrong model of the opponent leaves nothing (0415a), any gain over the net's own choices above 0.025 would be the first sign of a planner that helps without knowing the opponent. Limits: the prices are associations (a player who still holds a dodge may not have needed it), and 0.0007 of log-loss is a small signal.
+Result (2026-12-23): refuted. Prices by kind against the ledger's +0.008 (se 0.008) over the three opponents, about +0.005 against the flat price; against Hard +0.007 over the net's own choices. The in-game planner keeps the ledger's prices. docs/results/2026-12-23-prices-by-kind-of-card.md
 
 ### 2026-12-23: option inputs, the chances that the opponent holds a block, dodge, throw or reversal (off; follows 0416a)
 Tags: FullEncoder.cs (YOMI_OPTION_INPUTS), oracle_control.sh (mode "options"); no island uses them
