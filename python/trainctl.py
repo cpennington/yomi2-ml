@@ -29,6 +29,8 @@ def _bash():
     return shutil.which("bash")
 
 
+# Every program started here gets CREATE_NO_WINDOW (0x08000000), a hidden console its own children share: from pythonw or a detached process, which have no console, each one
+# opened a terminal window for a moment (2026-12-22: ensure_service.py's watch loop did so every 20 seconds while Cale played).
 def _pid(name):
     try:
         return int(open(os.path.join(F, name)).read().strip())
@@ -39,7 +41,7 @@ def _pid(name):
 def _alive(pid):
     if not pid:
         return False
-    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, creationflags=0x08000000, text=True).stdout
     return f'"{pid}"' in out
 
 
@@ -47,7 +49,7 @@ def _training_pids():
     """Windows pids of python processes doing training work (by command line)."""
     ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
           "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
-    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, creationflags=0x08000000, text=True).stdout
     pids = []
     for line in out.splitlines():
         pid, _, cmd = line.partition("\t")
@@ -68,7 +70,7 @@ def _flag(name, text=None):
 
 def _detach(script, log):
     """Start a bash script that outlives this process (and the dashboard, or the terminal it was started from)."""
-    flags = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    flags = 0x08000000 | 0x00000200   # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     out = open(os.path.join(F, log), "ab")
     for extra in (0x01000000, 0):     # CREATE_BREAKAWAY_FROM_JOB, if the job allows it
         try:
@@ -81,7 +83,7 @@ def _detach(script, log):
 
 def _detach_python(log):
     """The Python supervisor (python/yomi/supervisor.py, the only supervisor since 2026-12-18), detached the same way."""
-    flags = 0x00000008 | 0x00000200
+    flags = 0x08000000 | 0x00000200
     out = open(os.path.join(F, log), "ab")
     env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "python"))
     py = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
@@ -178,7 +180,7 @@ def _busy():
     """(CPU seconds used so far by training processes and their engines, GPU utilization %)."""
     ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'python.exe','Yomi.Headless.exe' } | "
           "ForEach-Object { \"$($_.ProcessId)`t$($_.UserModeTime + $_.KernelModeTime)`t$($_.CommandLine)\" }")
-    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, creationflags=0x08000000, text=True).stdout
     cpu = 0.0
     for line in out.splitlines():
         pid, t, cmd = (line.split("	", 2) + ["", ""])[:3]
@@ -189,7 +191,7 @@ def _busy():
                 pass
     try:
         g = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=30).stdout.split()
+                           capture_output=True, creationflags=0x08000000, text=True, timeout=30).stdout.split()
         gpu = float(g[0]) if g else 0.0
     except (OSError, ValueError, subprocess.SubprocessError):
         gpu = 0.0
@@ -224,7 +226,7 @@ def pause_for(wait, minutes):
     msg = pause()
     stamp = open(os.path.join(F, "PAUSE.user")).read().strip()
     if minutes:
-        flags = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        flags = 0x08000000 | 0x00000200   # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         subprocess.Popen([sys.executable, os.path.abspath(__file__), "_expire", "--stamp", stamp, "--for", str(minutes)],
                          cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=flags)
@@ -248,9 +250,9 @@ def stop(now=False):
     killed = []
     lp = _pid("league.pid")
     if _alive(lp):
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(lp)], capture_output=True); killed.append(lp)
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(lp)], capture_output=True, creationflags=0x08000000); killed.append(lp)
     for pid in _training_pids():
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True); killed.append(pid)
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, creationflags=0x08000000); killed.append(pid)
     _flag("league.pid")
     return f"stopped now ({len(killed)} process trees ended); python python/trainctl.py start resumes"
 

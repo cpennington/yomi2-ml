@@ -11,6 +11,17 @@ def test_a_rescored_round_is_sent_once_with_its_newest_score():
     assert L.score_rows(rows, {"data/full/fresh": "D"}, registry.round_of) == [dict(kind="score", island="D", round=2, sealed=0.6, net="D-r2")]
 
 
-def test_a_grid_row_holds_only_pairs_that_were_played():
-    r = L.matchup_rows([("D-r2", "D", "d"), ("E-r1", "E", "e"), ("F-r1", "F", "f")], {("d", "e"): 0.625, ("e", "d"): 0.375})
-    assert r[0] == dict(kind="matchup", island="D", net="D-r2", vs_E=62.5) and r[2] == dict(kind="matchup", island="F", net="F-r1")
+def test_one_line_per_ordered_pair_that_was_played():
+    r = L.pair_rows([("D-r2", "D", "d"), ("E-r1", "E", "e"), ("F-r1", "F", "f")], {("d", "e"): 0.625, ("e", "d"): 0.375})
+    assert r == [dict(kind="pair", island="D", net="D-r2", opponent="E", opponent_net="E-r1", win_rate=62.5), dict(kind="pair", island="E", net="E-r1", opponent="D", opponent_net="D-r2", win_rate=37.5)]
+
+
+def test_a_test_send_changes_copies_and_carries_one_send_time():
+    rows = [dict(kind="score", island="D", round=2, sealed=0.6, net="D-r2"), dict(kind="pair", island="D", net="D-r2", opponent="E", opponent_net="E-r1", win_rate=62.5)]
+    out = L.envelope(L.changed(rows, ["D-r2.sealed=0.1", "D-E.win_rate=10"]), 7, "x")
+    assert [r["sent"] for r in out] == [7, 7] and out[0]["sealed"] == 0.1 and out[1]["win_rate"] == 10 and out[0]["service"] == "x"
+    assert rows[0]["sealed"] == 0.6
+    try:
+        L.changed(rows, ["Z.sealed=1"]); assert False
+    except SystemExit:
+        pass

@@ -194,7 +194,7 @@ class Supervisor:
     # ---- disk guard and pinned code
     def disk_guard(self):
         if not self.dry and F == "data/full":
-            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/tidy.ps1"], cwd=ROOT, capture_output=True)
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/tidy.ps1"], cwd=ROOT, capture_output=True, creationflags=0x08000000)
         g = self.free_gb()
         if g < 20:
             self.say(f"disk: {g} GB free, deleting per-eval checkpoints and hub caches")
@@ -507,7 +507,7 @@ class Supervisor:
     # ---- single instance and restart
     @staticmethod
     def alive(pid):
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, creationflags=0x08000000, text=True).stdout
         return f" {pid} " in out
 
     def claim(self):
@@ -526,14 +526,18 @@ class Supervisor:
                 self.say(f"league supervisor already running (pid {old}), not starting another")
                 raise SystemExit(0)
         open(pid_file, "w").write(f"{os.getpid()}\n")
-        os.environ.pop("YOMI_RESTART", None)
+        if os.environ.pop("YOMI_RESTART", None) and os.name == "nt":   # a restart by older code opened a visible console: hide it
+            import ctypes
+            k = ctypes.windll.kernel32; k.GetConsoleWindow.restype = ctypes.c_void_p; h = k.GetConsoleWindow()
+            if h:
+                ctypes.windll.user32.ShowWindow(ctypes.c_void_p(h), 0)
 
     def restart_if_changed(self):
         if max(os.path.getmtime(p) for p in WATCH) != self.self_mtime:
             self.say("supervisor code changed, restarting it")
             env = dict(os.environ, YOMI_RESTART="1")
             subprocess.Popen([sys.executable, "-m", "yomi", "supervise"], cwd=ROOT, env=dict(env, PYTHONPATH=os.path.join(ROOT, "python")),
-                             creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+                             creationflags=0x08000000 | 0x00000200)   # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
             raise SystemExit(0)
 
     # ---- the loop
@@ -676,7 +680,7 @@ def live_stage_commands():
     """Command lines of the league_two_pop.py processes running now."""
     out = subprocess.run(["powershell", "-NoProfile", "-Command",
                           "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -match 'league_two_pop.py' } | ForEach-Object { $_.CommandLine }"],
-                         capture_output=True, text=True).stdout
+                         capture_output=True, creationflags=0x08000000, text=True).stdout
     return [l.strip() for l in out.splitlines() if l.strip()]
 
 

@@ -10,6 +10,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ARMS, SEED = {"own": "", "damage": "damage", "ledger": "ledger"}, 19_000_000
+CHUNK = 128   # games per seat and opponent between two looks at the pause file
 VAR = {"combo": "YOMI_COMBO_PLANNER", "main": "YOMI_MAIN_PLANNER"}
 
 
@@ -35,8 +36,10 @@ def main():
             ev = hub_eval.HubEval()
             try:
                 for n, p in nets:
-                    res = ev.play((p, 0), [(o if o == q else (q, 0), seat, a.games, SEED + 100_000 * seat) for o, q in opps])
-                    for (o, _), rows in zip(opps, res):
+                    parts = []
+                    for off in range(0, a.games, CHUNK):   # small parts, so a pause (Cale plays a game on this computer; HubEval.play looks for it) waits a minute or two, not an arm
+                        parts.append(ev.play((p, 0), [(o if o == q else (q, 0), seat, min(CHUNK, a.games - off), SEED + 100_000 * seat + off) for o, q in opps]))
+                    for (o, _), rows in zip(opps, [[r for x in parts for r in x[i]] for i in range(len(opps))]):
                         won.setdefault((n, o, arm), []).extend(r["winner"] == seat for r in sorted(rows, key=lambda r: r["seed"]))
             finally:
                 ev.close()

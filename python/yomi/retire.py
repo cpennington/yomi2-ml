@@ -21,7 +21,7 @@ def _training_running():
     import subprocess
     out = subprocess.run(["powershell", "-NoProfile", "-Command",
                           "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -match 'full_stream.py|league_two_pop.py|panel.py' } | Measure-Object | Select-Object -ExpandProperty Count"],
-                         capture_output=True, text=True).stdout.strip()
+                         capture_output=True, creationflags=0x08000000, text=True).stdout.strip()
     return int(out or 0) > 0
 
 

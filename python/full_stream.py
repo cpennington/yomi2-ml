@@ -45,7 +45,7 @@ def _tasklist(every=10.0):
 
     def fetch():
         try:
-            _TL["out"] = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.lower()
+            _TL["out"] = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, creationflags=0x08000000, text=True).stdout.lower()
             _TL["t"] = time.time()
         finally:
             _TL["busy"] = False

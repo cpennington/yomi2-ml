@@ -9,6 +9,9 @@ import argparse, glob, gzip, json, os, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
+import engine
+
+
 def gain(won, base):
     """Mean of won - base over paired games, and its standard error."""
     d = [int(a) - int(b) for a, b in zip(won, base)]
@@ -32,6 +35,7 @@ def main():
     half, res = a.games // 2, {}
     with tempfile.TemporaryDirectory() as tmp:
         def play(a0, a1):
+            engine.hold_for_pause()
             d = tempfile.mkdtemp(dir=tmp)
             subprocess.run([os.path.abspath(a.exe), "batch", "--games", str(half), "--seed", str(a.seed), "--procs", str(a.procs), "--out", d, "--agent0", a0, "--agent1", a1], check=True, stdout=subprocess.DEVNULL)
             return winners(d)
