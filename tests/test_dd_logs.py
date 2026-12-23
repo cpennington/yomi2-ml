@@ -61,6 +61,15 @@ def test_all_islands_go_once_a_week():
             db.connect = real
 
 
+def test_a_finished_round_goes_again_only_when_it_changed():
+    row = lambda kind, r, w, I="D": dict(kind=kind, island=I, round=r, win_rate=w)
+    rows = [row("mix_opponent", 1, 0.5), row("mix_opponent", 1, 0.6), row("panel_part", 1, 0.7), row("mix", 1, 0.1)]; old = L.round_marks(rows)
+    assert L.unsent(rows, old, {}) == rows   # an island that never sent its rounds
+    assert L.unsent(rows, old, old) == [row("mix", 1, 0.1)]
+    new = [row("mix_opponent", 1, 0.6), row("mix_opponent", 1, 0.5), row("panel_part", 1, 0.8), row("mix", 1, 0.1), row("mix_opponent", 2, 0.4), row("panel_part", 1, 0.7, "E")]   # rescored; a new round; another island
+    assert L.unsent(new, L.round_marks(new), old) == new[2:]
+
+
 def test_a_job_queued_again_leaves_the_queue():
     """shutil.move refused to replace the earlier run's file in done/, so 0412a stayed queued and ran twice (2026-12-22)."""
     import tempfile, types
