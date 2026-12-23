@@ -1182,6 +1182,7 @@ Result (2026-12-23): refuted. The computed chance adds 0.036 to 0.093 for blocks
 
 ### Hypothesis for 0417a-planner-knows-hard
 Job: the games of 0415a (D r39 against Hard, 2,048 an arm, paired), but in the planner's copies Hard plays its own seat instead of D r39's net. Hypothesis: the gain is at least +0.08, since a known opponent was worth +0.16 to +0.20 between nets (0411a, 0413a). Then 0415a's zero comes from the wrong model of the opponent. Refuted below +0.03: then either the net leaves nothing to gain between combats against Hard, or the planner does not work with a built-in opponent, and the code has to be checked first. This arm knows its opponent, so it says nothing about the bot's strength.
+Result (2026-12-23): held, +0.101 (standard error 0.011; 0.856 against 0.755). The planner works against a built-in opponent; 0415a's zero is the wrong model of the opponent. docs/results/2026-12-23-planner-vs-hard.md
 
 ### 2026-12-23: the next 35 island rounds are picked by hand (Cale: "Can we pin training rounds to accelerate these results?")
 Tags: data/full/NEXT; which island trains, not how
