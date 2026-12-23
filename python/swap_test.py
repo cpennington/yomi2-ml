@@ -6,6 +6,8 @@ The target plays itself, but in one seat the exploiter makes some of the decisio
 one stretch of the game. An arm's gain is its win rate minus the target's against itself. A kind's gain "alone" says what the exploiter's choices are worth inside the target's play, "all but"
 what its advantage loses without them. The two differ when kinds work together, and the parts need not add up. Every arm plays the same deals.
 Shows how the exploiter profits, not where the target errs. Stored as the blob data/full/exp/NAME.json, with each arm's win rate by the character played.
+--map: instead of the arms, the exploiter in every decision against the target's own play on --games deals a seat, split by character, gem and character matchup (Cale: does it win across all
+matchups or only in some?). The spread is the standard deviation of the true gains between the cells, after taking off what chance alone gives.
 Env: YOMI_HUB_TF32=1 YOMI_SPEED_INPUTS=1 YOMI_ORACLE= YOMI_NO_BACKOUT=1 YOMI_TURN_BUDGET=50 and an engine with the hub's "swap"."""
 import argparse, json, os, sys
 import numpy as np
@@ -35,9 +37,53 @@ def gain(x, base):
     return float(d.mean()), float(d.std(ddof=1) / np.sqrt(len(d)))
 
 
+def spread(cells):
+    """(standard deviation of the true gains between cells, share of cells more than two standard errors above 0, below 0). cells: [(gain, standard error)]. Pure."""
+    g, se = np.array(cells, float).T
+    return float(np.sqrt(max(0.0, g.var(ddof=1) - np.mean(se ** 2)))), float(np.mean(g > 2 * se)), float(np.mean(g < -2 * se))
+
+
+def split(rows, key):
+    """{cell: (games, target's own win rate, gain, standard error)}. rows: per deal dict(c, o, g, h, base, x) with the scores of the target and of the exploiter; key: row -> cell. Pure."""
+    by = {}
+    for r in rows:
+        by.setdefault(key(r), []).append((r["base"], r["x"]))
+    return {k: (len(v), float(np.mean([b for b, _ in v])), *gain([x for _, x in v], [b for b, _ in v])) for k, v in by.items() if len(v) > 1}
+
+
+def play_map(ev, hub_eval, ep, tp, games, seed):
+    """One row per deal and seat: characters and gems of the seat (c, g) and of the other (o, h), the target's score there and the exploiter's."""
+    out = []
+    for net, k in ((tp, "base"), (ep, "x")):
+        r = ev.play((net, 0), [((tp, 0), s, games, seed + s * 1_000_000) for s in (0, 1)], seed=seed)
+        i = 0
+        for s in (0, 1):
+            for x in sorted(r[s], key=lambda x: x["seed"]):
+                me = (x[f"c{s}"], x[f"c{1 - s}"], x[f"g{s}"], x[f"g{1 - s}"])
+                if k == "base":
+                    out.append(dict(zip("cogh", me)))
+                elif tuple(out[i][z] for z in "cogh") != me:
+                    raise RuntimeError("the two runs dealt different matchups")
+                out[i][k] = 1.0 if x["winner"] == s else 0.5 if x["winner"] < 0 else 0.0; i += 1
+    return out
+
+
+def report_map(rows, chars, gems, name):
+    t = {"character": split(rows, lambda r: chars[r["c"]]), "against character": split(rows, lambda r: chars[r["o"]]), "gem": split(rows, lambda r: gems[r["g"]]),
+         "against gem": split(rows, lambda r: gems[r["h"]]), "matchup": split(rows, lambda r: chars[r["c"]] + " vs " + chars[r["o"]])}
+    g, se = gain([r["x"] for r in rows], [r["base"] for r in rows])
+    print(f"{name}: {len(rows)} deals, exploiter {np.mean([r['x'] for r in rows]):.4f}, the target itself {np.mean([r['base'] for r in rows]):.4f}, gain {g:+.4f} (se {se:.4f})")
+    for k, v in t.items():
+        sd, up, down = spread([(x[2], x[3]) for x in v.values()]); o = sorted(v.items(), key=lambda kv: -kv[1][2])
+        print(f"by {k}: {len(v)} cells, true spread {sd:.3f}, {up:.0%} clearly above 0, {down:.0%} clearly below")
+        for n, (m, b, gg, s) in (o if len(o) <= 25 else o[:12] + o[-12:]):
+            print(f"  {n:28} {m:6} deals  itself {b:.3f}  gain {gg:+.3f} (se {s:.3f})")
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("nets", nargs=2); ap.add_argument("--out", required=True); ap.add_argument("--games", type=int, default=4096, help="games a seat and arm")
-    ap.add_argument("--arms", help="only these, comma-separated"); a = ap.parse_args()
+    ap.add_argument("--arms", help="only these, comma-separated"); ap.add_argument("--map", action="store_true"); a = ap.parse_args()
     import hub_eval
     from yomi.db import put_blob
     (en, ep), (tn, tp) = [x.split("=", 1) for x in a.nets]
@@ -45,6 +91,14 @@ def main():
     if a.arms:
         A = {k: A[k] for k in a.arms.split(",")}
     ev = hub_eval.HubEval(); rows, res = [], {}
+    if a.map:
+        from dashboard import vocab_names
+        chars, gems = vocab_names(os.path.join(HERE, "..", "data"))
+        try:
+            t = report_map(play_map(ev, hub_eval, ep, tp, a.games, SEED + 10_000_000), chars, gems, f"{en} against {tn}")
+        finally:
+            ev.close()
+        put_blob(f"data/full/exp/{a.out}.json", dict(exploiter=ep, target=tp, games=2 * a.games, map=t)); return
     try:
         for arm, sw in [("none", None)] + list(A.items()):
             ev.swap = sw and ((ep, 0), *sw)

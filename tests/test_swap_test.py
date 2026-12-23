@@ -27,3 +27,14 @@ def test_gain_is_paired():
     from swap_test import gain
     g, se = gain([1, 1, 0, 1], [1, 0, 0, 1])
     assert abs(g - 0.25) < 1e-9 and abs(se - 0.25) < 1e-9
+
+
+def test_split_and_spread():
+    import numpy as np
+    from swap_test import split, spread
+    rows = [dict(c=0, o=1, base=0.0, x=1.0), dict(c=0, o=1, base=1.0, x=1.0), dict(c=1, o=0, base=1.0, x=0.0), dict(c=1, o=0, base=0.0, x=0.0)]
+    s = split(rows, lambda r: r["c"])
+    assert s[0][0] == 2 and abs(s[0][2] - 0.5) < 1e-9 and abs(s[1][2] + 0.5) < 1e-9
+    rng = np.random.default_rng(1); se = 0.03
+    even = [(0.2 + e, se) for e in rng.normal(0, se, 484)]; uneven = [(0.2 + e, se) for e in rng.normal(0, np.hypot(se, 0.1), 484)]
+    assert spread(even)[0] < 0.015 and abs(spread(uneven)[0] - 0.1) < 0.015
