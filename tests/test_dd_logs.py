@@ -59,3 +59,20 @@ def test_all_islands_go_once_a_week():
             db.put_blob(L.BLOB, dict(sent=1e9)); assert not L.week_passed(1e9 + 6 * 86400) and L.week_passed(1e9 + 8 * 86400)
         finally:
             db.connect = real
+
+
+def test_a_job_queued_again_leaves_the_queue():
+    """shutil.move refused to replace the earlier run's file in done/, so 0412a stayed queued and ran twice (2026-12-22)."""
+    import tempfile, types
+    from yomi import supervisor as S
+    f = S.F
+    with tempfile.TemporaryDirectory() as d:
+        q = os.path.join(d, "queue"); os.makedirs(os.path.join(q, "done"))
+        for p, t in (("a.sh", "new"), ("done/a.sh", "old")):
+            open(os.path.join(q, p), "w").write(t)
+        sup = types.SimpleNamespace(dry=False, say=lambda m: None, run=lambda *a, **k: 0, stop=lambda: False, send_results=lambda *a: None)
+        try:
+            S.F = d; assert S.Supervisor.run_queue(sup)
+        finally:
+            S.F = f
+        assert os.listdir(q) == ["done"] and open(os.path.join(q, "done", "a.sh")).read() == "new"

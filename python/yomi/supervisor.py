@@ -497,7 +497,7 @@ class Supervisor:
         if self.stop():
             return False
         if not self.dry:
-            shutil.move(J, f"{F}/queue/done/")
+            os.replace(J, f"{F}/queue/done/{b}.sh")   # over the file of an earlier run: shutil.move refused that, and the job ran again after every round (0412a, 2026-12-22)
             for helper in () if F != "data/full" else (["scripts/job_done.sh", b, str(rc)], ["scripts/job_islands.sh", b], ["scripts/job_hold.sh", b]):
                 self.run([BASH, *helper])   # result file and owner callback; island switches; optional hold. None may block the queue
             self.send_results("--only-jobs")

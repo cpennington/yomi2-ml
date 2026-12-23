@@ -1148,3 +1148,8 @@ Result (docs/results/2026-12-22-main-planner-by-nets.md): held, far above the ba
 ### Hypothesis for 0412a-main-planner-self
 Tags: SelfPlayServer.cs YOMI_MAIN_PLANNER=net:...,2 (the planning seat's own net plays both seats of the copies); off by default; no training change
 Job: as 0411a with two combats, but the simulated opponent is the player's own net: D round 47 and E round 25 against D round 43 and F round 25, 2,048 games each, paired. Expected: at least +0.10 in every pairing, so most of 0411a's gain does not depend on knowing the opponent. Under +0.05 would say the planner mostly exploits a known opponent, and its choices would teach the nets tendencies instead of better play. At +0.10 or more, the next step is a training test with these choices as the teacher.
+Result (docs/results/2026-12-22-main-planner-own-net.md): failed. Against D r43 +0.165 (D r47) and +0.106 (E r25), against F r25 +0.051 and +0.046 (standard error 0.014). Every gain is real, but only the pairings against D reach +0.10, so the training test waits for 0413a.
+
+### Hypothesis for 0413a-main-planner-known-f
+Tags: YOMI_MAIN_PLANNER=net:2,16,2 as in 0411a; off by default; no training change
+Job: D round 47 and E round 25 against F round 25 with F's own net playing its seat of the copies, 2,048 games each, paired (standard error about 0.014). It says why 0412a gained only 0.05 against F. Expected: at least +0.10 for both nets, so a wrong model of the opponent costs half of the gain, as it did for E against D round 43; a teacher would then need simulated opponents drawn from several nets. Under +0.07 would say that F leaves less to gain and that the player's own net is a good enough model.
