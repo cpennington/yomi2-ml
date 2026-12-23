@@ -84,9 +84,9 @@ def collect(island=None, every=False, league=True, jobs=False):
 
 
 def week_passed(now):
-    from yomi.db import connect
-    r = connect().execute("SELECT t FROM blobs WHERE name=?", (BLOB,)).fetchone()
-    return not r or now - r[0] > WEEK
+    from yomi.db import get_blob
+    r = get_blob(BLOB)
+    return not r or now - r["sent"] > WEEK
 
 
 def main():

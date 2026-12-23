@@ -43,3 +43,19 @@ def test_the_supervisor_starts_a_send_and_goes_on():
         finally:
             subprocess.Popen, S.F = real, f
     assert ran == [["python/dd_logs.py", "--send", "--jobs", "--island", "T"]] and said == ["results to Datadog: not started, OSError"]
+
+
+def test_all_islands_go_once_a_week():
+    """The first version looked the time up under another name than it was stored under, so every round sent every island."""
+    from yomi import db
+    real = db.connect
+    import sqlite3, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        def con():
+            c = sqlite3.connect(os.path.join(d, "t.db")); c.execute("CREATE TABLE IF NOT EXISTS blobs(name TEXT PRIMARY KEY, t REAL, body TEXT)"); return c
+        try:
+            db.connect = con
+            assert L.week_passed(1e9)
+            db.put_blob(L.BLOB, dict(sent=1e9)); assert not L.week_passed(1e9 + 6 * 86400) and L.week_passed(1e9 + 8 * 86400)
+        finally:
+            db.connect = real
