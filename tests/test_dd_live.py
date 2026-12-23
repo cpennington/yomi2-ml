@@ -9,6 +9,11 @@ def test_a_line_leaves_out_empty_fields():
     assert r["entropy"] == 0.12346 and r["island"] == "T" and r["round"] == 3 and r["sent"] == 100 and not {"kl", "vs_hard", "config"} & set(r)
 
 
+def test_the_clock_reads_like_a_clock():
+    at = lambda h, m: L.clock(time.mktime((2026, 12, 2, h, m, 0, 0, 0, -1)))
+    assert [at(0, 5), at(12, 0), at(20, 23)] == ["Dec 2, 12:05 AM", "Dec 2, 12:00 PM", "Dec 2, 8:23 PM"]
+
+
 def test_lines_arrive_in_order():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1); s.settimeout(5)
     x = L.Live(port=s.getsockname()[1])

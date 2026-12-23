@@ -11,11 +11,18 @@ FIELDS = ("seconds", "entropy", "kl", "p0_win", "decisions_per_s", "vs_hard", "v
 RETRY = 60.0   # seconds without tries after a failed send
 
 
+def clock(t):
+    """'Dec 22, 8:23 PM', in this computer's time zone (US Eastern)."""
+    x = time.localtime(t)
+    return f"{time.strftime('%b', x)} {x.tm_mday}, {x.tm_hour % 12 or 12}:{x.tm_min:02d} {'AM' if x.tm_hour < 12 else 'PM'}"
+
+
 def line(rel, island, rnd, role, row):
     """The line of one logged row of the stage folder rel (such as exabT/r03-reader-main)."""
     vals = {k: round(float(row[k]), 5) for k in FIELDS if isinstance(row.get(k), (int, float)) and row[k] == row[k]}
+    sent = int(row.get("t") or time.time())
     return {"kind": "iter", "stage": rel, "step": int(row["step"]), **{k: v for k, v in (("island", island), ("round", rnd), ("role", role)) if v is not None}, **vals,
-            "sent": int(row.get("t") or time.time()), "message": f"yomi2 iter {rel} {row['step']}", "service": "yomi-results", "ddsource": "yomi2"}
+            "sent": sent, "sent_at": clock(sent), "message": f"yomi2 iter {rel} {row['step']}", "service": "yomi-results", "ddsource": "yomi2"}
 
 
 class Live:

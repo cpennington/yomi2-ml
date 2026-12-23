@@ -44,6 +44,9 @@ def changed(rows, sets):
     return rows
 
 
+from dd_live import clock
+
+
 def _message(r):
     if r["kind"] in ("score", "pair"):
         return f"yomi2 {r['kind']} {r['net']}" + (f" vs {r['opponent_net']}" if r["kind"] == "pair" else "")
@@ -51,7 +54,7 @@ def _message(r):
 
 
 def envelope(rows, sent, service=SERVICE):
-    return [dict(r, sent=sent, message=_message(r), service=service, ddsource="yomi2") for r in rows]
+    return [dict(r, sent=sent, sent_at=clock(sent), message=_message(r), service=service, ddsource="yomi2") for r in rows]
 
 
 WEEK = 7 * 86400

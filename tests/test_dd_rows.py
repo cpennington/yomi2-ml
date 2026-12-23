@@ -39,7 +39,7 @@ def test_ladder_elo_orders_the_nets():
 
 def test_history_links_to_the_write_up_and_has_no_body():
     h = R.history([("d", "t", "results: a.md", "## Read\nIt held. More."), ("d", "u", "", "Change: x\nResult (docs/results/a.md): refuted.\nmore")], {"a.md"})
-    assert h[0]["result"] == "It held. More." and h[0]["link"].endswith("docs/results/a.md") and h[1]["result"] == "refuted." and "body" not in h[1]
+    assert h[0]["result"] == "It held. More." and h[0]["link"].endswith("docs/results/a.md") and h[1]["result"] == "refuted." and "body" not in h[1] and h[1]["tags"] == "-"
 
 
 def test_mix_shares_and_owners():

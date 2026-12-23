@@ -136,7 +136,8 @@ def history(rows, files):
         res = re.search(r"^Result(?: \([^)]*\))?: *(.+)$", body or "", re.M)
         if f and not res:   # a write-up: the first sentence under Read
             res = re.search(r"^## Read\s+(.+)$", body or "", re.M)
-        out.append(flat("history", day=day, title=title, tags=(tags or None) and tags[:300], result=res[1].strip()[:300] if res else None,
+        out.append(flat("history", day=day, title=title, tags=(tags or "-")[:300], result=res[1].strip()[:300] if res else "-",   # Datadog drops a table row that lacks a text column
+                       
                         link=REPO + ("results/" + f[1] if f and f[1] in files else "research-log.md")))
     return out
 
@@ -151,13 +152,13 @@ def experiments(db):
     for j in E["jobs"]:
         p = j.get("prog") or {}
         upd = max(j.get("mtime") or 0, p.get("updated") or 0, (j.get("log") or {}).get("mtime") or 0)
-        out.append(flat("job", job=j["id"], state=job_status(j, now, live), description=(j.get("comment") or "")[:1000] or None, arms=", ".join(a["name"] for a in j.get("arms") or []) or None,
+        out.append(flat("job", job=j["id"], state=job_status(j, now, live), description=(j.get("comment") or "")[:1000] or "-", arms=", ".join(a["name"] for a in j.get("arms") or []) or "-",
                         percent=round(100 * min(1, p["done"] / p["total"]), 1) if p.get("total") else None, updated=int(upd) or None))
     out += arms(E["panel"])
     for name in sorted(E["ladders"], key=lambda n: -E["ladders"][n]["mtime"])[:3]:
         out += [flat("ladder", ladder=name, net=n, elo=round(e, 1), error=round(se, 1), hard=h) for n, e, se, h in ladder_elo(E["ladders"][name])]
     for e in V.overview(db):
-        out.append(flat("investigation", investigation=e["id"], title=e["title"], priority=e["prio"], state=e["state"], next=e["next"], wait=e["wait"], due=int(e["due"] is not None)))
+        out.append(flat("investigation", investigation=e["id"], title=e["title"], priority=e["prio"], state=e["state"], next=e["next"], wait=e["wait"] or "-", due=int(e["due"] is not None)))
     docs = os.path.join(HERE, "..", "docs", "results")
     return out + history(db.execute("SELECT day, title, tags, body FROM experiments").fetchall(), set(os.listdir(docs)) if os.path.isdir(docs) else set())
 
