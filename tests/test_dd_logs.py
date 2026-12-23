@@ -25,3 +25,20 @@ def test_a_test_send_changes_copies_and_carries_one_send_time():
         L.changed(rows, ["Z.sealed=1"]); assert False
     except SystemExit:
         pass
+
+
+def test_a_failed_or_slow_send_never_stops_the_supervisor():
+    import subprocess, types
+    from yomi import supervisor as S
+    said, real, ex = [], subprocess.run, os.path.exists
+    sup = types.SimpleNamespace(dry=False, env={}, say=said.append); send = S.Supervisor.send_results
+    def boom(*a, **k): raise subprocess.TimeoutExpired("dd_logs", 60)
+    try:
+        os.path.exists = lambda p: True
+        subprocess.run = boom; send(sup)
+        subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=1, stderr="x\nConnectionRefusedError: refused\n"); send(sup)
+        subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=0, stderr=""); send(sup)
+        os.path.exists = lambda p: False; send(sup)
+    finally:
+        subprocess.run, os.path.exists = real, ex
+    assert said == ["results to Datadog: failed, TimeoutExpired", "results to Datadog: failed, ConnectionRefusedError: refused", "results to Datadog: sent"]
