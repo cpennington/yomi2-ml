@@ -1162,3 +1162,14 @@ Change: in the simulated games the opponent's seat is played by one of n other n
 ### Hypothesis for 0414a-main-planner-mix
 Job: D round 47 and E round 25 against D round 43 and F round 25, two combats, 16 repeats; the stand-ins are I round 18, J round 45, H round 8 and R round 13, four repeats each, none of them the opponent or from its island; 2,048 games per arm, paired (standard error about 0.014). First a check with F's own net as the only stand-in, 512 games, which must agree with 0413a's +0.163. Expected: at least +0.10 in every pairing, twice what the player's own net gave against F. Then the planner's choices are good play against a field, and a training test with them as the teacher follows. Under +0.07 against F would say the gain needs a model close to the real opponent; then the planner stays a play-time tool that must guess who it is playing, and is dropped as a teacher.
 Result (docs/results/2026-12-23-main-planner-mix.md): failed. D r47 +0.017 and +0.047, E r25 +0.051 and +0.073 (standard error 0.014) against D r43 and F r25. About three quarters of the planner's gain comes from predicting the particular opponent. Dropped as a teacher; at play time expect about 0.05 against an unknown opponent.
+
+## 2026-12-23: panel generation 3: sealed member M-r20 replaced by T-r4 (automatic)
+
+Sealed panel member M-r20 was saturated: the 3 best islands' newest nets beat it 0.73 on average (E 0.73, N 0.74, P 0.72). It is retired (it may join the pools again) and T-r4 is sealed in its place (the best islands' newest mains beat it 0.37); it leaves every pool from the next round. The panel rows from now on are generation 3. Queue job 0000-panel-extend-g3 plays the new member against the nets scored so far; expected: the order of the islands' newest nets does not change by more than 0.02. Rule (python/panel_members.py refresh --auto, run by the supervisor after a panel run): swap when the 3 best islands beat a member 0.70 on average, at most one swap per 40 island rounds.
+
+### 2026-12-23: a planner mode for the in-game bot
+Tags: NetPlanner.cs (in-game bot), PlanCore.cs (shared with the measurements), SelfPlayServer.cs (stand-ins also replace a built-in AI opponent in the copies); no training change
+Change: the bot can use the look-ahead planner between combats, off by default (docs/netbot.md). Decided by Cale after 0414a.
+
+### Hypothesis for 0415a-planner-vs-hard
+Job: D round 39, the net packaged with the bot, against Hard with and without the planner exactly as the bot runs it (two combats, 16 repeats, its own net on both seats of the copies), 2,048 games per arm, paired (standard error about 0.012). Expected: +0.03 to +0.08; D round 39 already wins about 0.78, and Hard plays unlike the net that stands in for it. Below 0 would say the mode makes the bot worse against an opponent unlike itself, and it should not be recommended against people either.

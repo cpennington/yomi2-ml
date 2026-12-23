@@ -48,6 +48,14 @@ var chars = YRulesGame.validCharactersForRandomSelect; var gems = YRulesGame.val
 // Optional 5th argument "clientgems": set the engine's gem list as the game client does with the expansion (8 gems),
 // to check the bot does not take its one-hot layout from it. Matches still use the 6 training gems.
 if (args.Length > 4 && args[4] == "clientgems") { YRulesGame.SetValidGemsForRandomSelect(YGemColorEx.AllAvailable(true)); Console.WriteLine("engine gem list set as in the client: " + string.Join(",", YRulesGame.validGemsForRandomSelect)); }
+// Optional "planner=<seconds>,<threads>[,<repeats>]": the planner mode, as in the game; every planned move is checked to be legal and the live game to be left untouched.
+NetPlanner planner = null;
+if (args.FirstOrDefault(a => a.StartsWith("planner=")) is { } pa)
+{
+    var q = pa[8..].Split(','); planner = new NetPlanner { Seconds = double.Parse(q[0], System.Globalization.CultureInfo.InvariantCulture), Threads = int.Parse(q[1]) };
+    if (q.Length > 2) planner.Repeats = int.Parse(q[2]);
+}
+var plans = new List<NetPlanner.Result>(); int illegal = 0, touched = 0;
 int wins = 0, done = 0, draws = 0; long decisions = 0; double netMs = 0; int stuck = 0;
 var lockObj = new object();
 Parallel.For(0, games, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
@@ -76,6 +84,16 @@ Parallel.For(0, games, new ParallelOptions { MaxDegreeOfParallelism = threads },
                 if (!Batch.IsLegal(d, m)) m = d.Moves.Contains("c_done") ? "c_done" : d.Moves[rng.Next(d.Moves.Count)];
             }
             else m = pick.Move;
+            if (planner != null)
+            {
+                string before = g.Serialize(); ulong rs = g.randomGen._rng._state;
+                var plan = planner.Plan(bot, g, pick, rng.Next());
+                if (plan != null)
+                {
+                    m = plan.Move;
+                    lock (lockObj) { plans.Add(plan); if (!d.Moves.Contains(m)) illegal++; if (g.Serialize() != before || g.randomGen._rng._state != rs) touched++; }
+                }
+            }
         }
         else
         {
@@ -96,3 +114,10 @@ Parallel.For(0, games, new ParallelOptions { MaxDegreeOfParallelism = threads },
 });
 double p = (double)wins / games;
 Console.WriteLine($"net vs Hard AI: {wins}/{games} = {p:F3} +- {Math.Sqrt(p * (1 - p) / games):F3}; no result {draws}; rescued {stuck}; {decisions / (double)games:F0} net decisions per game, {netMs / decisions:F2} ms each");
+if (planner != null && plans.Count > 0)
+{
+    var ms = plans.Select(x => x.Ms).OrderBy(x => x).ToList();
+    Console.WriteLine($"planner: {plans.Count} choices ({plans.Count / (double)games:F1} per game), {plans.Count(x => x.Changed) / (double)plans.Count:P1} changed, {plans.Average(x => x.Repeats):F1} repeats, " +
+                      $"{plans.Average(x => x.Moves):F0} moves looked ahead; seconds per choice median {ms[ms.Count / 2] / 1000:F2}, 90% {ms[ms.Count * 9 / 10] / 1000:F2}, longest {ms[^1] / 1000:F2}; " +
+                      $"{plans.Sum(x => x.Moves) / plans.Sum(x => x.Ms / 1000):F0} moves/s; copies failed {plans.Sum(x => x.Failed)} {plans.FirstOrDefault(x => x.Error != null)?.Error}; illegal {illegal}; live game changed {touched}");
+}

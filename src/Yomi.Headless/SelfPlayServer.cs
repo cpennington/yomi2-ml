@@ -202,12 +202,18 @@ public static class SelfPlayServer
             }
             return winner;
         }
+        // YOMI_MAIN_PLANNER=net:<combats,repeats,z>[,1|2]: the nets play the copies. The game waits while its copies' decisions go out in the frames' free rows (at most k rows a frame, at most k copies at a time).
+        // A fourth number: 1 = pick the move that looks worst (a control), 2 = the planning seat's own net plays both seats of the copies (the real opponent's net is not known to the planner),
+        // 3 = the opponent's seat is played by one of the hub's "models" nets, a different one per repeat; a fifth number says how many there are (net:2,16,2,3,4).
+        double[] netPlan = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } nps && nps.StartsWith("net:")
+            ? nps[4..].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray() : null;
         // Advance a game until a net seat must decide; returns that decision or null when the game is over.
         Actions.Decision Advance(Slot s)
         {
             while (true)
             {
                 var d = Actions.Legal(s.G);
+                bool net = d != null && (agents[d.Actor] == null || (s.Sim != null && netPlan.Length > 3 && netPlan[3] >= 2));   // in a plan's copies with stand-ins an agent (Hard) is played by a net too
                 if (d == null || d.Moves.Count == 0 || s.Moves >= maxMoves) return null;
                 if (s.Sim != null && s.Sim.Root.Plan.Stop(d, s.Sim.Openers)) { s.Sim.Stopped = true; return null; }
                 if (s.DeadTurn != s.G.turnNumber) { s.Dead.Clear(); s.DeadTurn = s.G.turnNumber; s.Toggles = 0; s.TurnMoves = 0; }
@@ -223,7 +229,7 @@ public static class SelfPlayServer
                         Apply(s, d, ma); continue;
                     }
                 }
-                if (agents[d.Actor] == null && s.TurnMoves >= turnBudget)
+                if (net && s.TurnMoves >= turnBudget)
                 {
                     if (!s.Rescued)
                     {
@@ -235,7 +241,7 @@ public static class SelfPlayServer
                     if (mb == "") return null;
                     Apply(s, d, mb); continue;
                 }
-                if (agents[d.Actor] == null)
+                if (net)
                 {
                     bool noToggle = s.Toggles >= maxToggles;
                     if (s.Sim != null && d.Moves.Count == 1) { Apply(s, d, d.Moves[0]); continue; }
@@ -255,11 +261,6 @@ public static class SelfPlayServer
         int plannerSeat = int.Parse(Environment.GetEnvironmentVariable("YOMI_COMBO_SEAT") is { Length: > 0 } csv ? csv : "-1");
         // YOMI_MAIN_PLANNER=<combats,repeats,z> (2026-12-22, measurements only): the look-ahead planner for the choices between combats, on the same seat.
         var ahead = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } mps && !mps.StartsWith("net:") ? MainAgent.Parse("main:" + mps, null) : null;
-        // =net:<combats,repeats,z>[,1|2]: the nets play the copies. The game waits while its copies' decisions go out in the frames' free rows (at most k rows a frame, at most k copies at a time).
-        // A fourth number: 1 = pick the move that looks worst (a control), 2 = the planning seat's own net plays both seats of the copies (the real opponent's net is not known to the planner),
-        // 3 = the opponent's seat is played by one of the hub's "models" nets, a different one per repeat; a fifth number says how many there are (net:2,16,2,3,4).
-        double[] netPlan = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } nps && nps.StartsWith("net:")
-            ? nps[4..].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray() : null;
         var copies = new List<Copy>();
         // The net that answers a decision: a seat (0, 1), or MainAgent.ModelBase + i for the hub's model i.
         int Player(Slot s, Actions.Decision d) => s.Sim == null || netPlan.Length <= 3 ? d.Actor

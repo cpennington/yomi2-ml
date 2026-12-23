@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <DefineConstants>$(DefineConstants);NO_JSON</DefineConstants>
+    <DefineConstants Condition="'$(SelfTest)' == 'true'">$(DefineConstants);SELFTEST</DefineConstants>
     <AssemblyName>YomiBot</AssemblyName>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <RootNamespace>Yomi.DropIn</RootNamespace>
@@ -20,6 +21,8 @@
   <ItemGroup>
     <Compile Include="..\Yomi.Headless\FullEncoder.cs" Link="Shared\FullEncoder.cs" />
     <Compile Include="..\Yomi.Headless\Actions.cs" Link="Shared\Actions.cs" />
+    <Compile Include="..\Yomi.Headless\PlanCore.cs" Link="Shared\PlanCore.cs" />
+    <Compile Include="..\Yomi.NetBot\NetPlanner.cs" Link="Shared\NetPlanner.cs" />
     <Compile Include="..\Yomi.NetBot\NetBot.cs" Link="Shared\NetBot.cs" />
     <Compile Include="..\Yomi.NetBot\BotHost.cs" Link="Shared\BotHost.cs" />
     <Compile Include="..\Yomi.NetBot\Polyfills.cs" Link="Shared\Polyfills.cs" />

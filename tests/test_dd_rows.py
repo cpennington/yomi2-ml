@@ -45,7 +45,7 @@ def test_history_links_to_the_write_up_and_has_no_body():
 def test_mix_shares_and_owners():
     r = R.mix("T", [(1, "hard", 10, 9), (2, "hard", 25, 20), (2, "exabT/r01-reader-exploiter/snapshot", 75, 30), (2, "x/base", 0, 0)], {"exabT": "T"})
     assert [(x["round"], x["owner"], x["share"]) for x in r if x["kind"] == "mix"] == [(1, "Hard AI", 1.0), (2, "Hard AI", 0.25), (2, "base nets", 0.0), (2, "own exploiters", 0.75)]
-    assert [x["win_rate"] for x in r if x["kind"] == "mix_opponent"] == [0.8, 0.4]
+    assert [x["win_rate"] for x in r if x["kind"] == "mix_opponent"] == [0.9, 0.8, 0.4]
 
 
 def test_games_are_not_counted_twice():
@@ -53,3 +53,15 @@ def test_games_are_not_counted_twice():
     get = lambda **k: [x for x in r if all(x.get(a) == b for a, b in k.items())]
     assert get(kind="char_pair", games_type="all", character="B")[0]["win_rate"] == 0.4 and get(kind="char_pair", games_type="self-play", character="A")[0]["games"] == 2
     assert get(kind="character", character="A")[0]["seats"] == 10 and get(kind="gem", gem="Red")[0]["win_rate"] == 0.75 and get(kind="char_gem", character="A")[0]["diff"] == 0
+
+
+def test_panel_parts_hold_every_round_once():
+    row = lambda rnd, net, t, w: dict(series=True, round=rnd, net=net, t=t, hard=0.8, opp={"vs E-r14": 0.5}, by_char={"c": {"Jaina": [w, 10]}, "g": {}})
+    r = [x for x in R.panel("T", [row(1, "best", 1, 5), row(1, "ema", 2, 6), row(2, "best", 3, 7), dict(row(2, "best", 4, 0), by_char=None)]) if x["kind"] == "panel_part"]
+    assert [(x["round"], x["win_rate"]) for x in r] == [(1, 0.6), (2, 0.7)]
+
+
+def test_shared_exploiters_name_their_islands():
+    c = dict(gen=1, chunk=2, status="training", targets=["F", "I"], iters=500, win_rate=0.5, t=1, per_target={"F": 0.4})
+    a, b = R.shared({"exploiters": [{"k": "2", "chunks": [c]}]})
+    assert a["island"] == ["F", "I"] and a["targets"] == "F, I" and b["island"] == b["target"] == "F"

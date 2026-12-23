@@ -53,8 +53,8 @@ def shared(x):
     for e in x["exploiters"]:
         for c in e["chunks"]:
             key = dict(exploiter=int(e["k"]), generation=c["gen"], chunk=c["chunk"])
-            out.append(flat("shared_exploiter", **key, status=c["status"], targets=", ".join(c["targets"]), iters=c["iters"], win_rate=c["win_rate"], t=int(c["t"]) if c["t"] else None))
-            out += [flat("shared_target", **key, target=I, win_rate=v) for I, v in (c["per_target"] or {}).items()]
+            out.append(flat("shared_exploiter", **key, status=c["status"], targets=", ".join(c["targets"]), island=list(c["targets"]), iters=c["iters"], win_rate=c["win_rate"], t=int(c["t"]) if c["t"] else None))
+            out += [flat("shared_target", **key, target=I, island=I, win_rate=v) for I, v in (c["per_target"] or {}).items()]
     return out
 
 
@@ -180,22 +180,21 @@ def owner(opp, letters):
 
 
 def mix(I, played, letters):
-    """played: [(round, opponent, games, wins)] of the island's mains. kinds mix (games by owner, every round) and mix_opponent (each opponent of the latest round)."""
+    """played: [(round, opponent, games, wins)] of the island's mains. kinds mix (games by owner) and mix_opponent (each opponent), every round."""
     tot, own = {}, {}
     for r, o, n, w in played:
         k = owner(o, letters); k = "own " + k.split(" ", 1)[1] if k.split(" ")[0] == I and k != "Hard AI" else k
         tot[r] = tot.get(r, 0) + n; own[r, k] = own.get((r, k), 0) + n
     out = [flat("mix", island=I, round=r, owner=k, games=int(n), share=n / tot[r]) for (r, k), n in sorted(own.items()) if tot[r]]
-    last = max(tot, default=None)
     for r, o, n, w in played:
-        if r == last and n:
+        if n:
             k = owner(o, letters); k = "own " + k.split(" ", 1)[1] if k.split(" ")[0] == I and k != "Hard AI" else k
             out.append(flat("mix_opponent", island=I, round=r, opponent=o, owner=k, games=int(n), share=n / tot[r], win_rate=w / n))
     return out
 
 
 def panel(I, rows):
-    """rows: the "panel" list of dashboard.island_detail. kinds panel_opponent (newest row per net of the round series) and panel_part (by character and gem, newest round that has them)."""
+    """rows: the "panel" list of dashboard.island_detail. kinds panel_opponent (newest row per net of the round series) and panel_part (by character and gem, the newest row of every round that has them)."""
     new = {}
     for r in rows:
         if r.get("series") and r.get("round") is not None:
@@ -204,9 +203,11 @@ def panel(I, rows):
     for (rnd, net), r in sorted(new.items(), key=lambda x: (x[0][0], str(x[0][1]))):
         opp = {"Hard AI": r.get("hard"), **{k[3:]: v for k, v in r["opp"].items() if k.startswith("vs ")}}
         out += [flat("panel_opponent", island=I, round=rnd, net=net, opponent=o, win_rate=v) for o, v in opp.items() if v is not None]
-    have = [r for r in new.values() if r.get("by_char")]
-    if have:
-        r = max(have, key=lambda r: (r["round"], r["t"]))
+    have = {}
+    for r in rows:   # a later row of a net can lack them: a new panel generation only adds the new opponents
+        if r.get("series") and r.get("round") is not None and r.get("by_char") and (r["round"] not in have or r["t"] > have[r["round"]]["t"]):
+            have[r["round"]] = r
+    for _, r in sorted(have.items()):
         for part, t in (("character", "c"), ("gem", "g")):
             out += [flat("panel_part", island=I, round=r["round"], part=part, name=n, win_rate=w / g, games=int(g)) for n, (w, g) in r["by_char"][t].items() if g]
     return out

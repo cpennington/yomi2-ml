@@ -41,9 +41,45 @@ public sealed class NetBot
                              $"{na} actions; no-backout {noBackout}, turn budget {turnBudget}";
 
     // Per-game state (one match at a time in the client; the headless check keeps one bot per game).
-    readonly HashSet<string> dead = new();
-    int turn = -1, turnMoves, toggles;
-    string prevKey; int prevActor = -1;
+    readonly Rules rules = new();
+
+    /// <summary>The per-turn play rules' memory of one game: dead ends, Bare Your Soul toggles, moves this turn. The look-ahead planner gives every copy of the game its own.</summary>
+    internal sealed class Rules
+    {
+        public readonly HashSet<string> Dead = new();
+        public int Turn = -1, TurnMoves, Toggles;
+        string prevKey; int prevActor = -1;
+
+        public Rules Clone()
+        {
+            var c = new Rules { Turn = Turn, TurnMoves = TurnMoves, Toggles = Toggles, prevKey = prevKey, prevActor = prevActor };
+            foreach (var k in Dead) c.Dead.Add(k);
+            return c;
+        }
+
+        public void Reset() { Dead.Clear(); Turn = -1; TurnMoves = 0; Toggles = 0; prevKey = null; prevActor = -1; }
+
+        void NewTurn(int t)
+        {
+            if (t < Turn) Reset();   // a new match
+            if (t != Turn) { Dead.Clear(); Turn = t; TurnMoves = 0; Toggles = 0; }
+        }
+
+        /// <summary>A decision is reached: the last move is a dead end if its only follow-up is backing out.</summary>
+        public void Enter(Actions.Decision d, int turnNumber)
+        {
+            NewTurn(turnNumber);
+            if (prevKey != null && prevActor == d.Actor && OnlyBackOut(d.Moves)) Dead.Add(prevKey);
+        }
+
+        public void Observe(string phase, string move, int actor, int turnNumber)
+        {
+            NewTurn(turnNumber);
+            TurnMoves++;
+            if (move.StartsWith("c_toggle_")) Toggles++;
+            prevKey = phase + "|" + move; prevActor = actor;
+        }
+    }
 
     public NetBot(string dir) : this(name => File.OpenRead(Path.Combine(dir, name))) { }
 
@@ -214,19 +250,15 @@ public sealed class NetBot
         moves.Count > 0 && moves.All(m => m.EndsWith("c_cancel") || m.EndsWith("c_undo"));
 
     /// <summary>Forget the per-game state (call at the start of a match).</summary>
-    public void Reset() { dead.Clear(); turn = -1; turnMoves = 0; toggles = 0; prevKey = null; prevActor = -1; }
-
-    void NewTurn(int t)
-    {
-        if (t < turn) Reset();   // a new match
-        if (t != turn) { dead.Clear(); turn = t; turnMoves = 0; toggles = 0; }
-    }
+    public void Reset() => rules.Reset();
 
     public sealed class Pick
     {
         public string Move; public float Value; public float Prob; public int Legal; public int TurnMoves;
         /// <summary>Past the turn budget: the built-in AI makes this decision (Move is null).</summary>
         public bool Rescue;
+        /// <summary>For the look-ahead planner: the decision with the moves the play rules leave, and the rules' memory at it.</summary>
+        internal Actions.Decision Decision; internal Rules Rules;
     }
 
     /// <summary>The move for player <paramref name="actor"/> in game <paramref name="g"/>, or null if it is not that
@@ -235,8 +267,16 @@ public sealed class NetBot
     {
         var d = Actions.Legal(g);
         if (d == null || d.Moves.Count == 0 || d.Actor != actor) return null;
-        NewTurn(g.turnNumber);
-        if (prevKey != null && prevActor == d.Actor && OnlyBackOut(d.Moves)) dead.Add(prevKey);
+        rules.Enter(d, g.turnNumber);
+        var pick = Choose(g, d, rules, rng);
+        pick.Rules = rules.Clone();
+        return pick;
+    }
+
+    /// <summary>The move for the decision d (already entered in the rules st). Reads the network only, so copies of a game can be played on several threads.</summary>
+    internal Pick Choose(YRulesGame g, Actions.Decision d, Rules st, Random rng)
+    {
+        var dead = st.Dead; int turnMoves = st.TurnMoves, toggles = st.Toggles;
         if (turnMoves >= turnBudget) return new Pick { Rescue = true, Legal = d.Moves.Count, TurnMoves = turnMoves };
         bool noToggle = toggles >= maxToggles;
         if (dead.Count > 0 || noToggle || noBackout)
@@ -265,17 +305,14 @@ public sealed class NetBot
             prob = (float)(p[pick] / z);
         }
         move ??= d.Moves[rng.Next(d.Moves.Count)];
-        return new Pick { Move = move, Value = value, Prob = prob, Legal = d.Moves.Count, TurnMoves = turnMoves };
+        return new Pick { Move = move, Value = value, Prob = prob, Legal = d.Moves.Count, TurnMoves = turnMoves, Decision = d };
     }
 
     /// <summary>A move about to be played in the game (by anyone), with the turn number before it.</summary>
     public void Observe(string phase, string move, int actor, int turnNumber)
     {
-        NewTurn(turnNumber);
         int bar = move.LastIndexOf('|');   // client prefixes such as "m1|"
         if (bar >= 0) move = move.Substring(bar + 1);
-        turnMoves++;
-        if (move.StartsWith("c_toggle_")) toggles++;
-        prevKey = phase + "|" + move; prevActor = actor;
+        rules.Observe(phase, move, actor, turnNumber);
     }
 }

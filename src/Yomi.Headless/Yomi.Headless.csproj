@@ -41,4 +41,8 @@
     <Reference Include="UnityEngine.CoreModule" HintPath="$(YomiManagedDir)\UnityEngine.CoreModule.dll" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Yomi.NetBotCheck" />
+  </ItemGroup>
+
 </Project>

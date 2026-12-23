@@ -52,11 +52,32 @@ def pe_exports(path):
     return out
 
 
+def run_host(a, build, dll, name, env=None):
+    """Runs the drop-in in native/dropin/testhost.c (the game's Mono and Managed folder, nothing written there); its exit code."""
+    tdir = os.path.join(build, name)
+    os.makedirs(tdir, exist_ok=True)
+    shutil.copy2(dll, os.path.join(tdir, "winhttp.dll"))
+    subprocess.run([sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-O1", "-o", os.path.join(tdir, "Yomi2.exe"),
+                    os.path.join(ROOT, "native", "dropin", "testhost.c")], check=True)
+    return subprocess.run([os.path.join(tdir, "Yomi2.exe"), a.game, "90"], cwd=tdir, env={**os.environ, **(env or {})}).returncode
+
+
+def selftest(a, build, dll):
+    import json
+    data = os.path.join(build, "selftest-data"); os.makedirs(data, exist_ok=True)
+    for f in ("cards.csv", "version.txt"):
+        shutil.copy2(os.path.join(ROOT, "dumps", f), data)
+    with open(os.path.join(data, "characters.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n\n".join("\n".join(f"{k}={v}" for k, v in c.items() if isinstance(v, (int, str))) for c in json.load(open(os.path.join(ROOT, "dumps", "characterInfos.json"), encoding="utf-8"))))
+    print("self test exit code", run_host(a, build, dll, "selftest", {"YOMI_SELFTEST_DIR": data}))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--net", default=os.path.join(ROOT, "data", "netbot", "E-r23"), help="folder from export_netbot.py")
     ap.add_argument("--out", default=os.path.join(ROOT, "data", "netbot", "dist"))
     ap.add_argument("--test", action="store_true", help="also run native/dropin/testhost.c on the game's Mono (no change to the game folder)")
+    ap.add_argument("--selftest", action="store_true", help="a separate build that plays part of a game with the planner mode on in the game's Mono, and reports its speed; nothing goes to --out")
     ap.add_argument("--game", default=game_dir(), help="the Yomi 2 folder (default: game.local.props from setup_game.py)")
     ap.add_argument("--winhttp", default=os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "winhttp.dll"))
     a = ap.parse_args()
@@ -65,7 +86,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
 
     net = os.path.abspath(a.net)
-    subprocess.run(["dotnet", "build", os.path.join(ROOT, "src", "Yomi.DropIn"), "-c", "Release", f"-p:NetDir={net}", "-nologo", "-v:q"], check=True)
+    subprocess.run(["dotnet", "build", os.path.join(ROOT, "src", "Yomi.DropIn"), "-c", "Release", f"-p:NetDir={net}", f"-p:SelfTest={str(a.selftest).lower()}", "-nologo", "-v:q"], check=True)
     payload = os.path.join(ROOT, "src", "Yomi.DropIn", "bin", "Release", "netstandard2.1", "YomiBot.dll")
 
     names = pe_exports(a.winhttp)
@@ -87,6 +108,8 @@ def main():
     cmd = [sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-shared", "-O2", "-s",
            "-o", dll, os.path.join(ROOT, "native", "dropin", "loader.c"), os.path.join(build, "exports.c")]
     subprocess.run(cmd, check=True)
+    if a.selftest:
+        return selftest(a, build, dll)
     shutil.copy2(dll, os.path.join(a.out, "winhttp.dll"))
     src = open(os.path.join(net, "source.txt")).read().split("\n")[0] if os.path.exists(os.path.join(net, "source.txt")) else net
     with open(os.path.join(a.out, "README.txt"), "w", newline="\r\n") as f:
@@ -102,15 +125,12 @@ def main():
                 "  UnfairLifeBonus = false       (no 20% extra life on Unfair)\n"
                 "  Temperature = 0.5             (1 = as trained; lower = more predictable)\n"
                 "  Enabled = false\n"
+                "  Planner = true                (planner mode: stronger between combats, thinks up to PlannerSeconds)\n"
+                "  PlannerSeconds = 4            (longest think per choice)\n"
+                "  PlannerThreads = 0            (0 = half the processor's threads, at most 8)\n"
                 f"\nNetwork: {os.path.basename(os.path.dirname(src))}/{os.path.basename(src)}\n")
     if a.test:
-        tdir = os.path.join(build, "test")
-        os.makedirs(tdir, exist_ok=True)
-        shutil.copy2(dll, os.path.join(tdir, "winhttp.dll"))
-        subprocess.run([sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-O1", "-o", os.path.join(tdir, "Yomi2.exe"),
-                        os.path.join(ROOT, "native", "dropin", "testhost.c")], check=True)
-        r = subprocess.run([os.path.join(tdir, "Yomi2.exe"), a.game, "60"], cwd=tdir)
-        print("test host exit code", r.returncode)
+        print("test host exit code", run_host(a, build, dll, "test"))
     print(f"{len(names)} winhttp exports, payload {os.path.getsize(payload):,} bytes -> {os.path.join(a.out, 'winhttp.dll')} "
           f"({os.path.getsize(dll):,} bytes)")
 

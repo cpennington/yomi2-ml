@@ -15,6 +15,10 @@ public static class BotHost
     public static bool Enabled = true, AllowCareer, UnfairLifeBonus = true, LogMoves = true;
     public static string ReplaceLevel = "Hard";
     public static float Temperature = 1f;
+    /// <summary>The planner mode: null = off. Settings: Planner, PlannerSeconds, PlannerThreads (0 = half the processor's threads, at most 8).</summary>
+    public static NetPlanner Planner;
+    public static void SetPlanner(bool on, double seconds, int threads) =>
+        Planner = on ? new NetPlanner { Seconds = Math.Max(0.5, Math.Min(60, seconds)), Threads = threads > 0 ? Math.Min(threads, Environment.ProcessorCount) : NetPlanner.DefaultThreads } : null;
     public static Action<string> Info = _ => { }, Warn = _ => { }, Error = _ => { };
     internal static readonly object Gate = new();
     internal static readonly Random Rng = new();
@@ -100,9 +104,24 @@ static class AIMovePatch
             if (BotHost.LogMoves)
                 BotHost.Info($"turn {__instance.turnNumber} p{forPlayerIdx} {__instance.phaseStack[__instance.phaseStack.Count - 1].Id()}: " +
                              $"{pick.Move} (p={pick.Prob:F2}, of {pick.Legal}; value {pick.Value:+0.00;-0.00})");
-            __instance.curMove = pick.Move;
+            string move = pick.Move;
+            var planner = BotHost.Planner;
+            if (planner != null)
+                try   // outside the lock (the UI thread takes it when a move is played); the client asks for AI moves on a worker thread, on a copy of the game
+                {
+                    var plan = planner.Plan(BotHost.Bot, __instance, pick, Environment.TickCount);
+                    if (plan != null)
+                    {
+                        move = plan.Move;
+                        if (BotHost.LogMoves)
+                            BotHost.Info($"planner: {(plan.Changed ? "plays " + plan.Move + " instead" : "same move")} ({plan.Repeats} repeats, {plan.Moves} moves looked ahead, {plan.Ms / 1000:F1} s)");
+                        if (plan.Failed > 0) BotHost.Warn($"planner: {plan.Failed} copies failed, last: {plan.Error}");
+                    }
+                }
+                catch (Exception e) { BotHost.Error($"planner error, the network's own move is played: {e}"); move = pick.Move; }
+            __instance.curMove = move;
             __instance.curMovePlayerIdx = forPlayerIdx;
-            __result = pick.Move;
+            __result = move;
             return false;
         }
         catch (Exception e)

@@ -21,10 +21,14 @@ public sealed class Plugin : BaseUnityPlugin
         var career = Config.Bind("General", "AllowCareer", false, "Also play in Career mode (off: single matches vs CPU only).");
         var temp = Config.Bind("General", "Temperature", 1f, "Softmax temperature. 1 = as trained (mixed play); lower = more predictable.");
         var log = Config.Bind("General", "LogMoves", true, "Write each network move to the BepInEx log.");
+        var plan = Config.Bind("Planner", "Planner", false, "Planner mode: at choices between combats the bot plays every option out in its head and thinks for a few seconds. Stronger, slower.");
+        var secs = Config.Bind("Planner", "PlannerSeconds", 4f, "Longest think per choice, in seconds.");
+        var threads = Config.Bind("Planner", "PlannerThreads", 0, "Processor threads the planner uses. 0 = half of them, at most 8.");
         void Sync()
         {
             BotHost.Enabled = enabled.Value; BotHost.ReplaceLevel = level.Value; BotHost.UnfairLifeBonus = bonus.Value;
             BotHost.AllowCareer = career.Value; BotHost.Temperature = temp.Value; BotHost.LogMoves = log.Value;
+            BotHost.SetPlanner(plan.Value, secs.Value, threads.Value);
         }
         Sync();
         Config.SettingChanged += (_, _) => Sync();

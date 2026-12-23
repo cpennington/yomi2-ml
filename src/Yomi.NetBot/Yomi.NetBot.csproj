@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="..\Yomi.Headless\FullEncoder.cs" Link="Shared\FullEncoder.cs" />
     <Compile Include="..\Yomi.Headless\Actions.cs" Link="Shared\Actions.cs" />
+    <Compile Include="..\Yomi.Headless\PlanCore.cs" Link="Shared\PlanCore.cs" />
   </ItemGroup>
 
   <!-- Compile-time only: BepInEx and Harmony come from the BepInEx install, the game's assemblies from the game. -->

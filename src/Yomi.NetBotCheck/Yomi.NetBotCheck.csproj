@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Yomi.Headless\Yomi.Headless.csproj" />
     <Compile Include="..\Yomi.NetBot\NetBot.cs" Link="NetBot.cs" />
+    <Compile Include="..\Yomi.NetBot\NetPlanner.cs" Link="NetPlanner.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -13,10 +13,8 @@ namespace Yomi.Headless;
 /// When I am the defender, the opponent has already committed face down; the search starts from a snapshot
 /// taken just before that commit, so its card is redrawn like the rest of its hand.
 /// </summary>
-public sealed class OpenerSearch
+public sealed partial class OpenerSearch   // Determinize: PlanCore.cs
 {
-    public const string FirstOpener = "25", SecondOpener = "26";
-
     readonly FullEncoder enc;
     public OpenerSearch(FullEncoder enc) { this.enc = enc; }
 
@@ -156,49 +154,5 @@ public sealed class OpenerSearch
     {
         double z = 0; foreach (var v in r) z += v;
         for (int i = 0; i < r.Length; i++) p[i] = z > 0 ? r[i] / z : 1.0 / r.Length;
-    }
-
-    /// <summary>
-    /// A copy of the game with what <paramref name="me"/> cannot see redrawn: the opponent's hand cards that
-    /// were never revealed, plus the opponent's deck, are shuffled together and dealt back in the same sizes;
-    /// my own deck order is shuffled too.
-    /// </summary>
-    /// <param name="z">Hand guesser (Belief): a card of rank r goes to the hand with weight exp(z[r]); null: uniform.</param>
-    public static YRulesGame Determinize(YRulesGame g, int me, Random rng, double[] z = null)
-    {
-        var c = g.Clone();
-        var opp = c.players[1 - me];
-        var known = opp.revealedHandCards.Select(x => x.RankSuit()).GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
-        var keep = new List<CardInstance>(); var pool = new List<CardInstance>();
-        foreach (var card in opp.Hand)
-        {
-            string rs = card.RankSuit();
-            if (known.TryGetValue(rs, out int n) && n > 0) { known[rs] = n - 1; keep.Add(card); }
-            else pool.Add(card);
-        }
-        int handSize = opp.Hand.Count;
-        pool.AddRange(opp.Deck);
-        Shuffle(pool, rng);
-        if (z != null)
-        {
-            // weighted draw without replacement (Efraimidis-Spirakis): the hand is the cards with the largest keys
-            var keys = pool.Select(cd => { int r = (int)cd.data.rank; double w = Math.Exp(r < z.Length ? z[r] : 0);
-                                          return Math.Log(1 - rng.NextDouble()) / w; }).ToArray();
-            var order = Enumerable.Range(0, pool.Count).OrderByDescending(i => keys[i]).ToArray();
-            pool = order.Select(i => pool[i]).ToList();
-            int h = handSize - keep.Count;
-            var rest = pool.Skip(h).ToList(); Shuffle(rest, rng);
-            pool = pool.Take(h).Concat(rest).ToList();
-        }
-        opp.Hand.Clear(); opp.Hand.AddRange(keep); opp.Hand.AddRange(pool.Take(handSize - keep.Count));
-        opp.Deck.Clear(); opp.Deck.AddRange(pool.Skip(handSize - keep.Count));
-        Shuffle(c.players[me].Deck, rng);
-        c.UpdateCachedLegalCards();
-        return c;
-    }
-
-    static void Shuffle<T>(List<T> l, Random rng)
-    {
-        for (int i = l.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (l[i], l[j]) = (l[j], l[i]); }
     }
 }

@@ -9,8 +9,9 @@ namespace Yomi.Headless;
 /// (docs/results/2026-12-20-ledger.md); a won or lost game counts +-1000. The copies have the cards the player cannot see redrawn (OpenerSearch.Determinize), so nothing hidden is used.
 /// All other decisions go to the inner agent. Agent names: "combo" (the ledger's prices), "combo:damage" (life only), "combo:hand,meter,knockdown,edge" (own prices).
 /// </summary>
-public sealed class ComboAgent(IAgent inner, double hand, double meter, double knockdown, double edge) : IAgent
+public sealed partial class ComboAgent(IAgent inner, double hand, double meter, double knockdown, double edge) : IAgent
 {
+    readonly StatePrices prices = new(hand, meter, knockdown, edge);
     const int MaxNodes = 3000;
     /// <summary>Totals over all planners of the process, for the measurement: decisions planned, moves tried, lines cut off by MaxNodes, choices that differ from the inner agent's.</summary>
     public static long Planned, Nodes, Cut, Differ;
@@ -22,8 +23,6 @@ public sealed class ComboAgent(IAgent inner, double hand, double meter, double k
         if (p.Length != 4) throw new ArgumentException($"combo planner prices '{a}': need hand,meter,knockdown,edge");
         return new ComboAgent(inner, p[0], p[1], p[2], p[3]);
     }
-
-    public static bool IsCombo(Actions.Decision d) => d.Phase is "31" or "32";
 
     public string Choose(YRulesGame g, Actions.Decision d, Random rng) => Plan(g, d, inner.Choose(g, d, rng));
 
@@ -54,18 +53,9 @@ public sealed class ComboAgent(IAgent inner, double hand, double meter, double k
         var c = new YRulesGame(g, false, false);
         try { c.HandleMove(move, me, false, out _); } catch { return double.NegativeInfinity; }
         var e = Actions.Legal(c);
-        if (e == null || e.Moves.Count == 0 || e.Actor != me || !IsCombo(e)) return Score(c, me, e == null);
+        if (e == null || e.Moves.Count == 0 || e.Actor != me || !IsCombo(e)) return prices.Score(c, me, e == null);
         double best = double.NegativeInfinity;
         foreach (var m in Options(e)) best = Math.Max(best, After(c, e, m, ref left));
         return best;
     }
-
-    /// <summary>The state in life points for <paramref name="me"/>; a finished game counts plus or minus <paramref name="win"/>.</summary>
-    internal double Score(YRulesGame c, int me, bool over, double win = 1000)
-    {
-        if (over) { try { return c.GetWinnerPlayerIdx() == me ? win : -win; } catch { } }
-        return Side(c.players[me]) - Side(c.players[1 - me]) + (c.players[1 - me].isKnockedDown ? knockdown : 0) - (c.players[me].isKnockedDown ? knockdown : 0);
-    }
-
-    double Side(YPlayer p) => p.life + hand * p.Hand.Count + meter * p.superMeter + edge * p.hasTheEdgeForCombats;
 }

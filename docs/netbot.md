@@ -112,3 +112,20 @@ the old export wins 0.270 vs Hard (256 games); exports now carry the training or
 (`F`), and NetBot refuses a different width: 0.723 under the same conditions (`Yomi.NetBotCheck ... Hard clientgems`).
 The headless training harness was not affected. Orange and Diamond gems were never seen in training (they encode as
 Red).
+
+## Planner mode (2026-12-23)
+
+Off by default. With `Planner = true` (in `YomiBot.ini`, or the BepInEx config's `Planner` section) the bot does not play its first idea at a choice between combats (draws, discards, power-ups,
+abilities; not the combat cards, not combos). It plays every legal move on in 16 copies of the game through the next two combats, with the cards it cannot see redrawn and its own network on both
+seats, and takes another move only when that one ends better by two standard errors in the ledger's prices (`src/Yomi.NetBot/NetPlanner.cs`; the measuring version is in the game workers).
+
+- `PlannerSeconds` (default 4): longest think per choice. A repeat not finished in time is dropped for every move; under 6 full repeats the network's own move is played.
+- `PlannerThreads` (default 0 = half the processor's threads, at most 8), at lower priority. The client asks for AI moves on a worker thread, so the picture keeps running.
+- The log says for each planned choice whether the move changed, the repeats and the time. Any error plays the network's own move.
+
+Checks: `Yomi.NetBotCheck.exe data\netbot\D-r39 2 1 Hard planner=4,8` plays games with it and reports time per choice, illegal moves and changes to the live game (must be 0).
+`python\build_dropin.py --net data\netbot\D-r39 --selftest` plays part of a game in the game's own Mono runtime: 1.4 s per choice on average, 2.5 s at most, with 8 threads on the
+Ryzen 7 5800XT while training ran. Each player has about 25 to 40 such choices a game.
+
+Strength (headless, D round 47 and E round 25 with their own net as the model of the opponent): +0.05 against F round 25, +0.11 and +0.17 against D round 43
+(docs/results/2026-12-22-main-planner-own-net.md). Against Hard: job 0415a. Against people: not measured.

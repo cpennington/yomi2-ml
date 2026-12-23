@@ -10,7 +10,7 @@ namespace Yomi.DropIn;
 /// Started by the drop-in winhttp.dll (native/dropin/loader.c) once the game's Mono runtime has loaded
 /// Assembly-CSharp: loads the embedded network, applies the patches in BotHost, and logs to YomiBot.log next to
 /// Yomi2.exe. Optional settings in YomiBot.ini next to Yomi2.exe (name = value lines, same names as the BepInEx config):
-/// Enabled, ReplaceLevel, UnfairLifeBonus, AllowCareer, Temperature, LogMoves.
+/// Enabled, ReplaceLevel, UnfairLifeBonus, AllowCareer, Temperature, LogMoves, Planner, PlannerSeconds, PlannerThreads.
 /// </summary>
 public static class Entry
 {
@@ -37,9 +37,13 @@ public static class Entry
             BotHost.Info = m => Log("info", m); BotHost.Warn = m => Log("warn", m); BotHost.Error = m => Log("error", m);
             ReadSettings(Path.Combine(root, "YomiBot.ini"));
             Log("info", $"settings: Enabled={BotHost.Enabled} ReplaceLevel={BotHost.ReplaceLevel} UnfairLifeBonus={BotHost.UnfairLifeBonus} " +
-                        $"AllowCareer={BotHost.AllowCareer} Temperature={BotHost.Temperature} LogMoves={BotHost.LogMoves}");
+                        $"AllowCareer={BotHost.AllowCareer} Temperature={BotHost.Temperature} LogMoves={BotHost.LogMoves} " +
+                        (BotHost.Planner is { } p ? $"Planner=true ({p.Seconds} s, {p.Threads} threads)" : "Planner=false"));
             var bot = new NetBot.NetBot(name => me.GetManifestResourceStream("bot/" + name) ?? throw new FileNotFoundException("embedded " + name));
             Log("info", "network: " + bot.Summary);
+#if SELFTEST
+            SelfTest.Run(bot, m => Log("info", m));
+#endif
             BotHost.Bot = bot;
             Patch();
             Log("info", "patched; the network plays the CPU seat in offline single matches at " + BotHost.ReplaceLevel);
@@ -81,6 +85,7 @@ public static class Entry
     static void ReadSettings(string path)
     {
         if (!File.Exists(path)) return;
+        bool plan = false; double seconds = 4; int threads = 0;
         foreach (var raw in File.ReadAllLines(path))
         {
             string line = raw.Trim();
@@ -97,9 +102,13 @@ public static class Entry
                 case "allowcareer": BotHost.AllowCareer = B(); break;
                 case "temperature": BotHost.Temperature = float.Parse(v, CultureInfo.InvariantCulture); break;
                 case "logmoves": BotHost.LogMoves = B(); break;
+                case "planner": plan = B(); break;
+                case "plannerseconds": seconds = double.Parse(v, CultureInfo.InvariantCulture); break;
+                case "plannerthreads": threads = int.Parse(v, CultureInfo.InvariantCulture); break;
                 default: Log("warn", $"YomiBot.ini: unknown setting {k}"); break;
             }
         }
+        BotHost.SetPlanner(plan, seconds, threads);
     }
 
     static void Log(string level, string msg)
