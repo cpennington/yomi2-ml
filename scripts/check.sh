@@ -72,6 +72,8 @@ if $T/bin-src/Yomi.Headless.exe encbench --games 100 > $T/encbench.log 2>&1; the
 else bad "encbench: $(tail -1 $T/encbench.log)"; fi
 if YOMI_SPEED_INPUTS=1 $T/bin-src/Yomi.Headless.exe encbench --games 100 > $T/encbench-speed.log 2>&1; then ok "speed block: $(tail -1 $T/encbench-speed.log)"
 else bad "encbench speed block: $(tail -1 $T/encbench-speed.log)"; fi
+if YOMI_SPEED_INPUTS=1 YOMI_OPTION_INPUTS=1 $T/bin-src/Yomi.Headless.exe encbench --games 100 > $T/encbench-option.log 2>&1; then ok "option inputs: $(tail -1 $T/encbench-option.log)"
+else bad "encbench option inputs: $(tail -1 $T/encbench-option.log)"; fi
 
 step "replaycheck: the reference replay"
 if [ -f "$REPLAY" ]; then

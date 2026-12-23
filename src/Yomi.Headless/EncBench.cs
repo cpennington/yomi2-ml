@@ -9,6 +9,29 @@ namespace Yomi.Headless;
 /// </summary>
 public static class EncBench
 {
+    static long optN, optBad;
+    static readonly double[] optSum = new double[FullEncoder.OptionKinds];
+    /// <summary>The option inputs against a second calculation: counts by rank and binomials, C(n-k, h) / C(n, h) for "holds none".</summary>
+    static void CheckOptions(YPlayer opp, bool hid)
+    {
+        var x = new float[FullEncoder.OptionBlock]; FullEncoder.Options(opp, hid, x, 0);
+        var unseen = opp.Hand.Concat(opp.Deck).Concat(opp.ShenanigansCards).Concat(hid ? opp.Table : []).Select(c => c.data).ToList();
+        var left = unseen.GroupBy(d => d.rank).ToDictionary(q => q.Key, q => q.Count());
+        foreach (var c in opp.revealedHandCards) if (left.TryGetValue(c.data.rank, out int m) && m > 0) left[c.data.rank] = m - 1;
+        int n = left.Values.Sum(), h = Math.Clamp(opp.Hand.Count - opp.revealedHandCards.Count + (hid ? opp.Table.Count : 0), 0, n);
+        static double LogC(int a, int b) { double s = 0; for (int i = 1; i <= b; i++) s += Math.Log(a - b + i) - Math.Log(i); return s; }
+        optN++;
+        for (int kind = 0; kind < FullEncoder.OptionKinds; kind++)
+        {
+            int k = left.Where(q => FullEncoder.IsOption(unseen.First(d => d.rank == q.Key), kind)).Sum(q => q.Value);
+            double p = opp.revealedHandCards.Any(c => FullEncoder.IsOption(c.data, kind)) ? 1 : n - k < h ? 1 : 1 - Math.Exp(LogC(n - k, h) - LogC(n, h));
+            optSum[kind] += p;
+            double l = p >= 1 ? 1 : p <= 1e-12 ? -1 : Math.Clamp(Math.Log(p / (1 - p)), -6, 6) / 6;
+            if (Math.Abs(x[kind] - p) > 1e-5 || Math.Abs(x[FullEncoder.OptionKinds + kind] - l) > 1e-4)
+                if (optBad++ < 10) Console.WriteLine($"option input {kind}: {x[kind]} {x[FullEncoder.OptionKinds + kind]}, check {p} {l} (n {n} h {h} k {k})");
+        }
+    }
+
     public static int Run(IReadOnlyDictionary<string, string> opts, Func<int, MatchSetup> setup, string repoRoot)
     {
         int games = int.Parse(opts.GetValueOrDefault("games", "200"));
@@ -34,6 +57,7 @@ public static class EncBench
                 if (d == null || d.Moves.Count == 0) break;
                 for (int view = 0; view < 2; view++)
                 {
+                    if (FullEncoder.OptionInputs) CheckOptions(g.players[1 - view], g.IsOppTableFaceDown());
                     if (speedOnly)
                     {
                         var self = g.players[view]; var opp = g.players[1 - view]; bool hid = g.IsOppTableFaceDown();
@@ -78,6 +102,7 @@ public static class EncBench
             }
         }
         Console.WriteLine($"{n} encodings, {bad} differ; ref {tRef.Elapsed.TotalMilliseconds * 1000 / n:F2} us, new {tNew.Elapsed.TotalMilliseconds * 1000 / n:F2} us each");
-        return bad == 0 ? 0 : 1;
+        if (FullEncoder.OptionInputs) Console.WriteLine($"{optN} option inputs, {optBad} differ; mean chance {string.Join(" ", optSum.Select(s => (s / Math.Max(1, optN)).ToString("F3")))} (block, dodge, throw, reversal)");
+        return bad + optBad == 0 ? 0 : 1;
     }
 }

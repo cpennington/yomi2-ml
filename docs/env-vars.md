@@ -3,13 +3,14 @@
 Every environment switch the code reads (C# `src/`, `python/`, `scripts/`; `python/attic/` not included), with
 its default. List them again with `grep -rhoE "YOMI_[A-Z0-9_]+" src python scripts | sort -u`.
 
-Encoder layout and what workers play. These five change the games or the features, so the hub passes them on to
+Encoder layout and what workers play. These change the games or the features, so the hub passes them on to
 remote workers (`RemoteWorkers.WorkerEnv`); a net only works with the layout it was trained on.
 
 | variable | default | what it does |
 | --- | --- | --- |
 | `YOMI_SPEED_INPUTS` | off | `=1`: the encoder's speed inputs (the league and every arm run with it; 2515 public columns instead of 2503) |
 | `YOMI_ORACLE` | off | `=1`: the encoder appends the hidden-information block (hands, draws) for the oracle critic and the hand guesser; the policy never sees it. Required by `--oracle-from`; evaluations unset it (`YOMI_ORACLE=`). In the mini solver (`Yomi.Mini`): exact leaf values instead of the value net |
+| `YOMI_OPTION_INPUTS` | off | `=1`: eight more public columns after the speed (and gem) block, the chances that the opponent holds a block, dodge, throw and reversal (2523 public columns with the speed inputs; give `--oracle-from 2523`) |
 | `YOMI_SET_INPUTS` | off | `=1`: set-play inputs (earlier games of a set); only for set-trained nets |
 | `YOMI_FORCE_CHAR` | none | a character name: the net always plays it (spec_test.sh, spec_frozen.sh) |
 | `YOMI_FORCE_OPP_CHAR` | none | with YOMI_FORCE_CHAR: the other seat always plays this character (matchup specialists, spec_d_full.sh with OPP) |

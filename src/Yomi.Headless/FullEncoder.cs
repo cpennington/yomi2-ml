@@ -42,6 +42,11 @@ public sealed class FullEncoder
     public static readonly bool GemInputs = Environment.GetEnvironmentVariable("YOMI_GEM_INPUTS") == "1";
     internal const int GemBlock = 6;
     readonly int offGem = -1;
+    /// <summary>YOMI_OPTION_INPUTS=1 (2026-12-23): what the opponent can still do. For any block, dodge, throw and reversal (attack or throw above speed 10), the chance by card counting that they hold at least one:
+    /// four chances, then their log-odds (cut at +-6, divided by 6). The nets only know these roughly (docs/results/2026-12-23-what-the-opponent-can-still-do.md). After the gem block; older nets load with zeros here.</summary>
+    public static readonly bool OptionInputs = Environment.GetEnvironmentVariable("YOMI_OPTION_INPUTS") == "1";
+    internal const int OptionKinds = 4, OptionBlock = 2 * OptionKinds;
+    readonly int offOption = -1;
     /// <summary>First oracle column (the public features end here), or -1.</summary>
     public int OracleStart => offOracle;
     /// <summary>Per-player game summary: opener-type rates in 5 situations, then outcome and other counts.</summary>
@@ -91,6 +96,7 @@ public sealed class FullEncoder
         offSummary = f; f += 2 * SummaryBlock;      // how each player has played this game (me, then the opponent)
         if (SpeedInputs) { offSpeed = f; f += SpeedBlock; }   // breakpoints vs the opponent's unseen cards
         if (GemInputs) { offGem = f; f += GemBlock; }   // Orange and Diamond gems (before the set and oracle blocks, so the public inputs stay one prefix)
+        if (OptionInputs) { offOption = f; f += OptionBlock; }   // the chances that the opponent holds each kind of answer
         if (SetInputs) { offSet = f; f += SetBlock; }   // earlier games of this set
         if (Oracle) { offOracle = f; f += 4 * NR + PropBlock; }
         Features = f;
@@ -200,6 +206,7 @@ public sealed class FullEncoder
 
         Summary(g, me, x, offSummary);
         if (offSpeed >= 0) Breakpoints(self, opp, oppHidden, x, offSpeed);
+        if (offOption >= 0) Options(opp, oppHidden, x, offOption);
         if (offOracle >= 0)
         {
             int q = offOracle;
@@ -369,19 +376,7 @@ public sealed class FullEncoder
 
     internal static void Breakpoints(YPlayer self, YPlayer opp, bool oppHidden, float[] x, int o)
     {
-        var pool = bpPool ??= new List<CardData>(64); pool.Clear();
-        foreach (var c in opp.Hand) pool.Add(c.data);
-        foreach (var c in opp.Deck) pool.Add(c.data);
-        foreach (var c in opp.ShenanigansCards) pool.Add(c.data);
-        if (oppHidden) foreach (var c in opp.Table) pool.Add(c.data);
-        var revealed = bpRevealed ??= new List<CardData>(16); revealed.Clear();
-        foreach (var c in opp.revealedHandCards)
-        {
-            revealed.Add(c.data);
-            for (int j = 0; j < pool.Count; j++) if (pool[j].rank == c.data.rank) { pool.RemoveAt(j); break; }
-        }
-        int h = Math.Max(0, opp.Hand.Count - opp.revealedHandCards.Count + (oppHidden ? opp.Table.Count : 0));
-        int n = pool.Count;
+        int h = Unseen(opp, oppHidden, out var pool, out var revealed), n = pool.Count;
         for (int ki = 0; ki < 2; ki++)
         {
             var kind = ki == 0 ? CardType.Attack : CardType.Throw;
@@ -400,6 +395,47 @@ public sealed class FullEncoder
                 x[o++] = known > 0 ? 1f : (float)(1 - none);
                 x[o++] = (float)((known + (n > 0 ? h * (double)k / n : 0)) / 2);
             }
+        }
+    }
+
+    /// <summary>The opponent's cards as I can count them: `pool` holds the ones I cannot place (hand, deck, face-down), `revealed` the hand cards I have seen. Returns how many of the pool are in the hand or face down.</summary>
+    static int Unseen(YPlayer opp, bool oppHidden, out List<CardData> pool, out List<CardData> revealed)
+    {
+        pool = bpPool ??= new List<CardData>(64); pool.Clear();
+        foreach (var c in opp.Hand) pool.Add(c.data);
+        foreach (var c in opp.Deck) pool.Add(c.data);
+        foreach (var c in opp.ShenanigansCards) pool.Add(c.data);
+        if (oppHidden) foreach (var c in opp.Table) pool.Add(c.data);
+        revealed = bpRevealed ??= new List<CardData>(16); revealed.Clear();
+        foreach (var c in opp.revealedHandCards)
+        {
+            revealed.Add(c.data);
+            for (int j = 0; j < pool.Count; j++) if (pool[j].rank == c.data.rank) { pool.RemoveAt(j); break; }
+        }
+        return Math.Max(0, opp.Hand.Count - opp.revealedHandCards.Count + (oppHidden ? opp.Table.Count : 0));
+    }
+
+    /// <summary>Which of the answers in the option inputs a card is: any block, dodge, throw, reversal (a fast throw is both of the last two).</summary>
+    internal static bool IsOption(CardData d, int kind) => kind switch
+    {
+        0 => d.type is CardType.LowBlock or CardType.HighBlock or CardType.FullBlock,
+        1 => d.type == CardType.Dodge,
+        2 => d.type == CardType.Throw,
+        _ => d.type is CardType.Attack or CardType.Throw && d.speed > 10,
+    };
+
+    internal static void Options(YPlayer opp, bool oppHidden, float[] x, int o)
+    {
+        int h = Unseen(opp, oppHidden, out var pool, out var revealed), n = pool.Count;
+        for (int kind = 0; kind < OptionKinds; kind++)
+        {
+            bool known = false; int k = 0;
+            foreach (var d in revealed) known |= IsOption(d, kind);
+            foreach (var d in pool) if (IsOption(d, kind)) k++;
+            double none = known ? 0 : 1;
+            for (int i = 0; i < h && n - i > 0; i++) none *= Math.Max(0, n - k - i) / (double)(n - i);
+            x[o + kind] = (float)(1 - none);
+            x[o + OptionKinds + kind] = (float)(none <= 0 ? 1 : none >= 1 ? -1 : Math.Clamp(Math.Log((1 - none) / none), -6, 6) / 6);
         }
     }
 
