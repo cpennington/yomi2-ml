@@ -6,8 +6,8 @@
   python python/dd_logs.py --send --service yomi-results-test --set D-r48.sealed=0.1 --set T-D.win_rate=10   # a test: changed values in the outgoing lines only
 
 Every run sends the whole current state, so a rescored round is replaced by the next run: every line has "sent", the run's start in Unix seconds, and a dashboard shows the lines
-with the highest one. Except mix_opponent and panel_part (2026-12-23, most of the volume): a round of those goes again only when its lines changed or with every island's weekly send, and a dashboard
-takes the newest line of each round. --set (NET or ISLAND-OPPONENT.FIELD=VALUE) is refused for the real service. Lines, by "kind":
+with the highest one. Except mix_opponent and panel_part (2026-12-23, most of the volume): a round of those is sent once, and again only when its lines changed (a rescore), also in the weekly send of
+every island, and a dashboard takes the newest line of each round. --set (NET or ISLAND-OPPONENT.FIELD=VALUE) is refused for the real service. Lines, by "kind":
   score    island, round, sealed (the newest panel generation's sealed score), net
   pair     island, net, opponent, opponent_net, win_rate (percent, of the island's newest net against the opponent island's newest): one cell of the grid, both ways round
 The other kinds are in python/dd_rows.py; live training progress is sent by the trainer (python/dd_live.py).
@@ -125,7 +125,7 @@ def main():
     every = a.all_islands or bool(a.island and real and week_passed(sent))   # Datadog keeps logs 15 days: islands that are off would vanish
     rows, bad = collect(a.island, every, league=not a.only_jobs, jobs=a.jobs or a.only_jobs)
     marks = round_marks(rows) if real else {}
-    if real and not every:
+    if real:
         from yomi.db import get_blob
         rows = unsent(rows, marks, {I: get_blob(MARKS % I) or {} for I in marks})
     lines = envelope(changed(rows, a.set), sent, a.service); data = "".join(json.dumps(r) + "\n" for r in lines)
