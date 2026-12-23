@@ -983,7 +983,7 @@ public static unsafe partial class SelfPlayHub
         }
         return new
         {
-            results, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
+            results, model_rows = modelRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
             prof = new { total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
                          worker_cpu = (Cpu() - cpu0).TotalSeconds,
                          gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,
