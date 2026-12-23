@@ -17,7 +17,34 @@ internal sealed class StatePrices(double hand, double meter, double knockdown, d
     public double Score(YRulesGame c, int me, bool over, double win = 1000)
     {
         if (over) { try { return c.GetWinnerPlayerIdx() == me ? win : -win; } catch { } }
+        if (types != null) return Refit(c.players[me], true) - Refit(c.players[1 - me], false);
         return Side(c.players[me]) - Side(c.players[1 - me]) + (c.players[1 - me].isKnockedDown ? knockdown : 0) - (c.players[me].isKnockedDown ? knockdown : 0);
+    }
+
+    /// <summary>
+    /// Leaves refit on 600,000 boundaries of training games (2026-12-23, python/ledger_cond.py's rows): Flat, one price a card; Types, the first card of each kind in my hand and the further ones
+    /// priced apart, so that a hand with an answer of every kind is worth more than one with the same number of cards (Cale: tools for later, before it is known which will be needed).
+    /// </summary>
+    public static readonly StatePrices RefitFlat = new(2.7, 2.6, 2.9, 3.3) { types = new double[2, Kinds] };
+    public static readonly StatePrices Types = new(1.7, 2.5, 2.8, 3.1) { types = new[,] { { 0.7, 4.6, 2.5, 2.6, 4.0, 1.4, 0.8, 0 }, { -0.7, -1.0, 1.4, 1.8, 0.9, 0.1, 1.6, 0 } } };
+    const int Kinds = 8;
+    double[,] types;   // [first or further card of the kind, kind]
+
+    /// <summary>0 block, 1 full block, 2 dodge, 3 reversal (attack or throw above speed 10), 4 attack of speed 6 to 10, 5 slower attack, 6 throw, 7 the rest.</summary>
+    internal static int Kind(CardData d) => d.type switch
+    {
+        CardType.LowBlock or CardType.HighBlock => 0, CardType.FullBlock => 1, CardType.Dodge => 2,
+        CardType.Attack => d.speed > 10 ? 3 : d.speed > 5 ? 4 : 5, CardType.Throw => d.speed > 10 ? 3 : 6, _ => 7,
+    };
+
+    double Refit(YPlayer p, bool mine)
+    {
+        double x = p.life - (p.isKnockedDown ? mine ? 8.8 : knockdown : 0);
+        if (!mine) return x + 2.5 * p.Hand.Count + 3.0 * p.superMeter + 3.0 * p.hasTheEdgeForCombats;
+        x += hand * p.Hand.Count + meter * p.superMeter + edge * p.hasTheEdgeForCombats;
+        int seen = 0;
+        foreach (var c in p.Hand) { int k = Kind(c.data); x += types[(seen >> k) & 1, k]; seen |= 1 << k; }
+        return x;
     }
 
     double Side(YPlayer p) => p.life + hand * p.Hand.Count + meter * p.superMeter + edge * p.hasTheEdgeForCombats;
@@ -125,10 +152,11 @@ public sealed partial class MainAgent
     /// The same plan with the nets playing the copies (YOMI_MAIN_PLANNER=net:combats,repeats,z; the server sends the copies' decisions out with the games' own, so they are answered in
     /// the same batches by the nets of their seats). One per planned decision; the server plays each copy to Stop and records Value.
     /// </summary>
-    internal sealed class NetPlan(YRulesGame g, Actions.Decision d, string own, int combats, int reps, double z, int seed, bool worst = false)
+    internal sealed class NetPlan(YRulesGame g, Actions.Decision d, string own, int combats, int reps, double z, int seed, bool worst = false, int leaf = 0)
     {
         public readonly Actions.Decision D = d;
         readonly double[,] v = new double[d.Moves.Count, reps];
+        readonly StatePrices prices = leaf switch { 0 => StatePrices.Ledger, 1 => StatePrices.RefitFlat, 2 => StatePrices.Types, _ => throw new ArgumentException("leaf") };
         int next, open = d.Moves.Count * reps;
         public bool Done => open == 0;
         public string Choice() { Interlocked.Increment(ref Planned); string m = Pick(D, own, v, z); if (m != own) Interlocked.Increment(ref Differ); return m; }
@@ -148,7 +176,7 @@ public sealed partial class MainAgent
 
         public bool Stop(Actions.Decision e, int openers) => openers >= 2 * combats && !ComboAgent.IsCombo(e);
         /// <summary>worst: the sign is turned, so the planner picks the move that looks worst (a control: it must lose games if the planner works).</summary>
-        public double Value(YRulesGame c, bool over) => (worst ? -1 : 1) * (over ? Prices.Score(c, d.Actor, true, 100) : Prices.Score(c, d.Actor, false));
+        public double Value(YRulesGame c, bool over) => (worst ? -1 : 1) * (over ? prices.Score(c, d.Actor, true, 100) : prices.Score(c, d.Actor, false));
         public void Record(int cell, double x) { v[cell / reps, cell % reps] = x; open--; }
     }
 }

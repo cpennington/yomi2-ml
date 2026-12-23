@@ -48,7 +48,14 @@ def main():
                         won.setdefault((n, o, arm), []).extend(r["winner"] == seat for r in sorted(rows, key=lambda r: r["seed"]))
             finally:
                 ev.close()
-    out = {}
+    out = {}; planned = [x for x in arms if x != "own"]
+    if len(planned) > 1:   # the arms against the first planner arm, per opponent and over all of them
+        for n, _ in nets:
+            for arm in planned[1:]:
+                pairs = [(won[n, o, arm], won[n, o, planned[0]]) for o, _ in opps]
+                for o, (x, y) in [*zip([o for o, _ in opps], pairs), ("all opponents", ([v for p in pairs for v in p[0]], [v for p in pairs for v in p[1]]))]:
+                    g, se = gain(x, y); out[f"{n} vs {o}, {arm} against {planned[0]}"] = dict(rate=float(np.mean(x)), gain=g, se=se)
+                    print(f"{n:6s} vs {o:13s} {arm} against {planned[0]}: {g:+.4f} (se {se:.4f})", flush=True)
     for n, _ in nets:
         for o, _ in opps:
             own = won[n, o, "own"]

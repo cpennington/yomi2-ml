@@ -49,6 +49,16 @@ var chars = YRulesGame.validCharactersForRandomSelect; var gems = YRulesGame.val
 // to check the bot does not take its one-hot layout from it. Matches still use the 6 training gems.
 if (args.Length > 4 && args[4] == "clientgems") { YRulesGame.SetValidGemsForRandomSelect(YGemColorEx.AllAvailable(true)); Console.WriteLine("engine gem list set as in the client: " + string.Join(",", YRulesGame.validGemsForRandomSelect)); }
 // Optional "planner=<seconds>,<threads>[,<repeats>]": the planner mode, as in the game; every planned move is checked to be legal and the live game to be left untouched.
+{   // the leaf that prices cards by kind: a hand with one more card of a new kind against one more of a kind already held
+    var t = Match.Create(new MatchSetup(YRulesGame.validCharactersForRandomSelect[0], YRulesGame.validGemsForRandomSelect[0], YRulesGame.validCharactersForRandomSelect[1], YRulesGame.validGemsForRandomSelect[1], AIDifficulty.Hard, AIDifficulty.Hard, 11));
+    var me = t.players[0]; var all = me.Hand.Concat(me.Deck).ToList(); CardInstance Of(int k, int nth) => all.Where(c => StatePrices.Kind(c.data) == k).Skip(nth).FirstOrDefault();
+    double With(params CardInstance[] h) { me.Hand.Clear(); me.Hand.AddRange(h.Where(c => c != null)); return StatePrices.Types.Score(t, 0, false); }
+    var (b1, b2, dodge) = (Of(0, 0), Of(0, 1), Of(2, 0));
+    if (b2 == null || dodge == null) throw new Exception("leaf check: the deck has no two blocks and a dodge");
+    double none = With(), one = With(b1), two = With(b1, b2), mix = With(b1, dodge);
+    if (Math.Abs(one - none - 2.4) > 1e-9 || Math.Abs(two - one - 1.0) > 1e-9 || Math.Abs(mix - one - 4.2) > 1e-9) throw new Exception($"leaf check: {one - none} {two - one} {mix - one}");
+    Console.WriteLine("leaf prices by kind of card: ok");
+}
 NetPlanner planner = null;
 if (args.FirstOrDefault(a => a.StartsWith("planner=")) is { } pa)
 {

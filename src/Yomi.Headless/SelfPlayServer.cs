@@ -205,6 +205,7 @@ public static class SelfPlayServer
         // YOMI_MAIN_PLANNER=net:<combats,repeats,z>[,1|2]: the nets play the copies. The game waits while its copies' decisions go out in the frames' free rows (at most k rows a frame, at most k copies at a time).
         // A fourth number: 1 = pick the move that looks worst (a control), 2 = the planning seat's own net plays both seats of the copies (the real opponent's net is not known to the planner),
         // 3 = the opponent's seat is played by one of the hub's "models" nets, a different one per repeat; a fifth number says how many there are (net:2,16,2,3,4).
+        // A sixth: the prices of the state after the combats (StatePrices): 0 the ledger's, 1 refit with one price a card, 2 refit with a price per kind of card, first and further copies apart.
         double[] netPlan = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } nps && nps.StartsWith("net:")
             ? nps[4..].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray() : null;
         // Advance a game until a net seat must decide; returns that decision or null when the game is over.
@@ -408,7 +409,8 @@ public static class SelfPlayServer
                 if (!double.IsNaN(margin) && jobs.Any(j => j.s == s)) { policyPick[s] = m; continue; }   // decided below
                 if (netPlan != null && s.Sim == null && (plannerSeat < 0 || plannerSeat == d.Actor) && MainAgent.Plans(d, m))
                 {
-                    s.Plan = new MainAgent.NetPlan(s.G, d, m, (int)netPlan[0], (int)netPlan[1], netPlan[2], new Random(unchecked(s.Setup.Seed * 31 + s.Moves)).Next(), netPlan.Length > 3 && netPlan[3] == 1);
+                    s.Plan = new MainAgent.NetPlan(s.G, d, m, (int)netPlan[0], (int)netPlan[1], netPlan[2], new Random(unchecked(s.Setup.Seed * 31 + s.Moves)).Next(), netPlan.Length > 3 && netPlan[3] == 1,
+                        netPlan.Length > 5 ? (int)netPlan[5] : 0);
                     continue;
                 }
                 try { Apply(s, d, m); }
