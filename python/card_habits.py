@@ -5,6 +5,8 @@
 Two sets of games: the target against itself (its own card mix, by the character it plays) and the exploiter against the target. On every combat-card decision of the second set both nets'
 move odds are read at the same position, so the difference is a change of habit, not of situation. Cards are pooled by kind and speed. Also how sure each net is of its card (the chance of its
 most likely kind), and how much the exploiter's odds differ from the target's (total variation, over kinds). Per character of the target, with standard errors over games.
+Then the situations (Cale: "characterize the situations that the exploiter plays differently"): the odds moved by each quantity of SITUATION, and a small tree of yes/no splits that finds where most
+odds move. The tree is grown on half of the games and its numbers come from the other half. Different is not the same as better: python/swap_test.py measures what a situation is worth.
 Stored as the blob data/full/exp/NAME.json. Env as python/swap_test.py."""
 import argparse, os, sys
 import numpy as np
@@ -34,8 +36,64 @@ def by_game(v, game):
     return m, np.sqrt((r ** 2).sum(0) * len(u) / max(1, len(u) - 1)) / n.sum()
 
 
+# what the exploiter sees at its card decision: name, columns summed (FullEncoder's), scale. "own" is the exploiter's, "its" the target's
+OP, OG = 1527 + 6 * 117, 1011   # card-property groups, global block
+FAST = lambda g: [OP + 46 * g + j for j in list(range(11, 16)) + list(range(27, 32))]
+SITUATION = [("own life", [56], 100), ("its life", [66], 100), ("own super", [57], 10), ("its super", [67], 10), ("own hand", [62], 10), ("its hand", [72], 10), ("own the edge", [58], 1),
+             ("its the edge", [68], 1), ("own knocked down", [59], 1), ("its knocked down", [69], 1), ("own reshuffles", [61], 3), ("its reshuffles", [71], 3), ("turn", [OG], 30), ("own turn", [OG + 1], 1),
+             ("gem storm on", [OG + 4], 3), ("its revealed cards", list(range(76 + 8 * 57, 76 + 9 * 57)), 4), ("own reversals in hand", FAST(0), 4), ("own blocks in hand", [OP + 33, OP + 34, OP + 35], 4),
+             ("own dodges in hand", [OP + 32], 4), ("its unseen reversals", FAST(3), 4), ("its unseen blocks", [OP + 3 * 46 + j for j in (33, 34, 35)], 4), ("its unseen dodges", [OP + 3 * 46 + 32], 4)]
+
+
+def grow(S, y, fit, depth=3, least=0.04):
+    """A small regression tree on y: [(conditions, row mask)] for its leaves; conditions [(column, low, high)] with low < value <= high. Splits come from the rows of fit only. Pure."""
+    n = fit.sum()
+    def go(m, cond, d):
+        f = m & fit; best = (1e-9, None)
+        if d:
+            for j in range(S.shape[1]):
+                for cut in np.unique(np.quantile(S[f, j], np.linspace(0.04, 0.96, 24), method="lower")):
+                    a = S[f, j] <= cut; k = a.sum()
+                    if min(k, len(a) - k) >= least * n and abs(y[f][a].mean() - y[f][~a].mean()) > 5 * y[f].std() * np.sqrt(1 / k + 1 / (len(a) - k)):   # 5 errors: rows of a game are alike
+                        g = k * (len(a) - k) / len(a) * (y[f][a].mean() - y[f][~a].mean()) ** 2
+                        best = max(best, (g, (j, float(cut))), key=lambda z: z[0])
+        if best[1] is None:
+            return [(cond, m)]
+        j, cut = best[1]; a = S[:, j] <= cut
+        return go(m & a, cond + [(j, -np.inf, cut)], d - 1) + go(m & ~a, cond + [(j, cut, np.inf)], d - 1)
+    return go(np.ones(len(y), bool), [], depth)
+
+
+def words(cond):
+    """The conditions of a leaf in words, one per quantity. Pure."""
+    r = {}
+    for j, lo, hi in cond:
+        a, b = r.get(j, (-np.inf, np.inf)); r[j] = (max(a, lo), min(b, hi))
+    f = lambda v: f"{v:g}" if abs(v - round(v)) > 1e-3 else str(round(v))
+    return ", ".join(f"{SITUATION[j][0]} " + (f"at most {f(b)}" if a == -np.inf else f"above {f(a)}" if b == np.inf else f"above {f(a)} to {f(b)}") for j, (a, b) in r.items()) or "all"
+
+
+def situations(S, x, d, game, en, tn):
+    """Prints and returns where the two nets' odds differ most. S [rows, SITUATION], x and d [rows, KINDS]."""
+    tv = np.abs(x - d).sum(1) / 2; fit = np.asarray(game) % 2 == 0; out = dict(by=[], leaves=[])
+    print(f"by situation ({len(tv)} card decisions; {tv.mean():.3f} of the odds moved on average)")
+    for j, (name, _, _) in enumerate(SITUATION):
+        e = np.unique(np.quantile(S[:, j], [0, 1 / 3, 2 / 3, 1])); b = np.clip(np.searchsorted(e, S[:, j], "left") - 1, 0, max(0, len(e) - 2)); L = []
+        if len(e) < 3:   # mostly one value: that value against the rest
+            v = np.median(S[:, j]); b = (np.abs(S[:, j] - v) > 1e-6).astype(int)
+        for u in np.unique(b):
+            m = b == u; q, se = by_game(tv[m][:, None], game[m]); L.append(dict(lo=float(S[m, j].min()), hi=float(S[m, j].max()), share=float(m.mean()), tv=float(q[0]), se=float(se[0])))
+        out["by"].append(dict(name=name, bins=L)); print(f"  {name:24}" + "   ".join(f"{z['lo']:.3g} to {z['hi']:.3g}: {z['tv']:.3f} (se {z['se']:.3f}, {z['share']:.0%})" for z in L))
+    for cond, m in sorted(grow(S, tv, fit), key=lambda z: -tv[z[1] & fit].mean()):
+        t = m & ~fit; q, se = by_game(tv[t][:, None], game[t]); c, cs = by_game(x[t] - d[t], game[t]); top = np.argsort(-np.abs(c))[:4]
+        out["leaves"].append(dict(words=words(cond), cond=[[int(j), None if lo == -np.inf else lo, None if hi == np.inf else hi] for j, lo, hi in cond], share=float(t.sum() / (~fit).sum()), tv=float(q[0]), se=float(se[0]), change=c.tolist(), change_se=cs.tolist()))
+        print(f"  {q[0]:.3f} moved (se {se[0]:.3f}), {t.sum() / (~fit).sum():.0%} of decisions, {tv[t].sum() / tv[~fit].sum():.0%} of all moved odds: {words(cond)}")
+        print("      " + "; ".join(f"{KINDS[i]} {d[t][:, i].mean():.2f} for {tn}, {x[t][:, i].mean():.2f} for {en}" for i in top))
+    return out
+
+
 def openers(rows, nf, phases, nets, T, dev):
-    """The combat-card decisions of recorded rows: characters, game, and each net's odds by kind."""
+    """The combat-card decisions of recorded rows: characters, game, the SITUATION values, and each net's odds by kind."""
     import torch
     from hub import densify
     from ledger_log import NR, OFF_ZONES
@@ -52,7 +110,7 @@ def openers(rows, nf, phases, nets, T, dev):
             with torch.no_grad():
                 l = net(x, m)[0].float()
             p = torch.softmax(l, 1).cpu().numpy(); k = np.full(p.shape, 11); k[:, :NR] = K[c, g]; ps.append(pool(p, k))   # moves 0 to NR - 1: "play" by rank
-        out.append((c, o, np.asarray(rows["key"])[i.cpu().numpy()], *ps))
+        out.append((c, o, np.asarray(rows["key"])[i.cpu().numpy()], torch.stack([x[:, z].sum(1) * f for _, z, f in SITUATION], 1).cpu().numpy(), *ps))
     return [np.concatenate(z) for z in zip(*out)]
 
 
@@ -75,8 +133,8 @@ def main():
             specs, wj = split(jobs, 24)
             _, rows = hub.play(net, specs, [seats[j] for j in wj], [opp] * len(specs), record=True, dense=False, seed=SEED)
             return openers(rows, hub.F, phases, nets, T, dev)
-        c0, o0, k0, d0 = play(D, None, [("net", "net", a.games, SEED, 1.0)], [-1], [D])
-        c1, o1, k1, x1, d1 = play(X, tp, [("net", "net", a.games, SEED + 1_000_000 * (s + 1), 1.0) for s in (0, 1)], [0, 1], [X, D])
+        c0, o0, k0, _, d0 = play(D, None, [("net", "net", a.games, SEED, 1.0)], [-1], [D])
+        c1, o1, k1, S1, x1, d1 = play(X, tp, [("net", "net", a.games, SEED + 1_000_000 * (s + 1), 1.0) for s in (0, 1)], [0, 1], [X, D])
     finally:
         hub.close()
     out = {}
@@ -89,7 +147,8 @@ def main():
         if name in ("all", "BalBasBeta", "Gwen", "Gloria"):
             for i, k in enumerate(KINDS):
                 print(f"  {k:20} {tn} plays {mix[0][i]:.3f} (se {mix[1][i]:.3f})   against it: {tn} would {own[i]:.3f}, {en} {own[i] + dif[0][i]:.3f}, change {dif[0][i]:+.3f} (se {dif[1][i]:.3f})")
-    put_blob(f"data/full/exp/{a.out}.json", dict(exploiter=ep, target=tp, games=a.games, kinds=KINDS, chars=out))
+    sit = situations(S1, x1, d1, k1, en, tn)
+    put_blob(f"data/full/exp/{a.out}.json", dict(situations=sit, exploiter=ep, target=tp, games=a.games, kinds=KINDS, chars=out))
 
 
 if __name__ == "__main__":
