@@ -1153,3 +1153,11 @@ Result (docs/results/2026-12-22-main-planner-own-net.md): failed. Against D r43 
 ### Hypothesis for 0413a-main-planner-known-f
 Tags: YOMI_MAIN_PLANNER=net:2,16,2 as in 0411a; off by default; no training change
 Job: D round 47 and E round 25 against F round 25 with F's own net playing its seat of the copies, 2,048 games each, paired (standard error about 0.014). It says why 0412a gained only 0.05 against F. Expected: at least +0.10 for both nets, so a wrong model of the opponent costs half of the gain, as it did for E against D round 43; a teacher would then need simulated opponents drawn from several nets. Under +0.07 would say that F leaves less to gain and that the player's own net is a good enough model.
+Result (docs/results/2026-12-22-main-planner-known-f.md): held. D r47 +0.163 and E r25 +0.178 (standard error 0.014) with F's net known, against +0.051 and +0.046 without: a wrong model of the opponent costs about 70% of the gain against F. A teacher needs simulated opponents drawn from several nets.
+
+### 2026-12-22: the look-ahead planner with several nets standing in for the opponent
+Tags: job 0414a-main-planner-mix; MainPlanner.cs PlayerOf, SelfPlayServer.cs YOMI_MAIN_PLANNER=net:<combats,repeats,z>,3,<n>, SelfPlayHub.cs "models"; off by default; no training change
+Change: in the simulated games the opponent's seat is played by one of n other nets, a different one per repeat, so every move is judged against the same mix. Why: jobs 0412a and 0413a showed that a wrong model of the opponent costs up to 70% of the gain.
+
+### Hypothesis for 0414a-main-planner-mix
+Job: D round 47 and E round 25 against D round 43 and F round 25, two combats, 16 repeats; the stand-ins are I round 18, J round 45, H round 8 and R round 13, four repeats each, none of them the opponent or from its island; 2,048 games per arm, paired (standard error about 0.014). First a check with F's own net as the only stand-in, 512 games, which must agree with 0413a's +0.163. Expected: at least +0.10 in every pairing, twice what the player's own net gave against F. Then the planner's choices are good play against a field, and a training test with them as the teacher follows. Under +0.07 against F would say the gain needs a model close to the real opponent; then the planner stays a play-time tool that must guess who it is playing, and is dropped as a teacher.

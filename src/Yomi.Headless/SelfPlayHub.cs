@@ -449,8 +449,13 @@ public static unsafe partial class SelfPlayHub
         int maxRows = (S + remotes.Count(w => w.Host == null)) * k;   // a GPU host's slots send no rows here
         var netSpecs = c.GetProperty("nets");
         var netKeys = new List<string> { "learner" }; netKeys.AddRange(oppKey.Where(o => o != null).Distinct());
+        // "models": keys of extra nets that answer rows a worker marks MainAgent.ModelBase + i instead of a seat (the look-ahead planner's stand-ins for an unknown opponent)
+        var modelNet = new List<int>();
+        if (c.TryGetProperty("models", out var mdl))
+            foreach (var x in mdl.EnumerateArray()) { string key = x.GetString(); if (!netKeys.Contains(key)) netKeys.Add(key); modelNet.Add(netKeys.IndexOf(key)); }
         EvictNets(nets, netKeys);
         var mlp = netKeys.Select(key => Net(nets, key, netSpecs.GetProperty(key), maxRows, stream, blas, arch)).ToArray();
+        long modelRows = 0;
         var specNet = oppKey.Select(o => o == null ? -1 : netKeys.IndexOf(o)).ToArray();
         double tNets = t0.Elapsed.TotalSeconds;
 
@@ -841,7 +846,8 @@ public static unsafe partial class SelfPlayHub
                         hb.Row[rr + r] = cc + f.Off[r];
                         int actor = f.Meta[3 * r + 2];
                         bool mine = lseat[w.Spec] < 0 || actor == lseat[w.Spec];
-                        int ni = mine ? 0 : specNet[w.Spec];
+                        int ni = actor >= MainAgent.ModelBase ? modelNet[actor - MainAgent.ModelBase] : mine ? 0 : specNet[w.Spec];
+                        if (actor >= MainAgent.ModelBase) modelRows++;
                         if (ni < 0) throw new InvalidDataException($"spec {w.Spec}: a net seat with no network");
                         rowsOf[ni].Add((fi, r));
                     }
@@ -967,7 +973,7 @@ public static unsafe partial class SelfPlayHub
         {
             dd.Finish();
             foreach (var (key, v) in new (string, double)[] { ("total_s", t0.Elapsed.TotalSeconds), ("setup_s", tSetup), ("loop_s", tLoopEnd - tSetup), ("write_s", tWrite),
-                         ("wait_s", tWait), ("gpu_s", tGpu), ("cpu_s", tCpu), ("batches", batches), ("decisions", decisions), ("games", results.Count),
+                         ("wait_s", tWait), ("gpu_s", tGpu), ("cpu_s", tCpu), ("batches", batches), ("model_rows", modelRows), ("decisions", decisions), ("games", results.Count),
                          ("worker_cpu_s", (Cpu() - cpu0).TotalSeconds), ("hub_cpu_s", (me.TotalProcessorTime - hubCpu0).TotalSeconds),
                          ("local_workers", localWs.Count), ("remote_workers", nRemote), ("remote_games", remoteGames), ("backups", backups), ("aborted", aborted) })
                 dd.Metrics[key] = v;

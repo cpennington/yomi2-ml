@@ -75,6 +75,10 @@ public sealed class MainAgent(IAgent inner, int combats, int reps, double z) : I
         return c;
     }
 
+    public const int ModelBase = 10;
+    /// <summary>Who plays seat actor of a copy (repeat r) for a plan of seat me: mode 2 me's net for both seats, mode 3 model r % models for the opponent's seat, else the seat's own net.</summary>
+    internal static int PlayerOf(int mode, int actor, int me, int r, int models) => mode == 2 ? me : mode == 3 && actor != me ? ModelBase + r % models : actor;
+
     /// <summary>
     /// The same plan with the nets playing the copies (YOMI_MAIN_PLANNER=net:combats,repeats,z; the server sends the copies' decisions out with the games' own, so they are answered in
     /// the same batches by the nets of their seats). One per planned decision; the server plays each copy to Stop and records Value.

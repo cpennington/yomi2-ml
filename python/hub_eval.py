@@ -81,6 +81,8 @@ class HubEval:
         self.F, self.A = self.hub.F, self.hub.A
         self.workers, self.k = workers, k
         self.files = {}
+        self.models = []   # nets (path, limit) that stand in for the opponent in the look-ahead planner's copies (YOMI_MAIN_PLANNER=net:...,3,<count>)
+        self.model_rows = 0   # decisions they made in the last call
 
     def file(self, net):
         """The hub weights file of a net (path, limit), converted once."""
@@ -117,11 +119,14 @@ class HubEval:
         for kk in keys:
             if kk is not None:
                 nets[kk] = [kk, kk]
-        r = self.hub._call({"cmd": "play", "nets": nets, "k": self.k, "record": False, "feature_limit": 0,
+        mk = [self.file(m) for m in self.models]
+        nets.update({x: [x, x] for x in mk})
+        r = self.hub._call({"cmd": "play", **({"models": mk} if mk else {}), "nets": nets, "k": self.k, "record": False, "feature_limit": 0,
                             "greedy": False, "seed": int(seed if seed is not None else matches[0][3]),
                             "rows": os.path.join(self.dir, "rows.bin"), "gather_frac": 0.5, "gather_ms": 0.5,
                             "profile": False, "rows_shm": True, "chunk": 64,
                             "specs": [[s[0], s[1], int(s[2]), int(s[3]), int(ls), kk] + ([0.0, 0, str(s[6])] if len(s) > 6 else []) for s, ls, kk in zip(specs, lseat, keys)]})
+        self.model_rows = r.get("model_rows", 0)
         out = [[] for _ in matches]
         for x in r["results"]:
             d = dict(zip(RESULT_FIELDS, x))

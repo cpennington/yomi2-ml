@@ -256,10 +256,14 @@ public static class SelfPlayServer
         // YOMI_MAIN_PLANNER=<combats,repeats,z> (2026-12-22, measurements only): the look-ahead planner for the choices between combats, on the same seat.
         var ahead = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } mps && !mps.StartsWith("net:") ? MainAgent.Parse("main:" + mps, null) : null;
         // =net:<combats,repeats,z>[,1|2]: the nets play the copies. The game waits while its copies' decisions go out in the frames' free rows (at most k rows a frame, at most k copies at a time).
-        // A fourth number: 1 = pick the move that looks worst (a control), 2 = the planning seat's own net plays both seats of the copies (the real opponent's net is not known to the planner).
+        // A fourth number: 1 = pick the move that looks worst (a control), 2 = the planning seat's own net plays both seats of the copies (the real opponent's net is not known to the planner),
+        // 3 = the opponent's seat is played by one of the hub's "models" nets, a different one per repeat; a fifth number says how many there are (net:2,16,2,3,4).
         double[] netPlan = Environment.GetEnvironmentVariable("YOMI_MAIN_PLANNER") is { Length: > 0 } nps && nps.StartsWith("net:")
             ? nps[4..].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray() : null;
         var copies = new List<Copy>();
+        // The net that answers a decision: a seat (0, 1), or MainAgent.ModelBase + i for the hub's model i.
+        int Player(Slot s, Actions.Decision d) => s.Sim == null || netPlan.Length <= 3 ? d.Actor
+            : MainAgent.PlayerOf((int)netPlan[3], d.Actor, s.Sim.Root.Plan.D.Actor, s.Sim.Cell % (int)netPlan[1], netPlan.Length > 4 ? (int)netPlan[4] : 0);
         // Plays the open copies up to their next net decision (added to pending) or their end; starts new ones while there is room. A finished plan's move is made.
         void PlayCopies()
         {
@@ -358,7 +362,7 @@ public static class SelfPlayServer
             bool done = pending.Count == 0 && jobs.Count == 0 && live.Count == 0 && next >= games;
             int nEval = jobs.Sum(j => j.job.Rows.Count);
             stdout.Write(done ? -1 : pending.Count); stdout.Write(results.Count); stdout.Write(nEval);
-            foreach (var (s, d) in pending) { stdout.Write(live.IndexOf(s.Sim?.Root ?? s)); stdout.Write(s.Game); stdout.Write(s.Sim != null && netPlan.Length > 3 && netPlan[3] == 2 ? s.Sim.Root.Plan.D.Actor : d.Actor); }
+            foreach (var (s, d) in pending) { stdout.Write(live.IndexOf(s.Sim?.Root ?? s)); stdout.Write(s.Game); stdout.Write(Player(s, d)); }
             // v3: features are sparse: nnz per row, then all column indices (uint16), then all values (float32).
             if (prof) tWrite += Lap();
             nnz.Clear(); idx.Clear(); val.Clear();
