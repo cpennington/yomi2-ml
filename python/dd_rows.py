@@ -1,0 +1,262 @@
+"""The lines python/dd_logs.py sends besides scores and pairs: what the pages of the dashboard show, as flat rows (2026-12-22, Cale: move the dashboards to Datadog; the field names were
+agreed with the thread that builds them). Rates are 0 to 1. A field without a value is left out. Every function reads the database only."""
+import json, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def flat(kind, **kv):
+    """One line: the fields that have a value; numbers rounded to 5 places."""
+    return {"kind": kind, **{k: round(v, 5) if isinstance(v, float) else v for k, v in kv.items() if v is not None and v == v}}
+
+
+def generations(g):
+    """g: dashboard.panel_generations(). kind gen_score: every scored round of every panel generation; newest = 1 on the newest generation."""
+    top = max((x["gen"] for x in g["gens"]), default=0)
+    return [flat("gen_score", generation=int(gen), newest=int(int(gen) == top), island=I, round=int(r), **{k: row.get(k) for k in ("sealed", "hard", "fixed", "headline", "xholdout", "field")})
+            for gen, isl in g["data"].items() for I, rs in isl.items() for r, row in rs.items()]
+
+
+def rounds(stats, g):
+    """stats: {(island, round): {key: value}} of round_stats. kind round: a finished round's own numbers with its row of the newest panel generation that scored it."""
+    best = {}
+    for gen in sorted(g["data"], key=int):
+        for I, rs in g["data"][gen].items():
+            for r, row in rs.items():
+                best[I, int(r)] = row
+    out = []
+    for I, r in sorted(set(stats) | set(best)):
+        s, p = stats.get((I, r), {}), best.get((I, r), {})
+        sec = s.get("round_seconds") or s.get("seconds")
+        out.append(flat("round", island=I, round=r, **{k: p.get(k) for k in ("sealed", "hard", "xholdout", "field", "headline")},
+                        **{k: s.get("reader_" + k) for k in ("field_mean", "vs_hard", "exploit_best", "exploit_last", "exploit_chunks")}, minutes=sec / 60 if sec else None))
+    return out
+
+
+def settled(rows):
+    """rows: dashboard.settledness(). kind settled: one per island; the exploiter's slot is called exploiter whichever of its two signals is in use."""
+    out = []
+    for x in rows:
+        kv = {}
+        for s in x.get("slots") or []:
+            k = "exploiter" if s["key"] in ("tte", "exploit") else s["key"]; v = s.get("value") or (None, None)
+            kv.update({f"{k}_change": v[0], f"{k}_error": v[1], f"{k}_ratio": s.get("ratio")})
+        t = x.get("thin") or {}
+        out.append(flat("settled", island=x["island"], rounds=x["rounds"], state="too few rounds" if x["score"] is None else "settled" if x["settled"] else "unsettled", score=x["score"],
+                        pool=t.get("pool"), near_duplicates=t.get("thinned"), thinning=("on" if t["on"] else "off") if t else None, **kv))
+    return out
+
+
+def shared(x):
+    """x: dashboard.shared_exploiters(). kinds shared_exploiter (a chunk) and shared_target (a chunk against one island), the newest 40 chunks of each exploiter."""
+    out = []
+    for e in x["exploiters"]:
+        for c in e["chunks"]:
+            key = dict(exploiter=int(e["k"]), generation=c["gen"], chunk=c["chunk"])
+            out.append(flat("shared_exploiter", **key, status=c["status"], targets=", ".join(c["targets"]), iters=c["iters"], win_rate=c["win_rate"], t=int(c["t"]) if c["t"] else None))
+            out += [flat("shared_target", **key, target=I, win_rate=v) for I, v in (c["per_target"] or {}).items()]
+    return out
+
+
+def league(db):
+    """Group 1: every island, after every round."""
+    import dashboard as D
+    import registry
+    g = json.loads(D.panel_generations()); st = {}
+    for I, r, k, v in db.execute("SELECT island, round, key, value FROM round_stats WHERE value IS NOT NULL"):
+        if I in registry.ISLANDS:
+            st.setdefault((I, r), {})[k] = v
+    return rounds(st, g) + generations(g) + settled(D.settledness()) + shared(json.loads(D.shared_exploiters()))
+
+
+# ---- group 3: experiments (after a round and after a queue job)
+
+def job_status(j, now, live):
+    """The dashboard's jobStatus: done, held, running (an arm of it logs, or its progress is under 15 minutes old), started but not finished, queued."""
+    if j["state"] in ("done", "held"):
+        return j["state"]
+    if any(a["name"] in live for a in j.get("arms") or []):
+        return "running"
+    p = j.get("prog")
+    if (p and not p.get("finished") and now - p["updated"] < 900) or (j.get("progress") and now - j["progress"]["mtime"] < 900):
+        return "running"
+    return "started, not finished" if j.get("log") and not j["log"]["done"] else "queued"
+
+
+def arm_tag(tag):
+    """'exp-<arm>[-best|-hub|-<iteration>]' -> (arm, suffix, option, seed), or None; as the dashboard's expTag."""
+    import re
+    m = re.match(r"^exp-(.+?)(?:-(best|hub|\d+))?$", tag or "")
+    if not m:
+        return None
+    s = re.match(r"^(?:rv-)?(.+?)(?:-s(\d+))?$", m[1])
+    return m[1], m[2], s[1], int(s[2]) if s[2] else None
+
+
+def arms(rows):
+    """rows: the panel rows. kinds arm (the final row of each scored arm) and arm_point (its scored checkpoints)."""
+    fin, best, pts = {}, {}, []
+    for r in rows:
+        k = arm_tag(r.get("tag"))
+        if not k:
+            continue
+        if k[1] is None:
+            if k[0] not in fin or r["t"] > fin[k[0]][1]["t"]:
+                fin[k[0]] = (k, r)
+        elif k[1] == "best":
+            best[k[0]] = r
+        elif k[1].isdigit() and r.get("sealed") is not None:
+            pts.append(flat("arm_point", arm=k[0], iteration=int(k[1]), sealed=r["sealed"]))
+    return [flat("arm", arm=a, option=k[2], seed=k[3], sealed=r.get("sealed"), hard=r.get("hard"), best_sealed=(best.get(a) or {}).get("sealed")) for a, (k, r) in sorted(fin.items())] + pts
+
+
+def ladder_elo(L):
+    """[(net, elo, standard error, hard)], Elo from the round robin with the first net at 0; the dashboard's ladderElo."""
+    import numpy as np
+    names = list(dict.fromkeys([*(L.get("hard") or {}), *(n for k in L["h2h"] for n in k.split(" vs "))])); ix = {n: i for i, n in enumerate(names)}
+    if not L["h2h"]:
+        return []
+    a, b = (np.array([ix[k.split(" vs ")[s]] for k in L["h2h"]]) for s in (0, 1)); p = np.array([float(v) for v in L["h2h"].values()])
+    K = np.log(10) / 400; r = np.zeros(len(names)); q = lambda: 1 / (1 + np.exp(-K * (r[a] - r[b])))
+    for _ in range(3000):
+        d = p - q(); g = np.bincount(a, d, len(names)) - np.bincount(b, d, len(names)); r[1:] += 40 * g[1:]
+    w = (L.get("games") or 1024) * K * K * q() * (1 - q()); info = np.bincount(a, w, len(names)) + np.bincount(b, w, len(names))
+    return [(n, float(r[i]), float(info[i] ** -0.5) if i and info[i] else 0.0, (L.get("hard") or {}).get(n)) for n, i in ix.items()]
+
+
+REPO = "https://github.com/cpennington/yomi2-ml/blob/main/docs/"
+
+
+def history(rows, files):
+    """rows: (day, title, tags, body) of the experiments table; files: the names in docs/results. kind history: no bodies, one result line and a link to the write-up."""
+    import re
+    out = []
+    for day, title, tags, body in rows:
+        f = re.match(r"results: (\S+\.md)$", tags or "")
+        res = re.search(r"^Result(?: \([^)]*\))?: *(.+)$", body or "", re.M)
+        if f and not res:   # a write-up: the first sentence under Read
+            res = re.search(r"^## Read\s+(.+)$", body or "", re.M)
+        out.append(flat("history", day=day, title=title, tags=(tags or None) and tags[:300], result=res[1].strip()[:300] if res else None,
+                        link=REPO + ("results/" + f[1] if f and f[1] in files else "research-log.md")))
+    return out
+
+
+def experiments(db):
+    import time
+    import dashboard as D
+    from yomi import investigations as V
+    now = time.time(); E = D.experiments(os.path.join(HERE, "..", "data"))
+    live = {d.split("/", 1)[1] for d, in db.execute("SELECT dir FROM stages WHERE status='running' AND dir LIKE 'exp/%' AND t_last > ?", (now - 900,))}
+    out = []
+    for j in E["jobs"]:
+        p = j.get("prog") or {}
+        upd = max(j.get("mtime") or 0, p.get("updated") or 0, (j.get("log") or {}).get("mtime") or 0)
+        out.append(flat("job", job=j["id"], state=job_status(j, now, live), description=(j.get("comment") or "")[:1000] or None, arms=", ".join(a["name"] for a in j.get("arms") or []) or None,
+                        percent=round(100 * min(1, p["done"] / p["total"]), 1) if p.get("total") else None, updated=int(upd) or None))
+    out += arms(E["panel"])
+    for name in sorted(E["ladders"], key=lambda n: -E["ladders"][n]["mtime"])[:3]:
+        out += [flat("ladder", ladder=name, net=n, elo=round(e, 1), error=round(se, 1), hard=h) for n, e, se, h in ladder_elo(E["ladders"][name])]
+    for e in V.overview(db):
+        out.append(flat("investigation", investigation=e["id"], title=e["title"], priority=e["prio"], state=e["state"], next=e["next"], wait=e["wait"], due=int(e["due"] is not None)))
+    docs = os.path.join(HERE, "..", "docs", "results")
+    return out + history(db.execute("SELECT day, title, tags, body FROM experiments").fetchall(), set(os.listdir(docs)) if os.path.isdir(docs) else set())
+
+
+# ---- group 4: one island's opponents, characters and gems (after its round)
+
+ROUNDS = 3   # rounds pooled for the character and gem tables
+
+
+def owner(opp, letters):
+    """Who an opponent of the training mix belongs to: Hard AI, base nets, or '<island> mains' / '<island> exploiters'."""
+    import re
+    if opp == "hard":
+        return "Hard AI"
+    d = opp.split("/")[0]
+    if not re.match(r"^[^/]+/r\d+-", opp):
+        return "base nets"
+    return f"{letters.get(d, d)} {'exploiters' if 'exploiter' in opp else 'mains'}"
+
+
+def mix(I, played, letters):
+    """played: [(round, opponent, games, wins)] of the island's mains. kinds mix (games by owner, every round) and mix_opponent (each opponent of the latest round)."""
+    tot, own = {}, {}
+    for r, o, n, w in played:
+        k = owner(o, letters); k = "own " + k.split(" ", 1)[1] if k.split(" ")[0] == I and k != "Hard AI" else k
+        tot[r] = tot.get(r, 0) + n; own[r, k] = own.get((r, k), 0) + n
+    out = [flat("mix", island=I, round=r, owner=k, games=int(n), share=n / tot[r]) for (r, k), n in sorted(own.items()) if tot[r]]
+    last = max(tot, default=None)
+    for r, o, n, w in played:
+        if r == last and n:
+            k = owner(o, letters); k = "own " + k.split(" ", 1)[1] if k.split(" ")[0] == I and k != "Hard AI" else k
+            out.append(flat("mix_opponent", island=I, round=r, opponent=o, owner=k, games=int(n), share=n / tot[r], win_rate=w / n))
+    return out
+
+
+def panel(I, rows):
+    """rows: the "panel" list of dashboard.island_detail. kinds panel_opponent (newest row per net of the round series) and panel_part (by character and gem, newest round that has them)."""
+    new = {}
+    for r in rows:
+        if r.get("series") and r.get("round") is not None:
+            new[r["round"], r["net"]] = r   # oldest first: a later row of the same net replaces it
+    out = []
+    for (rnd, net), r in sorted(new.items(), key=lambda x: (x[0][0], str(x[0][1]))):
+        opp = {"Hard AI": r.get("hard"), **{k[3:]: v for k, v in r["opp"].items() if k.startswith("vs ")}}
+        out += [flat("panel_opponent", island=I, round=rnd, net=net, opponent=o, win_rate=v) for o, v in opp.items() if v is not None]
+    have = [r for r in new.values() if r.get("by_char")]
+    if have:
+        r = max(have, key=lambda r: (r["round"], r["t"]))
+        for part, t in (("character", "c"), ("gem", "g")):
+            out += [flat("panel_part", island=I, round=r["round"], part=part, name=n, win_rate=w / g, games=int(g)) for n, (w, g) in r["by_char"][t].items() if g]
+    return out
+
+
+def tables(I, matchups, pairs):
+    """matchups: [(game type, A, B, wins of A, wins of B)]; pairs: self-play games [(char, gem, char, gem, wins of the first, wins of the second)]. Draws are left out.
+    kinds char_pair, character (all game types), gem, gem_pair, char_gem, char_opp_gem (self-play)."""
+    cp, ch = {}, {}
+    def add(d, k, w, n):
+        x = d.setdefault(k, [0, 0]); x[0] += w; x[1] += n
+    for lb, a, b, wa, wb in matchups:   # the stages store their own total under "all", next to the game types
+        t = {"all": "all", "net vs net": "self-play"}.get(lb)
+        if t:
+            add(cp, (t, a, b), wa, wa + wb); add(cp, (t, b, a), wb, wa + wb)
+        if t == "all":
+            add(ch, a, wa, wa + wb); add(ch, b, wb, wa + wb)
+    gem, gp, cg, co, sc = {}, {}, {}, {}, {}
+    for c0, g0, c1, g1, w0, w1 in pairs:
+        for c, g, og, w in ((c0, g0, g1, w0), (c1, g1, g0, w1)):
+            n = w0 + w1
+            add(gem, g, w, n); add(gp, (g, og), w, n); add(cg, (c, g), w, n); add(co, (c, og), w, n); add(sc, c, w, n)
+    f = lambda x: x[0] / x[1]
+    out = [flat("char_pair", island=I, games_type=t, character=a, opponent=b, games=int(x[1]), win_rate=f(x)) for (t, a, b), x in cp.items() if x[1]]
+    out += [flat("character", island=I, character=c, seats=int(x[1]), win_rate=f(x)) for c, x in ch.items() if x[1]]
+    out += [flat("gem", island=I, gem=g, seats=int(x[1]), win_rate=f(x)) for g, x in gem.items() if x[1]]
+    out += [flat("gem_pair", island=I, gem=a, opponent_gem=b, games=int(x[1]), win_rate=f(x)) for (a, b), x in gp.items() if x[1]]
+    for kind, d in (("char_gem", cg), ("char_opp_gem", co)):
+        out += [flat(kind, island=I, character=c, gem=g, seats=int(x[1]), win_rate=f(x), diff=f(x) - f(sc[c])) for (c, g), x in d.items() if x[1]]
+    return out
+
+
+def best_gem(I, c):
+    """c: gem_chart.chart of the island's self-play record."""
+    out = []
+    for k, p in c["pairs"].items():
+        a, b = k.split("|"); x = p["blind"]["a"]
+        out.append(flat("best_gem", island=I, character=a, opponent=b, value=p["blind"]["value"], gem=c["gems"][x.index(max(x))], first_value=p["first"]["value"], last_value=p["last"]["value"],
+                        games=int(sum(map(sum, p["games"])))))
+    return out
+
+
+def island(db, I):
+    import dashboard as D
+    import gem_chart
+    import registry
+    d = json.loads(D.island_detail(I)); letters = {os.path.basename(v["dir"]): k for k, v in registry.ISLANDS.items()}
+    out = mix(I, [(int(r), o, n, w) for r, v in d["mix"]["rounds"].items() for o, n, w in v], letters) + panel(I, d["panel"])
+    rs = [r for r, in db.execute("SELECT DISTINCT round FROM stages WHERE island=? AND role='main' AND rows>0 AND round IS NOT NULL ORDER BY round DESC LIMIT ?", (I, ROUNDS))]
+    ids = [i for i, in db.execute(f"SELECT id FROM stages WHERE island=? AND role='main' AND round IN ({','.join('?' * len(rs))})", (I, *rs))]; q = ",".join("?" * len(ids))
+    out += tables(I, db.execute(f"SELECT label, a, b, SUM(wins_a), SUM(wins_b) FROM stage_matchups WHERE stage_id IN ({q}) GROUP BY label, a, b", ids).fetchall(),
+                  db.execute(f"SELECT c0, g0, c1, g1, SUM(wins0), SUM(wins1) FROM stage_pairs WHERE stage_id IN ({q}) GROUP BY c0, g0, c1, g1", ids).fetchall())
+    _, blob = D.selfplay_blob(db, I)
+    return out + (best_gem(I, gem_chart.chart(blob)) if blob else [])

@@ -39,6 +39,11 @@ class RunLog:
     def _write(self, obj):
         if self.db is not None and self.db.on:
             self.db.append(obj)
+            try:   # the live line for Datadog (python/dd_live.py): only queued here, never slows or stops the run
+                import dd_live
+                dd_live.iteration(self.db, obj)
+            except Exception:
+                pass
             return
         self.f.write(json.dumps(obj) + "\n")
         self.f.flush()

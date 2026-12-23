@@ -9,6 +9,7 @@ Every run sends the whole current state, so a rescored round is replaced by the 
 with the highest one. --set (NET or ISLAND-OPPONENT.FIELD=VALUE) is refused for the real service. Lines, by "kind":
   score    island, round, sealed (the newest panel generation's sealed score), net
   pair     island, net, opponent, opponent_net, win_rate (percent, of the island's newest net against the opponent island's newest): one cell of the grid, both ways round
+The other kinds are in python/dd_rows.py; live training progress is sent by the trainer (python/dd_live.py).
 yomi.db stays the authority; nothing is read back."""
 import argparse, json, os, socket, sys, time
 
@@ -43,29 +44,71 @@ def changed(rows, sets):
     return rows
 
 
+def _message(r):
+    if r["kind"] in ("score", "pair"):
+        return f"yomi2 {r['kind']} {r['net']}" + (f" vs {r['opponent_net']}" if r["kind"] == "pair" else "")
+    return " ".join(["yomi2", r["kind"], *(str(v) for v in list(r.values())[1:4] if isinstance(v, (str, int)))])[:200]
+
+
 def envelope(rows, sent, service=SERVICE):
-    return [dict(r, sent=sent, message=f"yomi2 {r['kind']} {r['net']}" + (f" vs {r['opponent_net']}" if r["kind"] == "pair" else ""), service=service, ddsource="yomi2") for r in rows]
+    return [dict(r, sent=sent, message=_message(r), service=service, ddsource="yomi2") for r in rows]
 
 
-def collect():
+WEEK = 7 * 86400
+BLOB = "data/full/exp/datadog-all-islands.json"   # when every island's own tables were last sent
+
+
+def collect(island=None, every=False, league=True, jobs=False):
+    """[rows] and the names of the groups that failed. league: scores, pairs and the league tables; jobs: the experiments; island: that island's opponents, characters and gems;
+    every: those of all islands. A group that fails leaves the others alone."""
     import registry, tournament as T
+    import dd_rows as R
     from yomi.db import connect, sealed_rows
-    db = connect(); roster = T.roster(db); new = set(T.latest(roster))
-    return score_rows(sealed_rows(db), {v["dir"]: k for k, v in registry.ISLANDS.items()}, registry.round_of) + pair_rows([n for n in roster if n[0] in new], T.results(db))
+    db = connect(); out, bad = [], []
+
+    def scores():
+        roster = T.roster(db); new = set(T.latest(roster))
+        return score_rows(sealed_rows(db), {v["dir"]: k for k, v in registry.ISLANDS.items()}, registry.round_of) + pair_rows([n for n in roster if n[0] in new], T.results(db))
+    todo = ([("scores", scores), ("league", lambda: R.league(db))] if league else []) + ([("experiments", lambda: R.experiments(db))] if jobs else [])
+    todo += [(f"island {I}", lambda I=I: R.island(db, I)) for I in (list(registry.ISLANDS) if every else [island] if island else []) if db.execute("SELECT 1 FROM panel WHERE path LIKE ? LIMIT 1",
+             (f"%/{os.path.basename(registry.ISLANDS[I]['dir'])}/r%",)).fetchone()]
+    for name, f in todo:
+        try:
+            out += f()
+        except Exception as e:
+            bad.append(f"{name} ({type(e).__name__}: {e})")
+    return out, bad
+
+
+def week_passed(now):
+    from yomi.db import connect
+    r = connect().execute("SELECT t FROM blobs WHERE name=?", (BLOB,)).fetchone()
+    return not r or now - r[0] > WEEK
 
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--send", action="store_true")
-    ap.add_argument("--service", default=SERVICE); ap.add_argument("--set", action="append", default=[], metavar="WHO.FIELD=VALUE"); a = ap.parse_args()
+    ap.add_argument("--service", default=SERVICE); ap.add_argument("--set", action="append", default=[], metavar="WHO.FIELD=VALUE")
+    ap.add_argument("--jobs", action="store_true", help="also the experiments: jobs, arms, ladders, investigations, history"); ap.add_argument("--only-jobs", action="store_true")
+    ap.add_argument("--island", help="also this island's opponents, characters and gems (every island's once a week)"); ap.add_argument("--all-islands", action="store_true")
+    a = ap.parse_args()
     if a.set and a.service == SERVICE:
         ap.error(f"--set changes values: use another --service than {SERVICE}")
-    sent = int(time.time()); lines = envelope(changed(collect(), a.set), sent, a.service); data = "".join(json.dumps(r) + "\n" for r in lines)
+    sent = int(time.time()); real = a.service == SERVICE and a.send
+    every = a.all_islands or bool(a.island and real and week_passed(sent))   # Datadog keeps logs 15 days: islands that are off would vanish
+    rows, bad = collect(a.island, every, league=not a.only_jobs, jobs=a.jobs or a.only_jobs)
+    lines = envelope(changed(rows, a.set), sent, a.service); data = "".join(json.dumps(r) + "\n" for r in lines)
     if not a.send:
         print(data, end="")
     else:
         with socket.create_connection(("127.0.0.1", PORT), timeout=10) as s:
             s.sendall(data.encode())
+        if every and real and not any(x.startswith("island") for x in bad):
+            from yomi.db import put_blob
+            put_blob(BLOB, dict(sent=sent))
     print(f"sent={sent} {a.service}: {len(lines)} lines, {len(data) / 1024:.0f} KB" + (" sent to the Agent" if a.send else ""), file=sys.stderr)
+    if bad:
+        raise SystemExit("not sent: " + "; ".join(bad))
 
 
 if __name__ == "__main__":

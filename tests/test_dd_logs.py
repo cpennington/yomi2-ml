@@ -27,18 +27,19 @@ def test_a_test_send_changes_copies_and_carries_one_send_time():
         pass
 
 
-def test_a_failed_or_slow_send_never_stops_the_supervisor():
+def test_the_supervisor_starts_a_send_and_goes_on():
     import subprocess, types
     from yomi import supervisor as S
-    said, real, ex = [], subprocess.run, os.path.exists
+    said, ran, real, ex, f = [], [], subprocess.Popen, os.path.exists, S.F
     sup = types.SimpleNamespace(dry=False, env={}, say=said.append); send = S.Supervisor.send_results
-    def boom(*a, **k): raise subprocess.TimeoutExpired("dd_logs", 60)
-    try:
-        os.path.exists = lambda p: True
-        subprocess.run = boom; send(sup)
-        subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=1, stderr="x\nConnectionRefusedError: refused\n"); send(sup)
-        subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=0, stderr=""); send(sup)
-        os.path.exists = lambda p: False; send(sup)
-    finally:
-        subprocess.run, os.path.exists = real, ex
-    assert said == ["results to Datadog: failed, TimeoutExpired", "results to Datadog: failed, ConnectionRefusedError: refused", "results to Datadog: sent"]
+    def boom(*a, **k): raise OSError("no")
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            S.F = d; send(sup, "--jobs"); assert not ran   # no DDLOGS: off
+            open(os.path.join(d, "DDLOGS"), "w").close()
+            subprocess.Popen = lambda cmd, **k: ran.append(cmd[1:]); send(sup, "--jobs", "--island", "T")
+            subprocess.Popen = boom; send(sup)
+        finally:
+            subprocess.Popen, S.F = real, f
+    assert ran == [["python/dd_logs.py", "--send", "--jobs", "--island", "T"]] and said == ["results to Datadog: not started, OSError"]

@@ -355,16 +355,17 @@ class Supervisor:
             ddspan.tags(s, ok=bool(ok))
             return ok
 
-    def send_results(self):
-        """The scores and island matchups to Datadog (python/dd_logs.py), only while data/full/DDLOGS exists (2026-12-22, Cale: send after every round). Every send holds the whole state,
-        so a failed one is made good by the next; it can cost a round at most a minute and never stops it."""
+    def send_results(self, *args):
+        """The results to Datadog (python/dd_logs.py), only while data/full/DDLOGS exists (2026-12-22, Cale: send after every round). In the background, its messages in data/full/dd_logs.log:
+        the next round does not wait for it. Every send holds the whole state, so a failed one is made good by the next."""
         if self.dry or not os.path.exists(f"{F}/DDLOGS"):
             return
         try:
-            p = subprocess.run([PY, "python/dd_logs.py", "--send"], cwd=ROOT, env=self.env, timeout=60, capture_output=True, creationflags=0x08000000, text=True)
-            self.say("results to Datadog: " + ("sent" if p.returncode == 0 else "failed, " + (p.stderr.strip().splitlines() or ["no message"])[-1][:200]))
+            with open(f"{F}/dd_logs.log", "ab") as out:
+                subprocess.Popen([PY, "python/dd_logs.py", "--send", *args], cwd=ROOT, env=dict(self.env, YOMI_DDTRACE="0"), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                 creationflags=0x08000000)
         except Exception as e:
-            self.say(f"results to Datadog: failed, {type(e).__name__}")
+            self.say(f"results to Datadog: not started, {type(e).__name__}")
 
     def notify(self, subject, body):
         """2026-12-21 (Cale): experiments report to the session that looks after them (scripts/notify_owner.sh; queue jobs do it through scripts/job_done.sh)."""
@@ -411,7 +412,7 @@ class Supervisor:
                 self.run([PY, "-u", "python/panel_members.py", "refresh", "--auto"], log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
         except Exception as e:
             self.say(f"panel members check failed: {e!r}")
-        self.send_results()
+        self.send_results("--jobs", "--island", I)
         if not self.dry:   # 2026-12-15: mark near-duplicate mains (they leave the pool only where the island's switch is on), and every CONFIRM_EVERY rounds queue a cross-play check
             try:
                 from yomi import thin
@@ -499,6 +500,7 @@ class Supervisor:
             shutil.move(J, f"{F}/queue/done/")
             for helper in () if F != "data/full" else (["scripts/job_done.sh", b, str(rc)], ["scripts/job_islands.sh", b], ["scripts/job_hold.sh", b]):
                 self.run([BASH, *helper])   # result file and owner callback; island switches; optional hold. None may block the queue
+            self.send_results("--only-jobs")
         return True
 
     def drain_queue(self):
