@@ -128,4 +128,5 @@ Checks: `Yomi.NetBotCheck.exe data\netbot\D-r39 2 1 Hard planner=4,8` plays game
 Ryzen 7 5800XT while training ran. Each player has about 25 to 40 such choices a game.
 
 Strength (headless, D round 47 and E round 25 with their own net as the model of the opponent): +0.05 against F round 25, +0.11 and +0.17 against D round 43
-(docs/results/2026-12-22-main-planner-own-net.md). Against Hard: job 0415a. Against people: not measured.
+(docs/results/2026-12-22-main-planner-own-net.md). Against Hard, with D round 39: no gain (-0.001, standard error 0.012;
+docs/results/2026-12-23-planner-vs-hard.md). The gain needs an opponent that plays like the net. Against people: not measured, and nothing says it helps.

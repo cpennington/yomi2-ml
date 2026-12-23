@@ -125,7 +125,7 @@ def main():
                 "  UnfairLifeBonus = false       (no 20% extra life on Unfair)\n"
                 "  Temperature = 0.5             (1 = as trained; lower = more predictable)\n"
                 "  Enabled = false\n"
-                "  Planner = true                (planner mode: stronger between combats, thinks up to PlannerSeconds)\n"
+                "  Planner = true                (planner mode, experimental: looks two combats ahead, thinks up to PlannerSeconds)\n"
                 "  PlannerSeconds = 4            (longest think per choice)\n"
                 "  PlannerThreads = 0            (0 = half the processor's threads, at most 8)\n"
                 f"\nNetwork: {os.path.basename(os.path.dirname(src))}/{os.path.basename(src)}\n")
