@@ -48,6 +48,11 @@ def test_mix_shares_and_owners():
     assert [x["win_rate"] for x in r if x["kind"] == "mix_opponent"] == [0.9, 0.8, 0.4]
 
 
+def test_mix_opponents_cover_the_newest_rounds_only():
+    r = R.mix("T", [(i, "hard", 10, 5) for i in range(1, 31)], {})
+    assert [x["round"] for x in r if x["kind"] == "mix_opponent"] == list(range(11, 31)) and len([x for x in r if x["kind"] == "mix"]) == 30
+
+
 def test_games_are_not_counted_twice():
     r = R.tables("T", [("all", "A", "B", 6, 4), ("net vs net", "A", "B", 1, 1), ("net vs hard", "A", "B", 5, 3)], [("A", "Red", "B", "Blue", 3, 1)])
     get = lambda **k: [x for x in r if all(x.get(a) == b for a, b in k.items())]

@@ -179,15 +179,19 @@ def owner(opp, letters):
     return f"{letters.get(d, d)} {'exploiters' if 'exploiter' in opp else 'mains'}"
 
 
+MIX_ROUNDS = 20   # mix_opponent has about 200 entries a round: only the newest rounds of an island are sent
+
+
 def mix(I, played, letters):
-    """played: [(round, opponent, games, wins)] of the island's mains. kinds mix (games by owner) and mix_opponent (each opponent), every round."""
+    """played: [(round, opponent, games, wins)] of the island's mains. kinds mix (games by owner, every round) and mix_opponent (each opponent, the newest MIX_ROUNDS rounds)."""
     tot, own = {}, {}
     for r, o, n, w in played:
         k = owner(o, letters); k = "own " + k.split(" ", 1)[1] if k.split(" ")[0] == I and k != "Hard AI" else k
         tot[r] = tot.get(r, 0) + n; own[r, k] = own.get((r, k), 0) + n
     out = [flat("mix", island=I, round=r, owner=k, games=int(n), share=n / tot[r]) for (r, k), n in sorted(own.items()) if tot[r]]
+    newest = set(sorted(tot)[-MIX_ROUNDS:])
     for r, o, n, w in played:
-        if n:
+        if n and r in newest:
             k = owner(o, letters); k = "own " + k.split(" ", 1)[1] if k.split(" ")[0] == I and k != "Hard AI" else k
             out.append(flat("mix_opponent", island=I, round=r, opponent=o, owner=k, games=int(n), share=n / tot[r], win_rate=w / n))
     return out
