@@ -29,6 +29,7 @@ return cmd switch
     "debug" => Debug(),
     "export" => Export(),
     "search" => Search(),
+    "handsearch" => HandSearchCmd(),
     "vdata" => ValueNet.DataCommand(BuildTree(Config(opts)), opts),
     _ => Usage(),
 };
@@ -289,6 +290,26 @@ int Search()
         if (r.Exploitability < best) { best = r.Exploitability; bestPol = sp; }
     }
     if (opts.TryGetValue("out", out var outp)) { Eval.WritePolicy(t, bestPol, outp); Console.WriteLine($"wrote {outp}"); }
+    return 0;
+}
+
+// handsearch <game options> --policy <blueprint.tsv> [--modes known,range,range+safe,...] [--iters 200] [--threads 2] [--out <file>]
+// Search from the searching player's seat (one known hand, the others sampled), graded exactly. A mode is known or range plus any of: safe multi opener pull<x> k<samples> n<leaf noise> seed<n> d<searches averaged>
+int HandSearchCmd()
+{
+    var t = BuildTree(Config(opts)); var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var (sigma, missing, _) = Eval.ReadPolicy(t, opts["policy"]); var b = Eval.Exploitability(t, sigma);
+    Console.WriteLine($"blueprint: exploitability {b.Exploitability:F5}{(missing > 0 ? $" ({missing} info sets missing)" : "")}");
+    var hs = new HandSearch(t, sigma, 5);
+    foreach (var mode in opts.GetValueOrDefault("modes", "known,range").Split(','))
+    {
+        var p = mode.Split('+'); double Num(string k, double d) => p.Where(x => x.StartsWith(k) && x.Length > k.Length && char.IsDigit(x[k.Length])).Select(x => double.Parse(x[k.Length..], inv)).DefaultIfEmpty(d).First();
+        if (p[0] is not ("known" or "range")) throw new ArgumentException($"mode {mode}: starts with known or range");
+        var o = new HandSearch.Options(p[0] == "known", p.Contains("safe"), p.Contains("multi"), Num("pull", 0), p.Contains("opener"), (int)Num("k", 0), int.Parse(opts.GetValueOrDefault("iters", "200")), 5, (int)Num("seed", 1), Num("n", 0), (int)Num("d", 1));
+        var sw = Stopwatch.StartNew(); var pol = hs.Run(o, int.Parse(opts.GetValueOrDefault("threads", "2"))); var r = Eval.Exploitability(t, pol);
+        Console.WriteLine($"{mode,-44} exploitability {r.Exploitability:F5}  against the blueprint {hs.Versus(pol):+0.00000;-0.00000}  [{sw.Elapsed.TotalSeconds:F0}s]");
+        if (opts.TryGetValue("out", out var f)) Eval.WritePolicy(t, pol, f);
+    }
     return 0;
 }
 

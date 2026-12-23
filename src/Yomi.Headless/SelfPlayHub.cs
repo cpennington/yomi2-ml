@@ -453,6 +453,26 @@ public static unsafe partial class SelfPlayHub
         var modelNet = new List<int>();
         if (c.TryGetProperty("models", out var mdl))
             foreach (var x in mdl.EnumerateArray()) { string key = x.GetString(); if (!netKeys.Contains(key)) netKeys.Add(key); modelNet.Add(netKeys.IndexOf(key)); }
+        // "swap": {net, any, not, ranges}: the learner's rows that match are answered by another net (python/swap_test.py: which decisions does an exploiter win by?). A row matches when one of the
+        // feature columns in any is set (no list: always), or none is with not, and every [column, low, high] of ranges holds its value (an absent column is 0).
+        int swapNet = -1; bool swapNot = false; var swapAny = Array.Empty<int>(); var swapRanges = Array.Empty<(int col, float lo, float hi)>(); long swapRows = 0, learnerRows = 0;
+        if (c.TryGetProperty("swap", out var sw_))
+        {
+            if (record) throw new ArgumentException("swap: not with recorded rows");
+            string key = sw_.GetProperty("net").GetString(); if (!netKeys.Contains(key)) netKeys.Add(key); swapNet = netKeys.IndexOf(key);
+            swapAny = sw_.GetProperty("any").EnumerateArray().Select(x => x.GetInt32()).ToArray(); swapNot = sw_.GetProperty("not").GetBoolean();
+            swapRanges = sw_.GetProperty("ranges").EnumerateArray().Select(x => (x[0].GetInt32(), x[1].GetSingle(), x[2].GetSingle())).ToArray();
+        }
+        bool Swapped(ReadOnlySpan<ushort> col, ReadOnlySpan<float> val)
+        {
+            if (swapAny.Length > 0)
+            {
+                bool hit = false; for (int i = 0; i < col.Length && !hit; i++) hit = val[i] != 0 && Array.IndexOf(swapAny, (int)col[i]) >= 0;
+                if (hit == swapNot) return false;
+            }
+            foreach (var (cx, lo, hi) in swapRanges) { int i = col.IndexOf((ushort)cx); float v = i < 0 ? 0 : val[i]; if (v < lo || v > hi) return false; }
+            return true;
+        }
         EvictNets(nets, netKeys);
         var mlp = netKeys.Select(key => Net(nets, key, netSpecs.GetProperty(key), maxRows, stream, blas, arch)).ToArray();
         long modelRows = 0;
@@ -848,6 +868,11 @@ public static unsafe partial class SelfPlayHub
                         bool mine = lseat[w.Spec] < 0 || actor == lseat[w.Spec];
                         int ni = actor >= MainAgent.ModelBase ? modelNet[actor - MainAgent.ModelBase] : mine ? 0 : specNet[w.Spec];
                         if (actor >= MainAgent.ModelBase) modelRows++;
+                        else if (swapNet >= 0 && ni == 0)
+                        {
+                            learnerRows++; int a0 = f.Off[r], n0 = f.Off[r + 1] - a0;
+                            if (Swapped(f.Col.AsSpan(a0, n0), f.Val.AsSpan(a0, n0))) { ni = swapNet; swapRows++; }
+                        }
                         if (ni < 0) throw new InvalidDataException($"spec {w.Spec}: a net seat with no network");
                         rowsOf[ni].Add((fi, r));
                     }
@@ -983,7 +1008,7 @@ public static unsafe partial class SelfPlayHub
         }
         return new
         {
-            results, model_rows = modelRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
+            results, model_rows = modelRows, swap_rows = swapRows, learner_rows = learnerRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
             prof = new { total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
                          worker_cpu = (Cpu() - cpu0).TotalSeconds,
                          gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,

@@ -1,0 +1,66 @@
+"""Which decisions does an exploiter win by? (2026-12-23, Cale: why does an exploiter win more against a top net than the net against itself?)
+
+  python python/swap_test.py --out NAME exploiter=path target=path [--games 4096]
+
+The target plays itself, but in one seat the exploiter makes some of the decisions: one kind (the card for a combat, the choices between combats, combos, the rest), all but one kind, or all of
+one stretch of the game. An arm's gain is its win rate minus the target's against itself. A kind's gain "alone" says what the exploiter's choices are worth inside the target's play, "all but"
+what its advantage loses without them. The two differ when kinds work together, and the parts need not add up. Every arm plays the same deals.
+Shows how the exploiter profits, not where the target errs. Stored as the blob data/full/exp/NAME.json, with each arm's win rate by the character played.
+Env: YOMI_HUB_TF32=1 YOMI_SPEED_INPUTS=1 YOMI_ORACLE= YOMI_NO_BACKOUT=1 YOMI_TURN_BUDGET=50 and an engine with the hub's "swap"."""
+import argparse, json, os, sys
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+SEED, PHASE0, TURN = 23_000_000, 931, 1011   # FullEncoder's columns: the current phase (one column each, in name order), the turn number / 30
+KINDS = {"card": ("25", "26"), "between": ("12",), "combo": ("31", "32")}
+TURNS = {"turns 1-3": (0, 3), "turns 4-6": (4, 6), "turns 7+": (7, 999)}
+
+
+def arms(phases):
+    """{arm: (columns, not, ranges)} for the hub's swap. phases: the vocabulary's phase names. Pure."""
+    ph = sorted(phases); col = {k: [PHASE0 + ph.index(x) for x in v] for k, v in KINDS.items()}
+    known = [c for v in col.values() for c in v]
+    out = {"all": ([], False, [])}
+    for k, v in col.items():
+        out[k] = (v, False, []); out["all but " + k] = (v, True, [])
+    out["other"] = (known, True, []); out["all but other"] = (known, False, [])
+    for k, (a, b) in TURNS.items():
+        out[k] = ([], False, [(TURN, (a - 0.5) / 30, (b + 0.5) / 30)])
+    return out
+
+
+def gain(x, base):
+    """(mean gain, standard error) of an arm's per-game scores over the base's on the same deals. Pure."""
+    d = np.asarray(x, float) - np.asarray(base, float)
+    return float(d.mean()), float(d.std(ddof=1) / np.sqrt(len(d)))
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("nets", nargs=2); ap.add_argument("--out", required=True); ap.add_argument("--games", type=int, default=4096, help="games a seat and arm")
+    ap.add_argument("--arms", help="only these, comma-separated"); a = ap.parse_args()
+    import hub_eval
+    from yomi.db import put_blob
+    (en, ep), (tn, tp) = [x.split("=", 1) for x in a.nets]
+    A = arms(json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json")))["phases"])
+    if a.arms:
+        A = {k: A[k] for k in a.arms.split(",")}
+    ev = hub_eval.HubEval(); rows, res = [], {}
+    try:
+        for arm, sw in [("none", None)] + list(A.items()):
+            ev.swap = sw and ((ep, 0), *sw)
+            r = ev.play((tp, 0), [((tp, 0), s, a.games, SEED + s * 1_000_000) for s in (0, 1)], seed=SEED)
+            score, chars = [], []
+            for s in (0, 1):
+                for x in sorted(r[s], key=lambda x: x["seed"]):
+                    score.append(1.0 if x["winner"] == s else 0.5 if x["winner"] < 0 else 0.0); chars.append(x["c0"] if s == 0 else x["c1"])
+            res[arm] = score; g, se = gain(score, res["none"])
+            by = {int(c): float(np.mean([v for v, k in zip(score, chars) if k == c])) for c in sorted(set(chars))}
+            rows.append(dict(arm=arm, win_rate=float(np.mean(score)), gain=g, se=se, share=ev.swap_share if sw else 0.0, by_char=by))
+            print(f"{en} in {tn}: {arm:15} {rows[-1]['win_rate']:.4f}  gain {g:+.4f} (se {se:.4f})  its share of the decisions {rows[-1]['share']:.3f}", flush=True)
+    finally:
+        ev.close()
+    put_blob(f"data/full/exp/{a.out}.json", dict(exploiter=ep, target=tp, games=2 * a.games, rows=rows))
+
+
+if __name__ == "__main__":
+    main()
