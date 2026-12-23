@@ -1181,3 +1181,8 @@ Hypothesis: the nets know it already: for every kind the computed chance adds le
 
 ### Hypothesis for 0417a-planner-knows-hard
 Job: the games of 0415a (D r39 against Hard, 2,048 an arm, paired), but in the planner's copies Hard plays its own seat instead of D r39's net. Hypothesis: the gain is at least +0.08, since a known opponent was worth +0.16 to +0.20 between nets (0411a, 0413a). Then 0415a's zero comes from the wrong model of the opponent. Refuted below +0.03: then either the net leaves nothing to gain between combats against Hard, or the planner does not work with a built-in opponent, and the code has to be checked first. This arm knows its opponent, so it says nothing about the bot's strength.
+
+### 2026-12-23: the next 35 island rounds are picked by hand (Cale: "Can we pin training rounds to accelerate these results?")
+Tags: data/full/NEXT; which island trains, not how
+Change: the rounds that open comparisons wait for go first, in this order: D 7 (to round 56, for T against D), R 3 (to 16, the group pool), S 3 (to 8), H 6 (to 16, for S against H), Q 10 and P 6 (both to 16, P against Q). After that the planner picks at random again.
+Effect on other results: E, F, G, I, J, K, M and N stand still for about a day, so their nets in the pools and in the field column do not get newer meanwhile. The mains of an island trained several rounds in a row see fewer new opponents from elsewhere than under the random picks, which is a small difference from how T trained (its rounds alternated with others).
