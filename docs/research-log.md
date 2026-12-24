@@ -1264,6 +1264,7 @@ Result (docs/results/2026-12-24-every-exploiter-in-the-pool.md): did not hold. A
 
 ### Hypothesis for 0418p-thin-cards
 Job: five nets (D r56, E r25, F r27, J r46, G r9) against themselves; in one seat one kind of combat card is taken out of the choices (python/thin_test.py, the hub's new "thin" option; no training change). The other seat does not react, so a gain says the net plays that kind too often against its own play. 16,384 games an arm, standard error about 0.005. Hypothesis: in at least three of the five nets, and always in the weaker G, J or F among them, doing without the attacks above speed 10 gains 0.01 or more, while doing without attacks of speed 4 to 6 or dodges loses 0.01 or more. If no net gains 0.01 from it, the slow attacks are not overplayed on the whole: the exploiters then avoid them only because of what the target does, and the cause has to be looked for by character. No reading of the size for other opponents: that seat's opponent is the net itself.
+Result (docs/results/2026-12-24-one-kind-of-card-taken-away.md): did not hold; all five nets lose 0.026 to 0.060 without the attacks above speed 10, so they are not overplayed on the whole.
 
 ## 2026-12-23: no more held-out exploiters after D round 56
 Tags: every island's pools from the first round after D r56; panel rows from this commit on
