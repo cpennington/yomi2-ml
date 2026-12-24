@@ -105,3 +105,35 @@ def test_supervisor_and_pool_of_a_loop_island():
         assert a.trainer[0] == "--hub" and "--cap-loss" in a.trainer
     finally:
         R.pool_for, R.refresh = keep; del R.ISLANDS["Z"]; R.use_fixture(); R._cache["t"] = 0.0
+
+
+def test_the_loop_and_its_comparison_take_turns_by_iterations():
+    import registry as R
+    from yomi import supervisor as S
+    assert R.next_by_budget(["T", "U"], {"T": 0, "U": 0}) == "U" and R.next_by_budget(["T", "U"], {"T": 0, "U": 4500}) == "T" and R.next_by_budget(["T", "U"], {"T": 5000, "U": 4500}) == "U"
+    assert R.next_by_budget(["D", "U"]) is None and R.next_by_budget([]) is None and R.spent("D") is None
+    assert R.history_dirs("U") == [f"{F}/exabT", f"{F}/fresh"] and R.history_dirs("T") == [f"{F}/fresh"] and R.history_dirs("E") == []
+    assert R.ISLANDS["T"]["budget"][1] == R.ISLANDS["U"]["budget"][1] and R.ISLANDS["T"]["apart"] == "U" and R.ISLANDS["U"]["apart"] == "T"
+    sup = S.Supervisor(dry=True); sup.next_round = lambda I: 9
+    keep = R.spent; R.spent = lambda I: {"T": 23000, "U": 24500}.get(I)
+    try:
+        assert sup.candidates(["T", "U", "D"]) == ["T", "D"]
+    finally:
+        R.spent = keep
+
+
+def test_the_loop_islands_pool_and_iterations_come_from_the_parents():
+    import registry as R
+    from yomi import supervisor as S
+    d, t, u = f"{F}/fresh", f"{F}/exabT", f"{F}/exabU"
+    nets = [f"{d}/r48-reader-main/best.pt", f"{t}/r08-reader-main/best.pt", f"{t}/r08-reader-exploiter/snapshot.pt", f"{t}/r09-reader-main/best.pt", f"{u}/r01-reader-main/best.pt"]
+    keep = R.sealed_paths, R.guests, R.refresh; R.sealed_paths, R.guests, R.refresh = (lambda: set()), (lambda *a, **k: []), (lambda: None)
+    R.use_fixture(nets, state={"exabT/reader-exploiter": 1})
+    try:
+        p = R.pool_for("U", 2, elite=False)
+        assert set(nets) - set(p) == {nets[3]}, "T's rounds after the fork stay out"
+        sup = S.Supervisor(dry=True); a = LL.parse(sup.round_cmd("U", 1)[2:])
+        assert a.init == nets[1] and a.group_own == [t, d] and a.out == u
+        assert "--group-own" in sup.round_cmd("T", 9) and "loop_league" not in sup.round_cmd("T", 9)[1]
+    finally:
+        R.sealed_paths, R.guests, R.refresh = keep; R.use_fixture(); R._cache["t"] = 0.0

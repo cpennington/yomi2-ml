@@ -1303,3 +1303,15 @@ Tags: data/full/ISLANDS (empty), data/full/NEXT (removed); investigations s-vs-h
 Cale: "Are we waiting on any training results? If not, pause the training runs and focus on the experiment queue". The only comparison that needs rounds is S against H; no queued job depends on it, so it waits.
 **Now.** No island trains, and the queue runs its jobs back to back. The rounds still pinned were S x3 (to 8), then H x6 (to 16). The islands that were on: D E F G H I J K M N P Q R S T.
 **Next.** After T against D the loop and its comparison island start (entry of 2026-12-23), as already agreed. S and H get their remaining rounds only when Cale wants that comparison finished.
+
+## 2026-12-24: island U, the alternating loop, against T on fixed rounds (Cale; not switched on yet)
+Tags: registry islands U (new) and T (maxround 8 to 60); budget, apart (registry.py, supervisor.py, elite.py --skip); jobs 0418l to 0418o held in data/full/queue/held
+
+Cale agreed to two islands (a main line facing several exploiters, and one trained as now), to the alternating loop as the main line, and on 2026-12-24 to skip the four repeat runs of T against D if the second pair is close as well, and to start the loop from T once its trial run passes. If that pair shows a clear gap, the repeats go back into the queue and the start net is decided after them.
+**U.** T's round-8 main, T's pool and history (and through T, D's), python/loop_league.py (entries of today, parts 1 and 2).
+**T** goes on from round 9 with nothing changed, as the comparison.
+**Equal training, not equal rounds.** A loop round can be six fixed rounds long. Each island has a budget of 24,000 iterations (all stages, 2,048 games an iteration), and the one that has trained less goes next, so pauses for games do not count. An island whose budget is used up stops. Queue jobs still run between rounds.
+**Apart.** Neither island's elite list holds the other's nets, so neither trains against the other.
+
+### Hypothesis for island U against T
+Measure: a new exploiter with a fixed amount of training (3,000 iterations, from E r25 and from F r25, seed 1, as in 0418h and 0418j) against each island's main nearest to 12,000 and to 24,000 iterations; next to it T r8 (end of the run 0.563 and 0.478). Hypothesis: at 24,000 iterations the exploiters win at least 0.03 less against U than against T, on average over the two starts, and U's sealed score is not more than 0.01 below T's. Refuted if the gap is under 0.01, or if U's sealed score falls by more than 0.02 from T r8's 0.616 and stays there for two rounds: then the loop stops early. Inside the loop, the iterations an exploiter needs to win (or its win rate where it gets stuck) should rise from round to round; if they do not, the main forgets old weaknesses as fast as it closes new ones. Limits: one seed an arm, and two seeds of the exploiter run have not been compared, so a gap near 0.03 needs the repeats.

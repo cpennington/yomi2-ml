@@ -52,6 +52,7 @@ def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("select"); s.add_argument("--out", required=True); s.add_argument("--size", type=int, default=SIZE); s.add_argument("--cutoff", type=float, default=CUTOFF)
     s.add_argument("--band", type=float, default=BAND); s.add_argument("--bank", default="data/full/bank/bank1.pt"); s.add_argument("--top", type=int, default=40, help="only the strongest N candidates are compared")
+    s.add_argument("--skip", nargs="*", default=[], help="folders whose nets are left out (an island this one is compared with)")
     h = sub.add_parser("show"); h.add_argument("file")
     a = ap.parse_args()
     if a.cmd == "show":
@@ -65,7 +66,8 @@ def main():
     from nets import load_net
     from style_bank import probs_on, distance
     db = yomidb.connect()
-    cand = sorted(panel_candidates(db).items(), key=lambda kv: -kv[1])[:a.top]
+    skip = tuple(d.replace("\\", "/").rstrip("/") + "/" for d in a.skip)
+    cand = sorted(((p, q) for p, q in panel_candidates(db).items() if not p.replace("\\", "/").startswith(skip or ("\0",))), key=lambda kv: -kv[1])[:a.top]
     B = torch.load(a.bank, map_location="cpu")
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     X, M, C = B["X"].to(dev), B["M"].to(dev), B["char"].long().to(dev)

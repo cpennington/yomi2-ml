@@ -90,7 +90,11 @@ ISLANDS = {
               elite_exploit=True),
     # T (2026-12-22, Cale): does an exploiter in the pool every round keep weaknesses from staying open? D's round-48 main continued with D's recipe, pool, history and current exploiter; the one difference: every
     # round's exploiter joins the pool, however strong it is (D: only at 70%, or at a plateau from 40%). T's round n compares with D's round 48+n.
-    "T": dict(dir=f"{F}/exabT", seed=f"{F}/fresh/r48-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, pool_of=("D", 49), elite=True, elite_exploit=True, every_exploiter=True),
+    "T": dict(dir=f"{F}/exabT", seed=f"{F}/fresh/r48-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=60, budget=(9, 24000), apart="U", pool_of=("D", 49), elite=True, elite_exploit=True, every_exploiter=True),
+    # U (2026-12-24, Cale): the alternating loop (python/loop_league.py) from T's round-8 main, with T's pool and history. T itself goes on with its fixed rounds from round 9 as the comparison.
+    # budget=(first round, iterations): the two take turns so that both have trained the same number of iterations (a loop round can be six times a fixed one), and each stops when its own are used up;
+    # apart: the other's nets are left out of this one's elite list, so that neither trains against the other.
+    "U": dict(dir=f"{F}/exabU", seed=f"{F}/exabT/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=60, budget=(1, 24000), apart="T", pool_of=("T", 9), elite=True, loop=True),
     "F": dict(dir=f"{F}/zero", seed=f"{F}/randln/net.pt", first=1, anchor=True, isolated=True, nobase=True),   # nobase: not even the BASE nets   # nobase: not even the BASE nets   # the fresh-start league (2026-12-09): LayerNorm imitation net
 }
 
@@ -184,6 +188,34 @@ def active_islands(default=()):
         return open(os.path.join(F, "ISLANDS")).read().split()
     except OSError:
         return list(default)
+
+
+def spent(island):
+    """Training iterations (exploiters and mains, every one of 2,048 games) of an island since the first round of its budget; without a budget None."""
+    b = ISLANDS[island].get("budget")
+    if not b:
+        return None
+    from yomi import db as D
+    c = D.connect()
+    n = c.execute("SELECT SUM(last_step) FROM stages WHERE dir LIKE ? AND round>=?", (os.path.relpath(ISLANDS[island]["dir"], F).replace("\\", "/") + "/r%", b[0])).fetchone()[0]
+    c.close()
+    return n or 0
+
+
+def next_by_budget(cand, used=None):
+    """Of islands that all have a budget, the one that has trained least (the loop first when level); None when one of them has none."""
+    if not cand or any(not ISLANDS[i].get("budget") for i in cand):
+        return None
+    used = used or {i: spent(i) for i in cand}
+    return min(cand, key=lambda i: (used[i], not ISLANDS[i].get("loop")))
+
+
+def history_dirs(island):
+    """The folders of the islands whose history this one continues (pool_of, and theirs)."""
+    out, p = [], ISLANDS[island].get("pool_of")
+    while p:
+        out.append(ISLANDS[p[0]]["dir"]); p = ISLANDS[p[0]].get("pool_of")
+    return out
 
 
 def finished_mains(island, last=None):

@@ -262,7 +262,8 @@ class Supervisor:
         ef = f"{F}/elite/{I}.json"
         if strong:   # 2026-12-19 (Cale): the league by groups with an elite set from every island (python/elite.py, refreshed before the pool is read); shares: data/full/GROUPMIX
             if not self.dry:
-                self.run([PY, "-u", "python/elite.py", "select", "--out", ef], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
+                apart = registry.ISLANDS[I].get("apart")
+                self.run([PY, "-u", "python/elite.py", "select", "--out", ef, *(["--skip", registry.ISLANDS[apart]["dir"]] if apart else [])], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
             try:
                 mix = open(f"{F}/GROUPMIX").read().split()[0]
             except (OSError, IndexError):
@@ -270,9 +271,9 @@ class Supervisor:
         registry.refresh()   # the catalog, then the pool from the database
         pool = registry.pool_for(I, n, record=not self.dry)
         if registry.ISLANDS[I].get("loop"):   # 2026-12-24 (Cale): the alternating loop; its stages end when they have trained enough
-            par = registry.ISLANDS[I].get("pool_of")
+            par = registry.history_dirs(I)
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
-                    *(["--group-own", registry.ISLANDS[par[0]]["dir"]] if par else []), "--out", T,
+                    *(["--group-own", *par] if par else []), "--out", T,
                     "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", "2515", "--belief-aux", "0.5"]
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"
@@ -315,7 +316,7 @@ class Supervisor:
             if registry.ISLANDS[I].get("every_exploiter"):   # 2026-12-22 (Cale, island T): every round's exploiter joins the pool
                 extra += ["--me-every"]
             if registry.ISLANDS[I].get("pool_of"):   # the parent's mains are this island's own history
-                extra += ["--group-own", registry.ISLANDS[registry.ISLANDS[I]["pool_of"][0]]["dir"]]
+                extra += ["--group-own", *registry.history_dirs(I)]
         elif registry.ISLANDS[I].get("elite") and not registry.ISLANDS[I].get("random_exploit") and "def stalled" in open(f"{self.pyd()}/exploit_rule.py", encoding="utf-8").read():
             extra[extra.index("--main-exploit-start") + 1] = "elite"; extra[extra.index("--exploit-init") + 1] = "start"; extra += ["--me-reset-p", "1"]
         try:   # 2026-12-15: opponents by skill with the dealt character and gem, per island (python -m yomi charopps on <island> [beta]; default off)
@@ -409,7 +410,8 @@ class Supervisor:
         self.say(f"island {I} round {n} done")
         self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
         self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)))   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
-        if n == registry.ISLANDS[I].get("maxround"):
+        b = registry.ISLANDS[I].get("budget")
+        if n == registry.ISLANDS[I].get("maxround") or (b and not self.dry and registry.spent(I) >= b[1]):
             self.notify(f"Island {I} finished its last round ({n})", "Its panel row and tournament pairs are in the database; the results note is due.")
         try:   # 2026-12-16, rule of 2026-12-21 (Cale): a sealed panel member the three best islands beat 70% of the time is swapped for a strong net of the tournament, at most one per
             import panel_members   # 40 island rounds (python/panel_members.py); that starts a panel generation, a research-log entry and the job that brings the scored nets into it
@@ -564,7 +566,8 @@ class Supervisor:
         out = []
         for I in isl:
             mr = self.island(I, "maxround")
-            if not (mr and self.next_round(I) > mr):
+            b = self.island(I, "budget")   # 2026-12-24: the loop and its comparison train the same number of iterations, not of rounds
+            if not (mr and self.next_round(I) > mr) and not (b and registry.spent(I) >= b[1]):
                 out.append(I)
         return out
 
@@ -624,6 +627,10 @@ class Supervisor:
             if forced:   # 2026-12-16 (Cale): data/full/NEXT names an island to run next, by hand; read once and deleted
                 I = forced; picked.append(I)
                 self.say(f"island {I} picked by hand (data/full/NEXT)")
+            elif not (now := self.candidates(self.islands())):   # switched off or used up since this pass began
+                break
+            elif I := registry.next_by_budget(now):   # 2026-12-24: only islands with a budget train: the one that has trained least
+                self.say(f"island {I} picked; iterations so far " + " ".join(f"{k} {registry.spent(k)}" for k in now))
             elif not os.path.exists(f"{F}/NOPLAN") and cand:   # re-score and pick an unsettled island at random, in proportion to its score
                 I, shares = planner.pick(cand, picked=picked)
                 if I is None:
