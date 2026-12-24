@@ -94,6 +94,9 @@ def build_parser():
                     help="stop once this many evals in a row have not beaten best.pt (0: always run --iters, "
                          "which is then a cap)")
     ap.add_argument("--min-iters", type=int, default=0, help="--patience never stops a run before this iteration")
+    ap.add_argument("--stop-main", type=float, default=0, help="the alternating loop (2026-12-24, Cale; python/loop_rule.py): stop once the win rate against every exploiter in the pool (--group-mix's snap group) is at "
+                                                                "least this over its latest games, or when it no longer gets closer; --iters is then a cap (0: off)")
+    ap.add_argument("--stop-exploiter", type=float, default=0, help="the same for an exploiter: stop once its win rate against the first --field net is at least this over the last evals, or when it no longer rises (0: off)")
     ap.add_argument("--group-own", nargs="*", default=[], help="with --group-mix: folders whose nets count as recent like this island's own (island T: D's, whose history it continues)")
     ap.add_argument("--group-exploiters", action="store_true", help="with --group-mix: every exploiter net counts as snap, not only files named snapshot.pt (H's and E's old per-round exploiters are last.pt; island S)")
     ap.add_argument("--eval-games", type=int, default=512, help="games vs Hard AI per seat")

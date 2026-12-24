@@ -19,6 +19,7 @@ import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from runlog import RunLog, tally_gems, tally_pair
+import loop_rule   # when a stage of the alternating loop has trained enough
 import ddspan   # Datadog APM spans (off unless data/full/DDTRACE exists)
 import stream_config   # the command line (build_parser, parse; --recipe)
 
@@ -355,6 +356,7 @@ class Trainer:
         self.rng = np.random.default_rng(a.seed)
         self.wr = {}           # opponent -> recent win rate of the learner (EMA over training games and evals)
         self.last_rate = {}    # eval matchup name -> last eval win rate
+        self.recent, self.stop_hist, self.stop_why = loop_rule.Recent(), [], None   # --stop-main, --stop-exploiter
         self.ema = Ema(self.net, a.ema) if a.ema > 0 else None
         print(f"features {NF}, actions {NA}, device {dev}, out {a.out}", flush=True)
         self.field = []
@@ -681,7 +683,7 @@ class Trainer:
                 o = g[4] or "builtin"
                 lp_[o] = lp_.get(o, 0) + 1; lw[o] = lw.get(o, 0) + (r["winner"] == g[2])
         for o in lp_:
-            self.note(o, lw[o] / lp_[o], w=min(0.5, lp_[o] / 400))
+            self.note(o, lw[o] / lp_[o], w=min(0.5, lp_[o] / 400)); self.recent.add(o, lw[o], lp_[o])
         return game, res, rows, labels, lw, lp_
 
     # --- update -----------------------------------------------------------------------------------------------
@@ -820,6 +822,22 @@ class Trainer:
             stop = a.patience > 0 and self.since_best >= a.patience and it >= a.min_iters
         return msg, stop
 
+    def loop_stop(self, it, row):
+        """--stop-main, --stop-exploiter: why this stage has trained enough ("goal", "stuck") or None; the numbers go into the logged row."""
+        a = self.a
+        if a.stop_main:
+            rates = {o: self.recent.rate(o) for o in dict.fromkeys(self.pool) if self.group_of(o) == "snap"}
+            why, v = loop_rule.main_verdict(it, rates, self.stop_hist, a.stop_main)
+            if v is not None:
+                self.stop_hist.append((it, v)); row["loop_value"], row["loop_worst"] = round(v, 4), round(min(rates.values()), 4)
+            row["loop_open"] = sum(r is None or r < a.stop_main for r in rates.values())   # exploiters it does not hold yet
+            return why
+        name = self.field[0][0]
+        if f"vs_{name}" in row:
+            self.stop_hist.append((it, row[f"vs_{name}"]))
+            return loop_rule.exploiter_verdict(it, self.stop_hist, a.stop_exploiter)
+        return None
+
     # --- logging ----------------------------------------------------------------------------------------------
     def log_iteration(self, it, row, msg, game, res, labels, lw, lp_, paused):
         a = self.a
@@ -850,6 +868,8 @@ class Trainer:
         paused = self.pause()
         pending = self.start_play(1)
         self.since_best, stop = 0, False
+        if a.stop_exploiter:
+            self.stop_hist.append((0, ev[f"vs_{self.field[0][0]}"]))
         stage = ddspan.stage_name(a.out)
         for it in range(1, a.iters + 1):
           # Datadog APM (python/ddspan.py, off unless data/full/DDTRACE exists): one trace per iteration
@@ -871,6 +891,10 @@ class Trainer:
                 paused += self.pause()
                 with ddspan.span("train.eval", iteration=it):
                     msg, stop = self.eval_checkpoint(it, row, msg)
+            if do_eval and (a.stop_main or a.stop_exploiter):   # judged at the evals: best.pt, the EMA and the last net are then of this iteration
+                self.stop_why = self.loop_stop(it, row); stop = stop or bool(self.stop_why)
+                if self.stop_why:
+                    row["loop_stop"] = self.stop_why
             if pending is None and it < a.iters and not stop:
                 paused += self.pause()
                 pending = self.start_play(it + 1)
@@ -879,7 +903,7 @@ class Trainer:
                 ddspan.tags(dds, **iteration_tags(len(res), paused, game, row))
             paused = 0.0
             if stop:
-                print(f"no new best in {self.since_best} evals: stopping at iteration {it}", flush=True)
+                print(f"loop: {self.stop_why} at iteration {it}" if self.stop_why else f"no new best in {self.since_best} evals: stopping at iteration {it}", flush=True)
                 break
         self.save_policy(os.path.join(a.out, "last.pt")); self.save_ema()
         self.log.finish()   # the stage is finished in the run database (it used to be inferred from last.pt by the supervisor)

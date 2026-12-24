@@ -1,0 +1,53 @@
+"""When a stage of the alternating loop ends (2026-12-24, Cale: "the main trains until it is winning against its current set of opponents, and then the exploiter trains until it
+finds a new weakness, and then that loops"). Used by full_stream.py (--stop-main, --stop-exploiter); the fixed-round islands do not use it.
+
+  main:       done once its win rate is at least GOAL against every exploiter kept so far, each judged on at least NEED recent games; "stuck" when the mean over the exploiters it still
+              loses to has not risen by EPS in the last WINDOW iterations (compared with the WINDOW before them).
+  exploiter:  done once its win rate against the main is at least its goal over the last LAST evals together; "stuck" by the same rule.
+A stage that is stuck ends too: more of the same training does not get there. Neither stops before MIN iterations."""
+
+GOAL, NEED, EPS, WINDOW, MIN, LAST = 0.5, 400, 0.01, 500, 300, 5
+
+
+def stuck(hist, window=WINDOW, eps=EPS):
+    """hist: [(iteration, value)]. The mean of the last `window` iterations is not eps above the mean of the `window` before them; False until both are covered. Pure."""
+    if not hist or hist[-1][0] - hist[0][0] < 2 * window - 1:
+        return False
+    end = hist[-1][0]
+    new, old = [v for i, v in hist if i > end - window], [v for i, v in hist if end - 2 * window < i <= end - window]
+    return bool(new and old) and sum(new) / len(new) < sum(old) / len(old) + eps
+
+
+class Recent:
+    """The learner's win rate against each opponent over its latest `need` games or a little more (whole iterations are dropped from the old end)."""
+    def __init__(self, need=NEED):
+        self.need, self.d = need, {}
+
+    def add(self, opp, wins, games):
+        q = self.d.setdefault(opp, []); q.append((wins, games))
+        while sum(g for _, g in q[1:]) >= self.need:
+            q.pop(0)
+
+    def rate(self, opp):
+        """The win rate, or None before `need` games."""
+        q = self.d.get(opp, []); n = sum(g for _, g in q)
+        return sum(w for w, _ in q) / n if n >= self.need else None
+
+
+def main_verdict(it, rates, hist, goal=GOAL, least=MIN):
+    """("goal" | "stuck" | None, the value to remember for this iteration). rates: {exploiter: win rate or None}; hist: the values so far, [(iteration, value)]. Pure.
+    The value is the mean over all exploiters of min(rate, goal): how much of the goal is reached, so that gains against a net already beaten do not count."""
+    if not rates or any(r is None for r in rates.values()):
+        return None, None
+    v = sum(min(r, goal) for r in rates.values()) / len(rates)
+    if it >= least and min(rates.values()) >= goal:
+        return "goal", v
+    return ("stuck" if it >= least and stuck(hist + [(it, v)], eps=EPS / 2) else None), v
+
+
+def exploiter_verdict(it, evals, goal, least=MIN, last=LAST):
+    """"goal", "stuck" or None. evals: [(iteration, win rate against the main)], the start's own eval included. Pure."""
+    v = [r for _, r in evals[-last:]]
+    if it >= least and len(v) == last and sum(v) / last >= goal:
+        return "goal"
+    return "stuck" if it >= least and stuck(evals) else None
