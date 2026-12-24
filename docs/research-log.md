@@ -1253,6 +1253,7 @@ Job: the same for the 12 largest mismatches between newest nets of different isl
 
 ### Hypothesis for 0418g-sweep-early
 Job: the same for early rounds, before the islands met each other's nets (Cale: is the shared start, for instance Hard imitation, enough to explain the shared weak characters?): F r5 and r8 (random start; its pool held only its own nets and Hard AI, 21% of the games), D r8 and E r8 (two Hard-imitation starts, with nets of the old islands in the pool). The exploiters of that time were trained for one round. Hypothesis: the weak characters are not inherited from a common start or common opponents: F's early profile correlates 0.4 or more with the mean profile of today's I, J, K, M, and Troq and River are both in its top seven of 22 in both rounds. If it does not (under 0.2), the likeness came with the opponents the islands share.
+Result (docs/results/2026-12-23-weak-characters-in-early-rounds.md): held, narrowly. F's two rounds averaged agree 0.41 (one by one 0.21 and 0.47); Troq 3rd and 4th, River 7th and 1st. Too many attacks above speed 10 is there from the start, the excess of speed 7 to 10 is not.
 
 ### Hypothesis for 0418h to 0418o (T against D)
 Jobs: 0418h-eh-t8-from-e-s1, 0418i-eh-d56-from-e-s1, 0418j-eh-t8-from-f-s1, 0418k-eh-d56-from-f-s1, 0418l-eh-t8-from-e-s2, 0418m-eh-d56-from-e-s2, 0418n-eh-t8-from-f-s2, 0418o-eh-d56-from-f-s2
