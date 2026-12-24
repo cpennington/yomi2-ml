@@ -78,11 +78,12 @@ ISLANDS = {
     "N": dict(dir=f"{F}/gems8", seed=f"{F}/seedE/r23-reader-main/best.pt", first=1, anchor=True, isolated=True, gems8=True, no_shared=True, inherit=(f"{F}/seedE", 23)),
     # P, Q (2026-12-19, Cale): an A/B of the exploiter scheme. Both continue E's round-25 reader main at the LR floor with E's history as pool, 8 rounds each, in nobody's pool and no shared exploiters.
     # P keeps the current scheme (chunked random-start main exploiters); Q uses the old per-round exploiters, a new one every round started from the main it attacks (fast_exploit).
-    "P": dict(dir=f"{F}/exabP", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, inherit=(f"{F}/seedE", 25), random_exploit=True),   # random_exploit: keeps the old exploiter scheme (random starts), P for the comparison with Q, R for the one with P (Cale 2026-12-21)
+    # Stopped at P r10 and Q r6 (2026-12-23, Cale): the time goes to T against D and then to two islands.
+    "P": dict(dir=f"{F}/exabP", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=10, inherit=(f"{F}/seedE", 25), random_exploit=True),   # random_exploit: keeps the old exploiter scheme (random starts), P for the comparison with Q, R for the one with P (Cale 2026-12-21)
     # R (2026-12-19, Cale): P's other arm: the same fork and exploiter scheme, but the league is played by groups with an elite set of strong, different nets from every island
     # (python/elite.py: hard / elite / snapshots / recent / self shares, data/full/GROUPMIX), not one hardness-weighted list that this stage's own checkpoints fill.
     "R": dict(dir=f"{F}/exabR", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, random_exploit=True, inherit=(f"{F}/seedE", 25), elite=True),
-    "Q": dict(dir=f"{F}/exabQ", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=16, inherit=(f"{F}/seedE", 25), fast_exploit=True),
+    "Q": dict(dir=f"{F}/exabQ", seed=f"{F}/seedE/r25-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=6, inherit=(f"{F}/seedE", 25), fast_exploit=True),
     # S (2026-12-21, Cale): can the group pool push past the best old nets? H's round-8 main (panel 0.877, the best with E's round 10) continued at the LR floor with R's group pool and an exploiter
     # that starts from a strong net, keeps training across rounds until its win rate against the main is flat or reaches 80%, and only then resets to the next strong net of the elite list. History: H's rounds and E's 1-4.
     "S": dict(dir=f"{F}/exabS", seed=f"{F}/forkH/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=8, inherit=[(f"{F}/forkH", 8), (f"{F}/seedE", 4)], elite=True,
