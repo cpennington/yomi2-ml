@@ -1358,6 +1358,7 @@ Cale: "Is the loop stuck enough to be worth trying some training rate updates to
 ### Hypothesis for 0418qa-unstick-s1
 Island U's round-1 main (best.pt, its average weights) continued 500 iterations with its own pool and settings, four arms, seed 1: learning rate 3e-5 with pull 0.1 (as it was); 1e-4 and 0.1; 3e-4 and 0.1; 1e-4 and 0.03. Each arm's average net (ema.pt, what the island carries on with) plays 8,192 games against each of six exploiters: four its pool holds and two trained against its parent T r8 that it never met (standard error 0.0055 each; 0.003 over the four), and the panel. Also the win rate in training games against the nine hardest, by fifth of the stage.
 Hypothesis: at least one of the three changed arms gains 0.02 more than the 3e-5 arm on average against the four it met and 0.01 more against the two it never met, with a sealed score at most 0.01 below the 3e-5 arm's. A gain only against those it met means counters, not a better mix. If no changed arm gains 0.01 more against those it met, neither rate nor pull is the brake, and the net or its inputs are next. If one holds, a second seed of that arm and the 3e-5 arm, and a new exploiter against each, come before any island changes.
+Result (2026-12-24): half held. The weaker pull (1e-4 with 0.03) gains 0.053 more than the 3e-5 arm against the four it met, but only 0.006 more against the two it never met (0.01 asked); sealed 0.651 against 0.653. A higher rate alone gains nothing (1e-4: -0.004; 3e-4: -0.014). docs/results/2026-12-24-unstick.md
 
 ## 2026-12-24: the loop works in turns of 500 iterations (island U from round 2)
 Tags: python/loop_league.py, python/loop_rule.py (turn), python/yomi/supervisor.py; island U from round 2; T unchanged; smoke test at the head of job 0418qa-unstick-s1
@@ -1368,3 +1369,13 @@ Change. The current exploiter plays the current main 4,096 games. If it wins hal
 Unchanged: pool, group mix, learning rate 3e-5, pull, budget of 24,000 iterations and the comparison with T (hypothesis for island U against T). U's round 1 was the old form (2,790 iterations); it counts in the budget.
 It goes on from round 1's stronger exploiter (0.69 against T r8). Expected from round 1's pace (about 0.01 per 500 iterations): the main has the first three turns, does not get below half, and a new exploiter takes over.
 To watch: how often the side changes, how often a side is called stuck, and whether the main's win rate against the exploiter it faces moves by more than 0.02 in three turns. If the main is stuck every time, turns do not help and the brake is in the update (0418qa) or in how few games go to the exploiter at hand (about 5% in round 1).
+
+## 2026-12-24: is it the pull? (jobs 0418qb-loose-pull-s2, 0418qc to 0418qf)
+Tags: jobs 0418qb-loose-pull-s2, 0418qc-eh-loose-from-e, 0418qd-eh-ctrl-from-e, 0418qe-eh-loose-from-f, 0418qf-eh-ctrl-from-f; investigation bigger-steps; no change to any island
+
+In 0418qa only the arm with the weaker pull got going. The pull (alpha times the KL to a fixed copy of the net the stage started from) holds the main near its start for a whole stage. That also fits the 3e-5 arm: with round 1's own settings it gained 0.037 in 500 iterations against the four, where round 1 had been level for its last 300, and the restart moved the anchor from T r8 to U r1. The loop's turns now move the anchor every 500 iterations.
+
+### Hypothesis for 0418qb-loose-pull
+Part 1 (0418qb): seed 2 of the 3e-5/0.1 and the 1e-4/0.03 arm, and one new arm, 3e-5 with 0.03. Same games as 0418qa. Holds if the weaker pull again gains at least 0.03 more than 3e-5/0.1 against the four it met, sealed at most 0.01 lower. If the new arm gets at least two thirds of that gain, it is the pull; less than one third, it takes both.
+Part 2 (0418qc to 0418qf): a new exploiter, 3,000 iterations from E r25 and from F r25, against each arm's seed-1 net held fixed; measure: its win rate over the last 500 iterations, mean of the two starts. Prediction: against the weaker-pull net it wins at least 0.02 less than against the 3e-5/0.1 net, a net that is harder to exploit. A difference below 0.02 either way: the gain is counters to the exploiters it met, worth little for optimal play. 0.02 more: the weaker pull makes the net easier to exploit, and it stays as it is.
+Only if both parts hold is it proposed to Cale for island U.
