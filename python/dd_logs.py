@@ -6,7 +6,7 @@
   python python/dd_logs.py --send --service yomi-results-test --set D-r48.sealed=0.1 --set T-D.win_rate=10   # a test: changed values in the outgoing lines only
 
 Every run sends the whole current state, so a rescored round is replaced by the next run: every line has "sent", the run's start in Unix seconds, and a dashboard shows the lines
-with the highest one. Except mix_opponent and panel_part (2026-12-23, most of the volume): a round of those is sent once, and again only when its lines changed (a rescore), also in the weekly send of
+with the highest one. Except mix_opponent, panel_part, char_round and gem_round (2026-12-23, most of the volume): a round of those is sent once, and again only when its lines changed (a rescore), also in the weekly send of
 every island, and a dashboard takes the newest line of each round. --set (NET or ISLAND-OPPONENT.FIELD=VALUE) is refused for the real service. Lines, by "kind":
   score    island, round, sealed (the newest panel generation's sealed score), net
   pair     island, net, opponent, opponent_net, win_rate (percent, of the island's newest net against the opponent island's newest): one cell of the grid, both ways round
@@ -90,7 +90,7 @@ def week_passed(now):
     return not r or now - r["sent"] > WEEK
 
 
-BY_ROUND = ("mix_opponent", "panel_part")   # the big kinds: finished rounds are not repeated in every send
+BY_ROUND = ("mix_opponent", "panel_part", "char_round", "gem_round")   # the big kinds: finished rounds are not repeated in every send
 MARKS = "data/full/exp/datadog-rounds-%s.json"   # per island: what each round's lines were when last sent
 
 

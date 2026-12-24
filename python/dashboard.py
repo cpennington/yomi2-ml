@@ -887,11 +887,13 @@ _gg = {}   # blob name -> (stored at, chart JSON)
 SELFPLAY = "__selfplay"
 
 
-def selfplay_blob(db, isl):
+def selfplay_blob(db, isl, upto=None):
     from yomi import db as yomidb
     """The gem-grid blob built live from the training record: every self-play game (net vs net) of the stages in stage_pairs (one island's, or all), summed over both
     characters and both gems. Same shape as the grid python/gem_grid.py stores. (version key, blob), or (None, None) when no stage has logged the pairing yet."""
     where, args = ("WHERE s.island=?", (isl,)) if isl else ("", ())
+    if upto is not None:   # as of an island's round (python/dd_rows.py)
+        where += " AND s.round<=?"; args += (upto,)
     key = db.execute(f"SELECT COUNT(*), COALESCE(SUM(p.n), 0) FROM stage_pairs p JOIN stages s ON s.id=p.stage_id {where}", args).fetchone()
     if not key[0]:
         return None, None

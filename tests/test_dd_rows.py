@@ -70,3 +70,19 @@ def test_shared_exploiters_name_their_islands():
     c = dict(gen=1, chunk=2, status="training", targets=["F", "I"], iters=500, win_rate=0.5, t=1, per_target={"F": 0.4})
     a, b = R.shared({"exploiters": [{"k": "2", "chunks": [c]}]})
     assert a["island"] == ["F", "I"] and a["targets"] == "F, I" and b["island"] == b["target"] == "F"
+
+
+def test_a_round_is_sent_as_counts_that_add_up_to_the_pooled_tables():
+    m1, m2 = [("all", "Zane", "Rook", 6, 4), ("all", "Rook", "Rook", 3, 1), ("net vs net", "Zane", "Rook", 2, 1), ("net vs hard", "Zane", "Rook", 9, 9)], [("all", "Rook", "Zane", 5, 5), ("all", "Zane", "Lum", 0, 0)]
+    p = [("Zane", "Red", "Rook", "Blue", 2, 1)]
+    a, b = R.round_tables("D", 1, m1, p, {("Zane", "Rook"): (0.55, 6)}), R.round_tables("D", 2, m2, [], {}); get = lambda rows, **k: [r for r in rows if all(r.get(x) == v for x, v in k.items())]
+    z = get(a, kind="char_round", games_type="all", character="Zane")[0]
+    assert z == dict(kind="char_round", island="D", round=1, games_type="all", character="Zane", wins=6, seats=10, vs={"Rook": dict(wins=6, games=10)}, best={"Rook": dict(value=0.55, gem=6)})
+    s = get(a, games_type="self-play", character="Rook")[0]
+    assert s["own"] == {"Blue": dict(wins=1, seats=3)} and s["opp"] == {"Red": dict(wins=1, seats=3)} and "best" not in s
+    assert get(a, kind="gem_round", gem="Red") == [dict(kind="gem_round", island="D", round=1, games_type="self-play", gem="Red", wins=2, seats=3, vs={"Blue": dict(wins=2, games=3)})]
+    old = {(r["character"], r["opponent"]): (r["games"], r["win_rate"]) for r in R.tables("D", m1 + m2, []) if r["kind"] == "char_pair" and r["games_type"] == "all"}; new = {}
+    for r in get(a + b, games_type="all"):
+        for o, c in r["vs"].items():
+            x = new.setdefault((r["character"], o), [0, 0]); x[0] += c["wins"]; x[1] += c["games"]
+    assert {k: (n, round(w / n, 5)) for k, (w, n) in new.items()} == old and "Lum" not in str(b)

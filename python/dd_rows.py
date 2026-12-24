@@ -254,6 +254,68 @@ def best_gem(I, c):
     return out
 
 
+GEM_NUMBER = {g: i + 1 for i, g in enumerate(("White", "Black", "Blue", "Green", "Purple", "Red", "Orange", "Diamond"))}   # best.<Opponent>.gem: Datadog reads numbers only
+
+
+def best_values(blob):
+    """{(character, opponent): (value, gem number)} as gem_chart.chart's blind reading, without its other tables (3 s an island)."""
+    import numpy as np
+    import gem_chart as G
+    tb = {k: v for k, v in G.tables(blob).items() if not np.isnan(v[0]).all()}
+    if not tb:
+        return {}
+    val, X, _ = G.solve_batch(np.stack([G.shrunk(*v)[0] for v in tb.values()]))
+    first = lambda x: [round(float(v), 3) for v in x]   # the rounding decides ties, as in best_gem
+    return {tuple(k.split("|")): (round(float(val[i]), 4), GEM_NUMBER[blob["gems"][(x := first(X[i])).index(max(x))]]) for i, k in enumerate(tb)}
+
+
+def round_tables(I, rnd, matchups, pairs, best):
+    """One finished round's own results, as counts, so that a dashboard can add rounds up (2026-12-24, Cale approved it in the Datadog thread). matchups, pairs: as tables(); best: best_values().
+    kinds char_round (island, round, games_type, character) and gem_round (island, round, games_type, gem). Gem results are recorded for self-play games only, so the "all" lines have no own, opp
+    or gem_round. A mirror game counts for both of its seats, as in char_pair."""
+    ch, gm = {}, {}
+    def add(d, who, part, k, w, n):
+        e = d.setdefault(who, dict(wins=0, seats=0))
+        if part is None:
+            e["wins"] += w; e["seats"] += n
+        else:
+            c = e.setdefault(part, {}).setdefault(k, [0, 0]); c[0] += w; c[1] += n
+    for lb, a, b, wa, wb in matchups:
+        t = {"all": "all", "net vs net": "self-play"}.get(lb)
+        for c, o, w in ((a, b, wa), (b, a, wb)) if t else ():
+            add(ch, (t, c), None, None, w, wa + wb); add(ch, (t, c), "vs", o, w, wa + wb)
+    for c0, g0, c1, g1, w0, w1 in pairs:
+        for c, g, og, w in ((c0, g0, g1, w0), (c1, g1, g0, w1)):
+            add(ch, ("self-play", c), "own", g, w, w0 + w1); add(ch, ("self-play", c), "opp", og, w, w0 + w1)
+            add(gm, ("self-play", g), None, None, w, w0 + w1); add(gm, ("self-play", g), "vs", og, w, w0 + w1)
+    def cells(e, part, games):
+        c = {k: {"wins": int(w), games: int(n)} for k, (w, n) in sorted(e.get(part, {}).items()) if n}
+        return {part: c} if c else {}
+    out = []
+    for (t, c), e in sorted(ch.items()):
+        if e["seats"]:
+            b = {o: dict(value=v, gem=g) for (a, o), (v, g) in sorted(best.items()) if a == c and t == "all"}
+            out.append(flat("char_round", island=I, round=rnd, games_type=t, character=c, wins=int(e["wins"]), seats=int(e["seats"]), **cells(e, "vs", "games"), **cells(e, "own", "seats"),
+                            **cells(e, "opp", "seats"), best=b or None))
+    return out + [flat("gem_round", island=I, round=rnd, games_type=t, gem=g, wins=int(e["wins"]), seats=int(e["seats"]), **cells(e, "vs", "games")) for (t, g), e in sorted(gm.items()) if e["seats"]]
+
+
+def by_round(db, I, newest=ROUNDS):
+    """round_tables of the island's newest finished rounds (None: all of them)."""
+    import dashboard as D
+    ids = {}
+    for r, i in db.execute("SELECT round, id FROM stages WHERE island=? AND role='main' AND rows>0 AND status='done' AND round IS NOT NULL ORDER BY round", (I,)):
+        ids.setdefault(r, []).append(i)
+    out = []
+    for r in list(ids)[-newest if newest else 0:]:
+        q = ",".join("?" * len(ids[r]))
+        pairs = db.execute(f"SELECT c0, g0, c1, g1, SUM(wins0), SUM(wins1) FROM stage_pairs WHERE stage_id IN ({q}) GROUP BY c0, g0, c1, g1", ids[r]).fetchall()
+        blob = D.selfplay_blob(db, I, r)[1] if pairs else None
+        out += round_tables(I, r, db.execute(f"SELECT label, a, b, SUM(wins_a), SUM(wins_b) FROM stage_matchups WHERE stage_id IN ({q}) GROUP BY label, a, b", ids[r]).fetchall(),
+                            pairs, best_values(blob) if blob else {})
+    return out
+
+
 def island(db, I):
     import dashboard as D
     import gem_chart
@@ -265,4 +327,4 @@ def island(db, I):
     out += tables(I, db.execute(f"SELECT label, a, b, SUM(wins_a), SUM(wins_b) FROM stage_matchups WHERE stage_id IN ({q}) GROUP BY label, a, b", ids).fetchall(),
                   db.execute(f"SELECT c0, g0, c1, g1, SUM(wins0), SUM(wins1) FROM stage_pairs WHERE stage_id IN ({q}) GROUP BY c0, g0, c1, g1", ids).fetchall())
     _, blob = D.selfplay_blob(db, I)
-    return out + (best_gem(I, gem_chart.chart(blob)) if blob else [])
+    return out + (best_gem(I, gem_chart.chart(blob)) if blob else []) + by_round(db, I)
