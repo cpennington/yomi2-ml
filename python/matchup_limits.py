@@ -3,7 +3,7 @@ wider confidence intervals on uncertain matches").
 
 Character A's chance against B under optimal play on both sides lies between what our net still wins with A when the exploiter plays B (a lower limit: a perfect opponent would leave our net
 no more than A is worth) and what an exploiter wins with A when our net plays B (an upper limit). Both hold for a perfect exploiter; a real one leaves the range too narrow, never too wide
-(apart from chance). Any net sets a valid limit. Of several exploiters of one net the one that wins more counts, cell by cell; of several nets the tightest limit counts.
+(apart from chance). So a favorite that holds over the range holds against these exploiters, not for certain. Any net can set a limit. Of several exploiters of one net the one that wins more counts, cell by cell; of several nets the tightest limit counts.
 
 With gems (Cale, the same day): both characters and both gems make 17,424 cells, about 11 deals each, so the exploiter's win rate is fitted over all of them: a logistic model with an effect for
 each character and gem, and for every pair of the four, the pairs shrunk (how much is chosen on held-out deals). The limits then hold for every pairing with gems, and a character matchup's own
@@ -74,10 +74,11 @@ def gem_limits(maps, pull, n, k):
     return 1 - best.transpose(1, 0, 3, 2), best
 
 
-def gem_value(V):
-    """a's value when both pick their gem at once, for a table [gem of a, gem of b]."""
-    from gem_chart import solve
-    return float(solve(V, iters=1000)[0])
+def gem_values(W):
+    """a's value when both pick their gem at once, for a stack of tables [table, gem of a, gem of b]. The solver's two bounds are under 0.002 apart (2026-12-24: 1,000 steps of the slow solver
+    were not enough, its lower bound was up to 0.04 low)."""
+    from gem_chart import solve_batch
+    return solve_batch(np.asarray(W, float), iters=6000, eta=0.5)[0]
 
 
 def net_limits(maps):
@@ -99,7 +100,7 @@ def report(name, lim, se):
     v = [(a, b, *x) for (a, b), x in lim.items() if a < b]; w = sorted(x[4] - x[3] for x in v)
     lop = [x for x in v if abs(x[2] - 0.5) > 0.1]; sure = [x for x in v if x[3] > 0.5 + 2 * se or x[4] < 0.5 - 2 * se]
     print(f"{name}: {len(v)} matchups, range {sum(w) / len(w):.3f} wide on average ({w[len(w) // 10]:.3f} to {w[-len(w) // 10]:.3f}); {len(lop)} look lopsided (over 60:40), "
-          f"in {len(sure)} the favorite is certain by the limits (2 se = {2 * se:.3f})")
+          f"in {len(sure)} the favorite holds over the whole range (2 se = {2 * se:.3f})")
     return v
 
 
@@ -123,8 +124,9 @@ def main():
         nc, ng = len(chars), len(gems); v = np.array(next(iter(raw.values()))[0], float); X, group = design(v[:, :4], nc, ng); pull = choose_pull(X, group, v[:, 4], v[:, 6])
         lim = [gem_limits(m, pull, nc, ng) for m in raw.values()]; low, high = np.max([l for l, _ in lim], 0), np.min([h for _, h in lim], 0)
         width = (high - low)[np.triu_indices(nc, 1)]; print(f"with gems: a pairing's range {width.mean():.3f} wide on average; the gem moves a matchup's middle by {np.std((high + low) / 2, axis=(2, 3)).mean():.3f} (standard deviation)")
-        best = {f"{chars[i]} vs {chars[j]}": (gem_value(low[i, j]), gem_value(high[i, j])) for i in range(nc) for j in range(nc) if i != j}
-        w = [h - l for l, h in best.values()]; print(f"with the best gems on both sides: range {np.mean(w):.3f} wide on average; {sum(l > 0.5 for l, _ in best.values())} of {len(best) // 2} matchups with a certain favorite")
+        ix = [(i, j) for i in range(nc) for j in range(nc) if i != j]; lo, hi = (gem_values([t[p] for p in ix]) for t in (low, high))
+        best = {f"{chars[i]} vs {chars[j]}": (float(l), float(h)) for (i, j), l, h in zip(ix, lo, hi)}
+        w = [h - l for l, h in best.values()]; print(f"with the best gems on both sides: range {np.mean(w):.3f} wide on average; {sum(l > 0.5 for l, _ in best.values())} of {len(best) // 2} matchups where a favorite holds over the whole range, {sum(l > 0.55 for l, _ in best.values())} with 0.05 to spare")
         extra = dict(chars=chars, gems=gems, low=np.round(low, 4).tolist(), high=np.round(high, 4).tolist(), best_gems=best)
     put_blob(f"data/full/exp/{a.out}.json", dict(extra, se=se, nets={n: {f"{k[0]} vs {k[1]}": x for k, x in l.items()} for n, l in nets.items()}, together={f"{k[0]} vs {k[1]}": x for k, x in both.items()}))
 

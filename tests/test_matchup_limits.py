@@ -27,7 +27,7 @@ def test_the_gem_model_finds_gem_effects_from_few_deals_a_cell():
     low, high = M.gem_limits([[[*x, a, 0, b] for x, a, b in zip(cells.tolist(), d, w)]], pull, n, k)
     err = np.sqrt(np.mean((high.reshape(-1) - true) ** 2)); assert err < 0.06 < np.sqrt(np.mean((w / d - true) ** 2)), err
     assert np.allclose(low[1, 2, 0, 3], 1 - high[2, 1, 3, 0])
-    a, b = M.gem_value(low[0, 1]), M.gem_value(high[0, 1]); assert high[0, 1].min() <= b <= high[0, 1].max() and low[0, 1].min() <= a <= low[0, 1].max()
+    a, b = M.gem_values(np.stack([low[0, 1], high[0, 1]])); assert np.isclose(a, 1 - M.gem_values(high[1:2, 0])[0], atol=2e-3); assert high[0, 1].min() <= b <= high[0, 1].max() and low[0, 1].min() <= a <= low[0, 1].max()
 
 
 def test_deal_cells_sum_scores_by_characters_and_gems():
