@@ -16,13 +16,39 @@ in a game (`gae`), bootstrapped from values recorded at play time (the policy's 
 Also here: the precision settings (`set_precision`, `autocast`), the weight EMA (`Ema`) and the magnet refresh
 (`refresh_magnet`). The network is any module whose forward(x, mask) returns (masked logits, value).
 """
-import contextlib
+import contextlib, os
 import numpy as np
 import torch
 import torch.nn.functional as F
 
 
 PRECISIONS = ["fp32", "tf32", "bf16", "bf16-critic"]
+
+
+def pick_device():
+    """The device the trainers use: an NVIDIA GPU, else a Mac's GPU (Metal, "mps"), else the CPU. YOMI_DEVICE names one."""
+    env = os.environ.get("YOMI_DEVICE")
+    if env:
+        return torch.device(env)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+
+
+def sync(dev):
+    """Wait until the device has finished what it was given (for timing)."""
+    if dev.type == "cuda":
+        torch.cuda.synchronize()
+    elif dev.type == "mps":
+        torch.mps.synchronize()
+
+
+def free_cache(dev):
+    """Hand cached, unused device memory back."""
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
+    elif dev.type == "mps":
+        torch.mps.empty_cache()
 
 
 def set_precision(precision):

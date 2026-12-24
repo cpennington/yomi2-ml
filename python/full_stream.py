@@ -25,7 +25,7 @@ import stream_config   # the command line (build_parser, parse; --recipe)
 
 
 from nets import Net, load_sd, load_net, is_ln, net_kwargs, widen_ln   # the network lives in python/nets.py
-from ppo_update import gae, ppo_update, set_precision, autocast, Ema, refresh_magnet, GradNoise   # the update, shared with mini_selfplay.py
+from ppo_update import gae, ppo_update, set_precision, autocast, Ema, refresh_magnet, GradNoise, pick_device, sync, free_cache   # the update, shared with mini_selfplay.py
 
 
 _VOCAB = None
@@ -43,6 +43,8 @@ def _tasklist(every=10.0):
     (on the critical path: about 20% of a steady iteration), so after the first call it is refreshed on a background
     thread at most every `every` seconds and the last list is used meanwhile."""
     import subprocess, threading
+    if os.name != "nt":   # a Mac that only trains: no tasklist, and no games to wait for (the PAUSE file still works)
+        return ""
 
     def fetch():
         try:
@@ -90,8 +92,7 @@ def wait_while_gaming(procs=(), poll=30):
         return 0.0
     t = time.time()
     print(f"paused: {name} is running", flush=True)
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    free_cache(pick_device())
     while game_running(procs):
         time.sleep(poll)
     print(f"resumed after {time.time() - t:.0f}s", flush=True)
@@ -339,7 +340,7 @@ class Trainer:
         if a.league_weights:
             self.fixed_w = {(k if k == "builtin" else os.path.normcase(os.path.abspath(k))): float(v)
                             for k, v in json.load(open(a.league_weights)).items()}
-        self.dev = dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.dev = dev = pick_device()
         set_precision(a.precision)
         self.ac = autocast(dev, a.precision)   # the update's autocast: --precision bf16 everywhere; bf16-critic for the critic's passes only
         os.makedirs(a.out, exist_ok=True)
@@ -709,8 +710,7 @@ class Trainer:
 
         def part(name):
             if os.environ.get("YOMI_UPD_TRACE") == "1":
-                if dev.type == "cuda":
-                    torch.cuda.synchronize()
+                sync(dev)
                 now = time.time(); parts[name] = round(now - part.t, 3); part.t = now
         part.t = tu
         t_play = game["t_play"]
@@ -758,8 +758,7 @@ class Trainer:
                         gns=GradNoise() if a.gns else None)
         part("ppo_update")
         del FS, M, A, LPo, G
-        if dev.type == "cuda":   # hand this iteration's freed blocks back, so the GPU peak isn't held between updates
-            torch.cuda.empty_cache()
+        free_cache(dev)   # hand this iteration's freed blocks back, so the GPU peak isn't held between updates
         if self.ema is not None:
             self.ema.update(net)
         if a.magnet_every and it % a.magnet_every == 0:

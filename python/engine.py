@@ -24,7 +24,7 @@ def exe_path():
         p = open(ENGINE_FILE, encoding="utf-8").read().strip()
         if p and os.path.exists(p):
             return p
-    c = glob.glob(os.path.join(ROOT, "src", "Yomi.Headless", "bin", "Release", "*", "Yomi.Headless.exe"))
+    c = glob.glob(os.path.join(ROOT, "src", "Yomi.Headless", "bin", "Release", "*", "Yomi.Headless.exe" if os.name == "nt" else "Yomi.Headless"))
     if not c:
         raise FileNotFoundError("build src/Yomi.Headless in Release first")
     return c[0]
