@@ -1236,3 +1236,14 @@ Change: after a pause the iteration's row holds paused_s, which the tracing call
 
 ### Hypothesis for 0418d-swap-situations
 Job: swap_test.py --situations (new): the exploiter picks the combat card only in one situation at a time (hand sizes, life, turn, knockdown), 8,192 games an arm, X51 in D r50 and X50 in D r49. And card_habits.py with D r49 in the exploiter's place against D r50: how far apart two nets of the same strength are at the same position. Hypotheses: (1) the gain follows the number of decisions: no part of a split gives more than 1.5 times its share of the card decisions, in both pairs; a knocked-down target is the likeliest exception. (2) D r49 and D r50 move at least 0.25 of the odds between them, so a good part of the exploiter's 0.58 is style and not a counter, but their overall mix by character changes by under 0.05 (exploiter: 0.14). Refuted if it is over 0.08.
+
+### 2026-12-23: the mismatch analysis over many pairs
+Tags: mismatch_sweep.py. No training change
+Change: mismatch_sweep.py runs swap_test.py (which decisions, which characters) and card_habits.py (which cards) for a list of pairs and reports what they share.
+Why: Cale, 2026-12-23: "Can we do this same type of analysis across all of our big mismatches in either exploiters or the strong nets?"
+
+### Hypothesis for 0418e-sweep-exploiters
+Job: the newest exploiter of 12 islands (I, M, K, S, N, H, G, J, E, T, F, R; those with a best win rate of 0.65 or more) in the main it was trained against, 4,096 games an arm, 32,768 deals for the characters, 2,048 games a set for the habits. D's was done in 0418b and 0418c. Hypotheses: (1) combat cards alone give at least 70% of the gain in at least 10 of the 12. (2) The weak characters are partly shared: mean correlation of the losers' character gains between pairs of islands 0.3 or more, with BalBasBeta in the top five of at least 8. A shared weak spot would point at the character's kit or at our training, an unshared one at each net's own habits.
+
+### Hypothesis for 0418f-sweep-nets
+Job: the same for the 12 largest mismatches between newest nets of different islands, no two of them the same (P over M, F over M, E over G, Q over G, P over I, Q over I, N over K, E over H, R over H, R over F, E over S, P over J; win rates 0.68 to 0.72). Hypotheses: (1) unlike an exploiter, a stronger net wins by more than its cards: combat cards alone give under 70% of the gain in at least half of the pairs, and choices between combats or combos over 0.02 in at least half. (2) Its answers are less fitted to the loser: two winners over the same loser (M, G, I, H) agree on the loser's weak characters with a correlation of at least 0.5. If (1) fails, the strong nets are also mostly counters to each other.
