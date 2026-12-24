@@ -1379,6 +1379,8 @@ In 0418qa only the arm with the weaker pull got going. The pull (alpha times the
 Part 1 (0418qb): seed 2 of the 3e-5/0.1 and the 1e-4/0.03 arm, and one new arm, 3e-5 with 0.03. Same games as 0418qa. Holds if the weaker pull again gains at least 0.03 more than 3e-5/0.1 against the four it met, sealed at most 0.01 lower. If the new arm gets at least two thirds of that gain, it is the pull; less than one third, it takes both.
 Part 2 (0418qc to 0418qf): a new exploiter, 3,000 iterations from E r25 and from F r25, against each arm's seed-1 net held fixed; measure: its win rate over the last 500 iterations, mean of the two starts. Prediction: against the weaker-pull net it wins at least 0.02 less than against the 3e-5/0.1 net, a net that is harder to exploit. A difference below 0.02 either way: the gain is counters to the exploiters it met, worth little for optimal play. 0.02 more: the weaker pull makes the net easier to exploit, and it stays as it is.
 Only if both parts hold is it proposed to Cale for island U.
+Result of part 1 (2026-12-24): it is the pull. Against the four it met: 0.434 and 0.430 (3e-5/0.1, two seeds), 0.485 and 0.481 (1e-4/0.03), 0.482 (3e-5/0.03, about 95% of the gain). Sealed 0.653 and 0.658, 0.651 and 0.645, 0.648: over both seeds the weaker pull is 0.008 lower, inside the limit of 0.01, but seed 2 alone (0.013) is outside it. docs/results/2026-12-24-loose-pull.md
+Changed before they started (2026-12-24): 0418qc and 0418qe attack the 3e-5/0.03 net instead of 1e-4/0.03. It is the smaller change with the same gain, and differs from the control in the pull alone.
 
 ## 2026-12-24: looser and faster in a 500-iteration turn (job 0418qb2-looser-and-faster)
 Tags: job 0418qb2-looser-and-faster; investigation bigger-steps; no change to any island
@@ -1388,5 +1390,6 @@ For comparison, the loop's first turn (U round 2, 3e-5/0.1): its exploiter won 0
 
 ### Hypothesis for 0418qb2-looser-and-faster
 Three arms from U r1's main as in 0418qa, 500 iterations, seed 1: 1e-4 with 0.01, 3e-4 with 0.03, 3e-4 with 0.01. Same games and panel; read against the 1e-4/0.03 arm.
+Added before the start, after 0418qb: a fourth arm, 3e-5 with 0.01, because the rate turned out not to matter at 0.03. Prediction: it does as well as 1e-4/0.01 against those it met.
 Prediction: the pull is what held the net back, so 1e-4/0.01 gains at least 0.01 more than 1e-4/0.03 against the four exploiters it met; 3e-4 is too fast at any pull and gains less than 1e-4 at the same pull. An arm is unsafe if its sealed score is more than 0.01 lower than the 1e-4/0.03 arm's, or it does more than 0.01 worse against the two it never met. If no arm gains 0.01 more, 1e-4/0.03 stays the candidate.
 Next: the best safe setting and the old one each go on for several turns in a row, each turn from the last one's average net, to see whether the gain adds up or is lost again. An arm that wins here also needs its own new exploiters (as 0418qc to 0418qf) before it is proposed for island U.
