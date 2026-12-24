@@ -31,6 +31,17 @@ def arms(phases):
     return out
 
 
+SPLITS = {"own hand": (62, 10, [(-99, 7), (8, 9), (10, 99)]), "its hand": (72, 10, [(-99, 7), (8, 8), (9, 99)]), "own life": (56, 100, [(-99, 50), (51, 75), (76, 999)]), "its life": (66, 100, [(-99, 33), (34, 67), (68, 999)]),
+          "turn": (TURN, 30, [(-9, 5), (6, 10), (11, 999)]), "own knocked down": (59, 1, [(0, 0), (1, 1)]), "its knocked down": (69, 1, [(0, 0), (1, 1)])}   # column, its scale, value ranges
+
+
+def situation_arms(phases):
+    """The combat card only, in one situation at a time; the parts of a split cover every card decision once. "own" is the exploiter's side. Pure."""
+    ph = sorted(phases); card = [PHASE0 + ph.index(x) for x in KINDS["card"]]
+    return {"card": (card, False, [])} | {f"card, {k} {'at most ' + str(b) if a < 0 else 'from ' + str(a) if b >= 99 else str(a) if a == b else f'{a} to {b}'}": (card, False, [(c, (a - 0.5) / s, (b + 0.5) / s)])
+                                          for k, (c, s, parts) in SPLITS.items() for a, b in parts}
+
+
 def gain(x, base):
     """(mean gain, standard error) of an arm's per-game scores over the base's on the same deals. Pure."""
     d = np.asarray(x, float) - np.asarray(base, float)
@@ -83,11 +94,11 @@ def report_map(rows, chars, gems, name):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("nets", nargs=2); ap.add_argument("--out", required=True); ap.add_argument("--games", type=int, default=4096, help="games a seat and arm")
-    ap.add_argument("--arms", help="only these, comma-separated"); ap.add_argument("--map", action="store_true"); a = ap.parse_args()
+    ap.add_argument("--arms", help="only these, comma-separated"); ap.add_argument("--map", action="store_true"); ap.add_argument("--situations", action="store_true", help="the arms of situation_arms"); a = ap.parse_args()
     import hub_eval
     from yomi.db import put_blob
     (en, ep), (tn, tp) = [x.split("=", 1) for x in a.nets]
-    A = arms(json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json")))["phases"])
+    A = (situation_arms if a.situations else arms)(json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json")))["phases"])
     if a.arms:
         A = {k: A[k] for k in a.arms.split(",")}
     ev = hub_eval.HubEval(); rows, res = [], {}
@@ -110,7 +121,7 @@ def main():
             res[arm] = score; g, se = gain(score, res["none"])
             by = {int(c): float(np.mean([v for v, k in zip(score, chars) if k == c])) for c in sorted(set(chars))}
             rows.append(dict(arm=arm, win_rate=float(np.mean(score)), gain=g, se=se, share=ev.swap_share if sw else 0.0, by_char=by))
-            print(f"{en} in {tn}: {arm:15} {rows[-1]['win_rate']:.4f}  gain {g:+.4f} (se {se:.4f})  its share of the decisions {rows[-1]['share']:.3f}", flush=True)
+            print(f"{en} in {tn}: {arm:32} {rows[-1]['win_rate']:.4f}  gain {g:+.4f} (se {se:.4f})  its share of the decisions {rows[-1]['share']:.3f}", flush=True)
     finally:
         ev.close()
     put_blob(f"data/full/exp/{a.out}.json", dict(exploiter=ep, target=tp, games=2 * a.games, rows=rows))

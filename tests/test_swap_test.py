@@ -38,3 +38,12 @@ def test_split_and_spread():
     rng = np.random.default_rng(1); se = 0.03
     even = [(0.2 + e, se) for e in rng.normal(0, se, 484)]; uneven = [(0.2 + e, se) for e in rng.normal(0, np.hypot(se, 0.1), 484)]
     assert spread(even)[0] < 0.015 and abs(spread(uneven)[0] - 0.1) < 0.015
+
+
+def test_a_split_covers_every_card_decision_once():
+    from swap_test import situation_arms, SPLITS
+    A = situation_arms(["12", "25", "26", "31", "32"])
+    for k, (col, scale, _) in SPLITS.items():
+        for v in ([0, 1] if scale == 1 else range(0, 13) if scale == 10 else range(1, 40) if k == "turn" else range(-40, 101)):
+            assert sum(all(lo <= v / scale <= hi for _, lo, hi in x[2]) for n, x in A.items() if n.startswith("card, " + k)) == 1, (k, v)
+    assert "card, own knocked down 1" in A and "card, its life at most 33" in A and "card, turn from 11" in A
