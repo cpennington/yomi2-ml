@@ -165,7 +165,7 @@ def experiments(db):
 
 # ---- group 4: one island's opponents, characters and gems (after its round)
 
-ROUNDS = 3   # rounds pooled for the character and gem tables
+ROUNDS = 3   # finished rounds of character and gem results looked at in each send
 
 
 def owner(opp, letters):
@@ -217,43 +217,6 @@ def panel(I, rows):
     return out
 
 
-def tables(I, matchups, pairs):
-    """matchups: [(game type, A, B, wins of A, wins of B)]; pairs: self-play games [(char, gem, char, gem, wins of the first, wins of the second)]. Draws are left out.
-    kinds char_pair, character (all game types), gem, gem_pair, char_gem, char_opp_gem (self-play)."""
-    cp, ch = {}, {}
-    def add(d, k, w, n):
-        x = d.setdefault(k, [0, 0]); x[0] += w; x[1] += n
-    for lb, a, b, wa, wb in matchups:   # the stages store their own total under "all", next to the game types
-        t = {"all": "all", "net vs net": "self-play"}.get(lb)
-        if t:
-            add(cp, (t, a, b), wa, wa + wb); add(cp, (t, b, a), wb, wa + wb)
-        if t == "all":
-            add(ch, a, wa, wa + wb); add(ch, b, wb, wa + wb)
-    gem, gp, cg, co, sc = {}, {}, {}, {}, {}
-    for c0, g0, c1, g1, w0, w1 in pairs:
-        for c, g, og, w in ((c0, g0, g1, w0), (c1, g1, g0, w1)):
-            n = w0 + w1
-            add(gem, g, w, n); add(gp, (g, og), w, n); add(cg, (c, g), w, n); add(co, (c, og), w, n); add(sc, c, w, n)
-    f = lambda x: x[0] / x[1]
-    out = [flat("char_pair", island=I, games_type=t, character=a, opponent=b, games=int(x[1]), win_rate=f(x)) for (t, a, b), x in cp.items() if x[1]]
-    out += [flat("character", island=I, character=c, seats=int(x[1]), win_rate=f(x)) for c, x in ch.items() if x[1]]
-    out += [flat("gem", island=I, gem=g, seats=int(x[1]), win_rate=f(x)) for g, x in gem.items() if x[1]]
-    out += [flat("gem_pair", island=I, gem=a, opponent_gem=b, games=int(x[1]), win_rate=f(x)) for (a, b), x in gp.items() if x[1]]
-    for kind, d in (("char_gem", cg), ("char_opp_gem", co)):
-        out += [flat(kind, island=I, character=c, gem=g, seats=int(x[1]), win_rate=f(x), diff=f(x) - f(sc[c])) for (c, g), x in d.items() if x[1]]
-    return out
-
-
-def best_gem(I, c):
-    """c: gem_chart.chart of the island's self-play record."""
-    out = []
-    for k, p in c["pairs"].items():
-        a, b = k.split("|"); x = p["blind"]["a"]
-        out.append(flat("best_gem", island=I, character=a, opponent=b, value=p["blind"]["value"], gem=c["gems"][x.index(max(x))], first_value=p["first"]["value"], last_value=p["last"]["value"],
-                        games=int(sum(map(sum, p["games"])))))
-    return out
-
-
 GEM_NUMBER = {g: i + 1 for i, g in enumerate(("White", "Black", "Blue", "Green", "Purple", "Red", "Orange", "Diamond"))}   # best.<Opponent>.gem: Datadog reads numbers only
 
 
@@ -265,14 +228,14 @@ def best_values(blob):
     if not tb:
         return {}
     val, X, _ = G.solve_batch(np.stack([G.shrunk(*v)[0] for v in tb.values()]))
-    first = lambda x: [round(float(v), 3) for v in x]   # the rounding decides ties, as in best_gem
+    first = lambda x: [round(float(v), 3) for v in x]   # the rounding decides ties
     return {tuple(k.split("|")): (round(float(val[i]), 4), GEM_NUMBER[blob["gems"][(x := first(X[i])).index(max(x))]]) for i, k in enumerate(tb)}
 
 
 def round_tables(I, rnd, matchups, pairs, best):
-    """One finished round's own results, as counts, so that a dashboard can add rounds up (2026-12-24, Cale approved it in the Datadog thread). matchups, pairs: as tables(); best: best_values().
+    """One finished round's own results, as counts, so that a dashboard can add rounds up (2026-12-24, Cale approved it in the Datadog thread). matchups: [(game type, A, B, wins of A, wins of B)]; pairs: self-play games [(char, gem, char, gem, wins of the first, wins of the second)]. Draws are left out. best: best_values().
     kinds char_round (island, round, games_type, character) and gem_round (island, round, games_type, gem). Gem results are recorded for self-play games only, so the "all" lines have no own, opp
-    or gem_round. A mirror game counts for both of its seats, as in char_pair."""
+    or gem_round. A mirror game counts for both of its seats."""
     ch, gm = {}, {}
     def add(d, who, part, k, w, n):
         e = d.setdefault(who, dict(wins=0, seats=0))
@@ -318,13 +281,6 @@ def by_round(db, I, newest=ROUNDS):
 
 def island(db, I):
     import dashboard as D
-    import gem_chart
     import registry
     d = json.loads(D.island_detail(I)); letters = {os.path.basename(v["dir"]): k for k, v in registry.ISLANDS.items()}
-    out = mix(I, [(int(r), o, n, w) for r, v in d["mix"]["rounds"].items() for o, n, w in v], letters) + panel(I, d["panel"])
-    rs = [r for r, in db.execute("SELECT DISTINCT round FROM stages WHERE island=? AND role='main' AND rows>0 AND round IS NOT NULL ORDER BY round DESC LIMIT ?", (I, ROUNDS))]
-    ids = [i for i, in db.execute(f"SELECT id FROM stages WHERE island=? AND role='main' AND round IN ({','.join('?' * len(rs))})", (I, *rs))]; q = ",".join("?" * len(ids))
-    out += tables(I, db.execute(f"SELECT label, a, b, SUM(wins_a), SUM(wins_b) FROM stage_matchups WHERE stage_id IN ({q}) GROUP BY label, a, b", ids).fetchall(),
-                  db.execute(f"SELECT c0, g0, c1, g1, SUM(wins0), SUM(wins1) FROM stage_pairs WHERE stage_id IN ({q}) GROUP BY c0, g0, c1, g1", ids).fetchall())
-    _, blob = D.selfplay_blob(db, I)
-    return out + (best_gem(I, gem_chart.chart(blob)) if blob else []) + by_round(db, I)
+    return mix(I, [(int(r), o, n, w) for r, v in d["mix"]["rounds"].items() for o, n, w in v], letters) + panel(I, d["panel"]) + by_round(db, I)

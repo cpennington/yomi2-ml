@@ -53,13 +53,6 @@ def test_mix_opponents_cover_the_newest_rounds_only():
     assert [x["round"] for x in r if x["kind"] == "mix_opponent"] == list(range(11, 31)) and len([x for x in r if x["kind"] == "mix"]) == 30
 
 
-def test_games_are_not_counted_twice():
-    r = R.tables("T", [("all", "A", "B", 6, 4), ("net vs net", "A", "B", 1, 1), ("net vs hard", "A", "B", 5, 3)], [("A", "Red", "B", "Blue", 3, 1)])
-    get = lambda **k: [x for x in r if all(x.get(a) == b for a, b in k.items())]
-    assert get(kind="char_pair", games_type="all", character="B")[0]["win_rate"] == 0.4 and get(kind="char_pair", games_type="self-play", character="A")[0]["games"] == 2
-    assert get(kind="character", character="A")[0]["seats"] == 10 and get(kind="gem", gem="Red")[0]["win_rate"] == 0.75 and get(kind="char_gem", character="A")[0]["diff"] == 0
-
-
 def test_panel_parts_hold_every_round_once():
     row = lambda rnd, net, t, w: dict(series=True, round=rnd, net=net, t=t, hard=0.8, opp={"vs E-r14": 0.5}, by_char={"c": {"Jaina": [w, 10]}, "g": {}})
     r = [x for x in R.panel("T", [row(1, "best", 1, 5), row(1, "ema", 2, 6), row(2, "best", 3, 7), dict(row(2, "best", 4, 0), by_char=None)]) if x["kind"] == "panel_part"]
@@ -72,7 +65,7 @@ def test_shared_exploiters_name_their_islands():
     assert a["island"] == ["F", "I"] and a["targets"] == "F, I" and b["island"] == b["target"] == "F"
 
 
-def test_a_round_is_sent_as_counts_that_add_up_to_the_pooled_tables():
+def test_a_round_is_sent_as_counts_that_add_up():
     m1, m2 = [("all", "Zane", "Rook", 6, 4), ("all", "Rook", "Rook", 3, 1), ("net vs net", "Zane", "Rook", 2, 1), ("net vs hard", "Zane", "Rook", 9, 9)], [("all", "Rook", "Zane", 5, 5), ("all", "Zane", "Lum", 0, 0)]
     p = [("Zane", "Red", "Rook", "Blue", 2, 1)]
     a, b = R.round_tables("D", 1, m1, p, {("Zane", "Rook"): (0.55, 6)}), R.round_tables("D", 2, m2, [], {}); get = lambda rows, **k: [r for r in rows if all(r.get(x) == v for x, v in k.items())]
@@ -81,8 +74,8 @@ def test_a_round_is_sent_as_counts_that_add_up_to_the_pooled_tables():
     s = get(a, games_type="self-play", character="Rook")[0]
     assert s["own"] == {"Blue": dict(wins=1, seats=3)} and s["opp"] == {"Red": dict(wins=1, seats=3)} and "best" not in s
     assert get(a, kind="gem_round", gem="Red") == [dict(kind="gem_round", island="D", round=1, games_type="self-play", gem="Red", wins=2, seats=3, vs={"Blue": dict(wins=2, games=3)})]
-    old = {(r["character"], r["opponent"]): (r["games"], r["win_rate"]) for r in R.tables("D", m1 + m2, []) if r["kind"] == "char_pair" and r["games_type"] == "all"}; new = {}
+    new = {}
     for r in get(a + b, games_type="all"):
         for o, c in r["vs"].items():
             x = new.setdefault((r["character"], o), [0, 0]); x[0] += c["wins"]; x[1] += c["games"]
-    assert {k: (n, round(w / n, 5)) for k, (w, n) in new.items()} == old and "Lum" not in str(b)
+    assert new == {("Zane", "Rook"): [11, 20], ("Rook", "Zane"): [9, 20], ("Rook", "Rook"): [4, 8]} and "Lum" not in str(b)
