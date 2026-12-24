@@ -286,26 +286,45 @@ public sealed class NetBot
             if (keep.Count > 0 && keep.Count < d.Moves.Count) d = d with { Moves = keep };
         }
 
-        var enc = Encoder;
-        var x = new float[enc.Features];
-        enc.Encode(g, d.Actor, d, x);
-        var logits = Forward(x, out float value);
-        var mask = new bool[na];
-        foreach (var m in d.Moves) { int a = enc.ActionOf(m); if (a >= 0) mask[a] = true; }
-        float mx = float.NegativeInfinity;
-        for (int a = 0; a < na; a++) if (mask[a] && logits[a] > mx) mx = logits[a];
-        var p = new double[na]; double z = 0;
-        for (int a = 0; a < na; a++) if (mask[a]) { p[a] = Math.Exp((logits[a] - mx) / Math.Max(1e-3f, Temperature)); z += p[a]; }
+        var p = Weights(g, d, out var mask, out double z, out float value);
         string move = null; float prob = 0;
         if (z > 0)
         {
             double u = rng.NextDouble() * z; int pick = -1;
             for (int a = 0; a < na; a++) if (mask[a]) { pick = a; u -= p[a]; if (u <= 0) break; }
-            move = d.Moves.FirstOrDefault(m => enc.ActionOf(m) == pick);
+            move = d.Moves.FirstOrDefault(m => Encoder.ActionOf(m) == pick);
             prob = (float)(p[pick] / z);
         }
         move ??= d.Moves[rng.Next(d.Moves.Count)];
         return new Pick { Move = move, Value = value, Prob = prob, Legal = d.Moves.Count, TurnMoves = turnMoves, Decision = d };
+    }
+
+    /// <summary>The unscaled odds of every action at the decision d (their sum is z) and which actions are legal.</summary>
+    double[] Weights(YRulesGame g, Actions.Decision d, out bool[] mask, out double z, out float value)
+    {
+        var enc = Encoder;
+        var x = new float[enc.Features];
+        enc.Encode(g, d.Actor, d, x);
+        var logits = Forward(x, out value);
+        mask = new bool[na];
+        foreach (var m in d.Moves) { int a = enc.ActionOf(m); if (a >= 0) mask[a] = true; }
+        float mx = float.NegativeInfinity;
+        for (int a = 0; a < na; a++) if (mask[a] && logits[a] > mx) mx = logits[a];
+        var p = new double[na]; z = 0;
+        for (int a = 0; a < na; a++) if (mask[a]) { p[a] = Math.Exp((logits[a] - mx) / Math.Max(1e-3f, Temperature)); z += p[a]; }
+        return p;
+    }
+
+    /// <summary>The network's odds over the legal moves of d, one move an action (copies of a rank are one), most likely first; moves that only back out are left out while there are others.
+    /// For the replay review (src/Yomi.ReplayReview).</summary>
+    internal List<(string Move, double Prob)> Odds(YRulesGame g, Actions.Decision d)
+    {
+        var keep = d.Moves.Where(m => !IsBackOut(m)).ToList();
+        if (keep.Count > 0) d = d with { Moves = keep };
+        var p = Weights(g, d, out var mask, out double z, out _);
+        var o = new List<(string, double)>();
+        for (int a = 0; a < na; a++) if (mask[a]) o.Add((d.Moves.First(m => Encoder.ActionOf(m) == a), z > 0 ? p[a] / z : 0));
+        return o.OrderByDescending(x => x.Item2).ToList();
     }
 
     /// <summary>A move about to be played in the game (by anyone), with the turn number before it.</summary>

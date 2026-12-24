@@ -1,0 +1,47 @@
+// What the net would have done in a recorded game, and why (docs/replay-review.md).
+//
+//   Yomi.ReplayReview <file.replay> --net data/netbot/T-r8 --player <0|1|name> [--out review.json] [--repeats 48] [--threads 3]
+//   Yomi.ReplayReview <file.replay>... --moves [--diff]      only check how many steps the move search explains
+//
+// The output is derived from the game and from a player's match: keep it out of the repository.
+using System.Text.Json;
+using Yomi.Headless;
+using Yomi.NetBot;
+using Yomi.ReplayReview;
+
+string Opt(string name, string or) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : or; }
+bool diff = args.Contains("--diff");
+string root = AppContext.BaseDirectory;
+while (!File.Exists(Path.Combine(root, "yomi2.sln"))) root = Path.GetDirectoryName(root)!;
+string netDir = Opt("--net", null);
+var bot = netDir != null ? new NetBot(netDir) : null;   // before the encoder's static switches are read
+Engine.Init(Path.Combine(root, "dumps"));
+
+foreach (var f in args.Where(a => a.EndsWith(".replay")))
+{
+    var steps = ReplayCheck.Load(f, out var header); int exact = 0, near = 0; var miss = new List<string>(); var moves = new List<Made>();
+    for (int i = 0; i + 1 < steps.Count; i++)
+    {
+        var m = Matcher.Find(steps[i], steps[i + 1], i + 1, diff, out bool loose);
+        if (m == null)
+        {
+            miss.Add($"{i}:{steps[i].phaseStack[^1].Id()}");
+            if (diff) Console.WriteLine($"--- step {i}, {Matcher.States} states, closest {Matcher.Closest}");
+            continue;
+        }
+        if (loose) near++; else exact++;
+        moves.AddRange(m);
+    }
+    Console.WriteLine($"{exact} steps explained exactly, {near} nearly, {miss.Count} not ({string.Join(" ", miss)}) of {steps.Count - 1}   {Path.GetFileName(f)}");
+    if (bot == null) continue;
+
+    string who = Opt("--player", "0"); int player = who is "0" or "1" ? int.Parse(who) : header[1].Contains(":" + who + ":") ? 0 : header[2].Contains(":" + who + ":") ? 1 : throw new ArgumentException($"no player {who} in {f}");
+    var review = new Review(bot, int.Parse(Opt("--repeats", "48")), int.Parse(Opt("--threads", "3"))); var clock = System.Diagnostics.Stopwatch.StartNew();
+    var list = Review.Choices(moves, player).Select(x => review.Look(x.made, x.first)).Where(x => x != null).ToList();
+    var gems = steps[0].players.Select(p => p.gemColor.ToString()).ToArray();
+    var doc = new { format = "yomi-review/1", net = Path.GetFileName(netDir.TrimEnd('/', '\\')), player, steps = steps.Count - 1, explained = exact + near, unknownGem = gems.Any(x => x is "Orange" or "Diamond"), repeats = int.Parse(Opt("--repeats", "48")), decisions = list };
+    string path = Opt("--out", null) ?? Path.ChangeExtension(f, ".review.json");
+    File.WriteAllText(path, JsonSerializer.Serialize(doc, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull }));
+    Console.WriteLine($"{list.Count} decisions of player {player} ({list.Count(x => x.Combat)} combat cards) in {clock.Elapsed.TotalSeconds:F0} s; the net's favorite {list.Count(x => x.ChosenRank == 0)}, under 5% {list.Count(x => x.ChosenProb < 0.05)}: {path}");
+    if (diff) foreach (var (why, n) in Review.Lost.OrderByDescending(x => x.Value)) Console.WriteLine($"  {n} copies: {why}");
+}

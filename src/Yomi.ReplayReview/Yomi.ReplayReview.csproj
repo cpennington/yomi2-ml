@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Yomi.Headless\Yomi.Headless.csproj" />
+    <Compile Include="..\Yomi.NetBot\NetBot.cs" Link="NetBot.cs" />
+    <Compile Include="..\Yomi.NetBot\NetPlanner.cs" Link="NetPlanner.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="YomiRulesAssembly" HintPath="$(YomiManagedDir)\YomiRulesAssembly.dll" />
+    <Reference Include="PcgRandom" HintPath="$(YomiManagedDir)\PcgRandom.dll" />
+    <Reference Include="GenericUtilAssembly" HintPath="$(YomiManagedDir)\GenericUtilAssembly.dll" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(YomiManagedDir)\UnityEngine.CoreModule.dll" />
+  </ItemGroup>
+
+</Project>

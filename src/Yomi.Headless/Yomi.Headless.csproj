@@ -43,6 +43,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Yomi.NetBotCheck" />
+    <InternalsVisibleTo Include="Yomi.ReplayReview" />
   </ItemGroup>
 
 </Project>
