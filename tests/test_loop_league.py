@@ -1,4 +1,4 @@
-"""python/loop_league.py: one round of the alternating loop, with the trainer and the games replaced."""
+"""python/loop_league.py: the alternating loop, turn by turn, with the trainer and the games replaced."""
 import json, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "python"))
@@ -16,77 +16,105 @@ def test_starts_are_the_best_of_different_families():
     assert LL.family(x) == "D-exploiter" and LL.family(d) == "D"
 
 
-def test_outcome():
-    p = lambda n, w: [dict(step=i, vs_target=w) for i in range(0, n + 1, 10)]
-    assert LL.outcome(p(700, 0.62), 0.6, 2000) == (0.62, 700, "goal") or abs(LL.outcome(p(700, 0.62), 0.6, 2000)[0] - 0.62) < 1e-9
-    assert LL.outcome(p(1500, 0.52), 0.6, 2000)[1:] == (1500, "stuck") and LL.outcome(p(2000, 0.52), 0.6, 2000)[1:] == (2000, "cap")
+def test_whose_turn():
+    from loop_rule import turn
+    assert turn(None, []) == "new" and turn(0.62, [0.62]) == "main" and turn(0.49, [0.49]) == "exploiter" and turn(0.5, [0.5]) == "main"
+    assert turn(0.60, [0.66, 0.64, 0.62, 0.60]) == "main", "the main is getting somewhere"
+    assert turn(0.65, [0.66, 0.655, 0.65]) == "main" and turn(0.65, [0.66, 0.66, 0.655, 0.65]) == "new", "stuck only after three turns"
+    assert turn(0.47, [0.40, 0.42, 0.45, 0.47]) == "exploiter" and turn(0.41, [0.40, 0.42, 0.41, 0.41]) == "new"
 
 
-def one_round(tmp, wins, rnd=1, monkey=None):
-    """Runs a round whose k-th exploiter ends at wins[k]; returns (the stages as (folder, arguments), the logged row)."""
-    from yomi import db as yomidb
-    calls, logged, state = [], {}, monkey if monkey is not None else {}
-    cwd = os.getcwd(); os.chdir(tmp); out, el = "isl", "e.json"
-    json.dump({"members": [dict(path=p) for p in ("a/r01-reader-main/best.pt", "b/r01-reader-main/best.pt")]}, open(el, "w"))
+class Loop:
+    """The loop with the trainer and the games replaced: beat(exploiter path, main path) gives the measured win rate."""
+    def __init__(self, tmp, beat):
+        self.tmp, self.beat, self.state, self.calls, self.logged, self.main = str(tmp), beat, {}, [], [], "m/r00-reader-main/best.pt"
 
-    def run(args, o):
-        calls.append((os.path.basename(o), args)); os.makedirs(o, exist_ok=True)
-        for f in ("last.pt", "best.pt", "ema.pt"):
-            open(os.path.join(o, f), "w").write(f)
-    n_ex = lambda o: 1 if "reader-exploiter" in o else 2
+    def turn(self, rnd):
+        """One call for this round; returns the stage that trained and its arguments."""
+        from yomi import db as yomidb
+        me, n = self, len(self.calls)
+        cwd = os.getcwd(); os.chdir(self.tmp)
+        json.dump({"members": [dict(path=p) for p in ("a/r01-reader-main/best.pt", "b/r01-reader-main/best.pt")]}, open("e.json", "w"))
 
-    def rows(o):
-        if "exploiter" in o:
-            return [dict(step=i, vs_target=wins[n_ex(o) - 1]) for i in range(0, 910, 10)]
-        return [dict(step=800, field_mean=0.7, vs_hard=0.8, loop_open=0, loop_value=0.5, loop_worst=0.51)]
-    class Log:
-        def __init__(self, *a, **k): pass
-        def log(self, step, **row): logged.update(row)
-    old = LL.L.run, LL.L.rows, LL.L.RunLog, LL.win_rates, yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit, yomidb.exploit_key
-    LL.L.run, LL.L.rows, LL.L.RunLog = run, rows, Log
-    LL.win_rates = lambda t, nets, g, s: {p: 0.5 - i / 100 for i, p in enumerate(nets)}
-    yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit = (lambda k: state.get(k, {})), (lambda k, v: state.__setitem__(k, v)), (lambda *a: None)
-    yomidb.exploit_key = lambda o, n: o + "/" + n
-    try:
-        LL.main(["--init", "m/r00-reader-main/best.pt", "--round", str(rnd), "--pool", "m/r00-reader-main/best.pt", "--elite-list", el, "--out", out, "--trainer", "--hub", "--cap-loss"])
-        assert LL.L.TRAINER_EXTRA == ["--hub", "--cap-loss"]
-    finally:
-        LL.L.run, LL.L.rows, LL.L.RunLog, LL.win_rates, yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit, yomidb.exploit_key = old
-        LL.L.TRAINER_EXTRA[:] = ["--hub"]; os.chdir(cwd)
-    return calls, logged, os.path.join(str(tmp), out)
-
-
-def test_a_found_weakness_ends_the_search_and_joins(tmp_path):
-    calls, row, out = one_round(tmp_path, [0.62, 0.9])
-    assert [c[0] for c in calls] == ["r01-reader-exploiter", "r01-reader-main"] and row["loop_exploit1_end"] == "goal"
-    pool = calls[-1][1]; assert os.path.join("isl", "r01-reader-exploiter", "snapshot.pt") in pool
-    assert open(os.path.join(out, "r01-reader-main", "best.pt")).read() == "ema.pt" and open(os.path.join(out, "r01-reader-main", "best-raw.pt")).read() == "best.pt"
+        def run(args, o):
+            me.calls.append((os.path.basename(o), args)); os.makedirs(o, exist_ok=True)
+            for f in ("last.pt", "best.pt", "ema.pt"):
+                open(os.path.join(o, f), "w").write(f)
+        class Log:
+            def __init__(self, *a, **k): pass
+            def log(self, step, **row): me.logged.append(row)
+        old = LL.L.run, LL.L.rows, LL.L.RunLog, LL.win_rates, yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit, yomidb.exploit_key
+        LL.L.run, LL.L.RunLog = run, Log
+        LL.L.rows = lambda o: [dict(step=500, field_mean=0.7, vs_hard=0.8, loop_open=2, loop_value=0.5, loop_worst=0.51)]
+        LL.win_rates = lambda t, nets, g, s: {p: me.beat(p, t) for p in nets}
+        yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit = (lambda k: dict(me.state.get(k, {}))), (lambda k, v: me.state.__setitem__(k, v)), (lambda *a: None)
+        yomidb.exploit_key = lambda o, n: o + "/" + n
+        try:
+            LL.main(["--init", self.main, "--round", str(rnd), "--pool", self.main, "--elite-list", "e.json", "--out", "isl", "--trainer", "--hub", "--cap-loss"])
+            assert LL.L.TRAINER_EXTRA == ["--hub", "--cap-loss"]
+        finally:
+            LL.L.run, LL.L.rows, LL.L.RunLog, LL.win_rates, yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit, yomidb.exploit_key = old
+            LL.L.TRAINER_EXTRA[:] = ["--hub"]; os.chdir(cwd)
+        assert len(self.calls) == n + 1, "one stage a turn"
+        name, args = self.calls[-1]
+        if name.endswith("reader-main"):
+            self.main = f"isl/{name}/best.pt"
+        return name, args
 
 
-def test_only_exploiters_that_beat_the_main_join(tmp_path):
-    calls, row, out = one_round(tmp_path, [0.47, 0.53])
-    assert [c[0] for c in calls] == ["r01-reader-exploiter", "r01-league-exploiter2", "r01-reader-main"]
-    assert [calls[k][1][1].split("/")[0] for k in (0, 1)] == ["m", "a"]
-    assert row["loop_joined"] == 1 and abs(row["reader_exploit_best"] - 0.53) < 1e-9 and row["loop_main_open"] == 0
-    assert not os.path.exists(os.path.join(out, "r01-reader-exploiter", "snapshot.pt"))
+def test_the_exploiter_trains_until_it_wins_then_the_main(tmp_path):
+    rate = {"r01-reader-exploiter": 0.45, "r01-league-exploiter2": 0.56}
+    lo = Loop(tmp_path, lambda p, t: 0.48 if t.endswith("r01-reader-main/best.pt") or "r01-reader-main" in t else rate.get(p.replace("\\", "/").split("/")[1], 0.4))
+    n1, a1 = lo.turn(1); assert n1 == "r01-reader-exploiter" and a1[1] == "m/r00-reader-main/best.pt", "the first exploiter starts as a copy of the main"
+    assert a1[a1.index("--iters") + 1] == "500" and not os.path.exists(tmp_path / "isl" / n1 / "snapshot.pt")
+    n2, a2 = lo.turn(1); assert n2 == "r01-league-exploiter2" and a2[1].replace("\\", "/") == "isl/r01-reader-exploiter/last.pt", "it goes on from its last turn"
+    assert os.path.exists(tmp_path / "isl" / n2 / "snapshot.pt")
+    n3, a3 = lo.turn(1); assert n3 == "r01-reader-main" and any(x.replace("\\", "/") == "isl/r01-league-exploiter2/snapshot.pt" for x in a3) and a3[a3.index("--iters") + 1] == "500"
+    assert open(tmp_path / "isl" / n3 / "best.pt").read() == "ema.pt" and open(tmp_path / "isl" / n3 / "best-raw.pt").read() == "best.pt"
+    row = lo.logged[-1]; assert row["loop_win_before"] == 0.56 and row["loop_win_after"] == 0.48 and row["loop_exploit_turns"] == 2 and row["loop_main_open"] == 2
+    assert lo.turn(2)[0] == "r02-reader-exploiter", "the exploiter is losing now"
 
 
-def test_a_cut_off_round_keeps_its_starts(tmp_path):
-    st = {}; one_round(tmp_path, [0.47, 0.53], monkey=st)
-    k = next(iter(st)); st[k]["targets"] = ["z/r01-reader-main/best.pt"]
-    calls, _, _ = one_round(tmp_path, [0.47, 0.53], monkey=st)
-    assert calls[0][1][1] == "z/r01-reader-main/best.pt" and len(calls) == 2
-    calls, _, _ = one_round(tmp_path, [0.47, 0.53], rnd=2, monkey=st)
-    assert [c[1][1].split("/")[0] for c in calls[:2]] == ["a", "m"], "even rounds try the other family first"
-    assert len(st[k]["snaps"]) == 3, "the unfinished exploiter of the last round may go on"
+def test_a_stuck_main_gets_a_new_exploiter(tmp_path):
+    lo = Loop(tmp_path, lambda p, t: {"a": 0.42, "b": 0.41}.get(p.split("/")[0], 0.66))
+    names = [lo.turn(1)[0]] + [lo.turn(r)[0] for r in (1, 2, 3)]
+    assert names == ["r01-reader-exploiter", "r01-reader-main", "r02-reader-main", "r03-reader-main"]
+    n, a = lo.turn(4); assert n == "r04-reader-exploiter" and a[1].startswith("a/"), "the second exploiter starts from the best net of another family"
+    assert lo.state["isl/loop-turns"]["gen"] == 2 and list(lo.state["isl/loop-turns"]["snaps"]) == ["a/r01-reader-main"] and lo.turn(4)[0] == "r04-reader-main"
+
+
+def test_exploiters_that_never_win_do_not_keep_the_main_waiting(tmp_path):
+    lo = Loop(tmp_path, lambda p, t: 0.4); names = [lo.turn(1)[0] for _ in range(LL.MAX_TURNS + 1)]
+    assert names[-1] == "r01-reader-main" and not any("main" in n for n in names[:-1]) and lo.state["isl/loop-turns"]["gen"] >= 2
+
+
+def test_a_cut_off_turn_is_done_again_the_same_way(tmp_path):
+    lo = Loop(tmp_path, lambda p, t: 0.45); lo.turn(1); keep = json.loads(json.dumps(lo.state)); a = lo.turn(1)
+    lo.state = keep; assert lo.turn(1) == a
+
+
+def test_an_older_loop_goes_on_from_its_strongest_exploiter(tmp_path):
+    for n in ("r01-reader-exploiter", "r01-league-exploiter2", "r02-reader-exploiter"):
+        os.makedirs(tmp_path / "isl" / n); open(tmp_path / "isl" / n / "snapshot.pt", "w").write("x")
+    lo = Loop(tmp_path, lambda p, t: 0.65 if "exploiter2" in p else 0.55)
+    assert lo.turn(2)[0] == "r02-reader-main" and "league-exploiter2" in lo.state["isl/loop-turns"]["cont"], "round 2's own leftovers do not count"
 
 
 def test_stage_arguments_are_the_trainers(tmp_path):
     import stream_config
-    calls, _, _ = one_round(tmp_path, [0.47, 0.53])
-    ex, _, main = [stream_config.parse([*c[1], "--hub", "--out", "x"]) for c in calls]
-    assert ex.stop_exploiter == 0.6 and ex.pool_only and ex.field == ["target=m/r00-reader-main/best.pt"] and not ex.stop_main
+    lo = Loop(tmp_path, lambda p, t: 0.6); ex, main = [stream_config.parse([*lo.turn(1)[1], "--hub", "--out", "x"]) for _ in range(2)]
+    assert ex.iters == main.iters == 500 and ex.pool_only and ex.field == ["target=m/r00-reader-main/best.pt"] and not ex.stop_main and not ex.stop_exploiter
     assert main.stop_main == 0.5 and main.group_exploiters and abs(sum(float(x.split("=")[1]) for x in main.group_mix.split(",")) - 1) < 1e-9
+
+
+def test_the_supervisor_takes_a_turn_without_a_new_main(tmp_path):
+    import registry as R
+    from yomi import supervisor as S
+    said, ran = [], []
+    sup = S.Supervisor(dry=True); sup.dry = False
+    sup.say, sup.run, sup.send_results, sup.next_round, sup.round_cmd, sup.rules_env, sup.stop = said.append, (lambda c, **k: ran.append(c) or 0), (lambda *a: None), (lambda I: 2), (lambda I, n: ["x"]), (lambda *a, **k: {}), (lambda: False)
+    sup.island = lambda I, k: str(tmp_path / "none") if k == "dir" else None
+    assert sup._round("U") is True and ran == [["x"]] and "turn of the exploiter" in said[-1], "no panel, no retry"
 
 
 def test_supervisor_and_pool_of_a_loop_island():

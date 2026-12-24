@@ -4,9 +4,12 @@ finds a new weakness, and then that loops"). Used by full_stream.py (--stop-main
   main:       done once its win rate is at least GOAL against every exploiter kept so far, each judged on at least NEED recent games; "stuck" when the mean over the exploiters it still
               loses to has not risen by EPS in the last WINDOW iterations (compared with the WINDOW before them).
   exploiter:  done once its win rate against the main is at least its goal over the last LAST evals together; "stuck" by the same rule.
-A stage that is stuck ends too: more of the same training does not get there. Neither stops before MIN iterations."""
+A stage that is stuck ends too: more of the same training does not get there. Neither stops before MIN iterations.
+
+The loop itself now works in turns of a fixed length (turn(), python/loop_league.py)."""
 
 GOAL, NEED, EPS, WINDOW, MIN, LAST = 0.5, 400, 0.01, 500, 300, 5
+PATIENCE, GAIN = 3, 0.02   # turns of one side in a row, and how far they have to move the exploiter's win rate
 
 
 def stuck(hist, window=WINDOW, eps=EPS):
@@ -43,6 +46,19 @@ def main_verdict(it, rates, hist, goal=GOAL, least=MIN):
     if it >= least and min(rates.values()) >= goal:
         return "goal", v
     return ("stuck" if it >= least and stuck(hist + [(it, v)], eps=EPS / 2) else None), v
+
+
+def turn(win, hist):
+    """Whose turn it is: "main", "exploiter" or "new" (a new exploiter). win: the current exploiter's win rate against the current main, None without an exploiter; hist: its rates since the side
+    that is losing now took over, the current one last. A side that moved the rate by less than GAIN in its last PATIENCE turns is stuck. Pure."""
+    if win is None:
+        return "new"
+    losing = "main" if win >= GOAL else "exploiter"
+    if len(hist) > PATIENCE:
+        moved = hist[-1] - hist[-1 - PATIENCE]
+        if (moved if losing == "exploiter" else -moved) < GAIN:
+            return "new"
+    return losing
 
 
 def exploiter_verdict(it, evals, goal, least=MIN, last=LAST):

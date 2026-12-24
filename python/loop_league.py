@@ -1,12 +1,16 @@
-"""One round of the alternating loop (2026-12-24, Cale: "the main trains until it is winning against its current set of opponents, and then the exploiter trains until it finds a new
-weakness, and then that loops"). The supervisor runs it instead of league_two_pop.py for an island with loop=True in registry.py; stages, logs and folders are the same as there.
+"""One turn of the alternating loop (2026-12-24, Cale: "have it run 500 iteration rounds either net or exploiter, based on who's losing"). The supervisor runs it instead of league_two_pop.py for
+an island with loop=True in registry.py; stages, logs and folders are the same as there. Round 1 of island U ran the first form, stages without a fixed length (git log, docs/research-log.md).
 
-  1. Starts: the main itself (an exploiter from there gains fastest, docs/results/2026-12-24-exploiters-kept-or-restarted.md, but finds what is near), and the best of other families among
-     the strong nets of the elite list and every exploiter in the pool, by their games against the main. Even rounds try the others first, so that the search does not always end with the main's copy.
-  2. Exploiters: up to --exploiters stages, one after the other, each until it wins --goal of its games or no longer improves (loop_rule.py). The first that reaches the goal is the last one
-     trained. Each that beats the main (JOIN) enters the pool.
-  3. Main: trains against the pool, a large share of the games against the exploiters, until it wins half against every one of them or no longer gets closer. Its weight average (ema.pt) is
-     what the next loop starts from: the fixed old field that picks between the average and the last net elsewhere says nothing about being hard to exploit.
+  1. The current exploiter's win rate against the current main, over TURN_GAMES games, says whose turn it is (loop_rule.turn): at half or more the main is losing and trains, below that the
+     exploiter does, always --turn-iters iterations.
+  2. A side that has had loop_rule.PATIENCE turns in a row and moved that win rate by less than loop_rule.GAIN is stuck: a new exploiter takes over and trains next. It starts in turn from a copy of the
+     main (finds what is near) and from the best net of another family among the elite list and the pool's exploiters that has not been used yet.
+  3. An exploiter that wins half or more after its turn joins the pool (snapshot.pt), so the main meets it in its turn, among the older ones and the elite nets.
+
+A league round is every turn up to and including one of the main: a turn of the exploiter ends without a new main, and the supervisor calls this again for the same round. At most MAX_TURNS exploiter
+turns make a round, then the main trains whoever is losing. The main's weight average (ema.pt) is what the next turn uses.
+The state between turns is the row "<island>/loop-turns" of the exploiters' state table: cont (the current exploiter), win_rate (its last measured rate), hist (the rates since this side took over),
+gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (starts used).
 
   python python/loop_league.py --init data/full/x/r01-reader-main/best.pt --round 2 --pool ... --elite-list data/full/elite/U.json --out data/full/x
 """
@@ -17,7 +21,7 @@ import league_two_pop as L
 import loop_rule
 from registry import FIELD, recipe_argv
 
-JOIN = 0.5   # an exploiter below this did not find a weakness: it stays out of the pool
+TURN_GAMES, MAX_TURNS = 4096, 8   # games behind each decision (standard error 0.008); exploiter turns in one round
 
 
 def is_exploiter(path):
@@ -50,11 +54,6 @@ def pick_starts(rates, n, fam=family):
     return (out + [p for p in order if p not in out])[:n]
 
 
-def order_starts(target, others, rnd):
-    """The main itself first in odd rounds, last in even ones. Pure."""
-    return [target, *others] if rnd % 2 or not others else [*others, target]
-
-
 def win_rates(target, nets, games, seed):
     """{net: its win rate against the target}, both seats, on the hub."""
     import hub_eval
@@ -64,13 +63,6 @@ def win_rates(target, nets, games, seed):
     finally:
         ev.close()
     return {p: sum(r["winner"] == 1 - s for s in (0, 1) for r in res[2 * i + s]) / (games // 2 * 2) for i, p in enumerate(nets)}
-
-
-def outcome(pts, goal, cap):
-    """(win rate over the last evals, iterations, "goal" | "stuck" | "cap") of a finished exploiter stage from its logged rows. Pure."""
-    ev = [(x["step"], x["vs_target"]) for x in pts if "vs_target" in x]
-    v = [r for _, r in ev[-loop_rule.LAST:]]; w, it = sum(v) / len(v), ev[-1][0]
-    return w, it, "goal" if w >= goal and it >= loop_rule.MIN else "stuck" if it < cap else "cap"
 
 
 def adopt_ema(out):
@@ -90,11 +82,8 @@ def parse(argv=None):
     ap.add_argument("--pool", nargs="*", default=[])
     ap.add_argument("--elite-list", required=True)
     ap.add_argument("--group-own", nargs="*", default=[], help="folders of the parent island: its history counts as this island's own")
-    ap.add_argument("--exploiters", type=int, default=2, help="at most this many a round")
-    ap.add_argument("--goal", type=float, default=0.6, help="an exploiter has found a weakness")
-    ap.add_argument("--exploit-iters", type=int, default=2000, help="cap")
-    ap.add_argument("--main-goal", type=float, default=loop_rule.GOAL)
-    ap.add_argument("--main-iters", type=int, default=2000, help="cap")
+    ap.add_argument("--turn-iters", type=int, default=500, help="iterations of a turn")
+    ap.add_argument("--turn-games", type=int, default=TURN_GAMES)
     ap.add_argument("--group-mix", default="hard=0.08,elite=0.25,snap=0.42,recent=0.10,self=0.15")
     ap.add_argument("--group-picks", default="elite=3,snap=6,recent=2")
     ap.add_argument("--start-games", type=int, default=512, help="games of each possible start against the main")
@@ -106,61 +95,97 @@ def parse(argv=None):
     return ap.parse_args(argv)
 
 
+def first_exploiter(a, r):
+    """For a loop without a state yet: the strongest exploiter that this island's rounds before r left in its folder, or ""."""
+    import glob
+    c = sorted(p for p in glob.glob(os.path.join(a.out, "r*-*exploiter*", "snapshot.pt")) if int(os.path.basename(os.path.dirname(p))[1:3]) < r)
+    if not c:
+        return "", None
+    w = win_rates(a.init, c, a.turn_games, 71_000_000 + r * 10_000); best = max(w, key=w.get)
+    return best, w[best]
+
+
+def new_start(a, r, gen, used, joined):
+    """The net a new exploiter starts from: a copy of the main when gen is odd, else the best of another family that has not been used (the main again when none is left)."""
+    if gen % 2:
+        return a.init
+    elite = [m["path"] for m in json.load(open(a.elite_list))["members"]]
+    c = [p for p in candidates(elite, a.pool + joined, a.init, [a.out, *a.group_own]) if os.path.dirname(p) not in used]
+    if not c:
+        return a.init
+    rates = win_rates(a.init, c, a.start_games, 70_000_000 + r * 10_000 + gen)
+    print(f"round {r}: {len(rates)} possible starts; the best: " + ", ".join(f"{p} {rates[p]:.3f}" for p in sorted(rates, key=lambda p: -rates[p])[:5]), flush=True)
+    return pick_starts(rates, 1)[0]
+
+
 def main(argv=None):
     from yomi import db as yomidb
     a = parse(argv); t0 = time.time(); r = a.round
     os.environ.setdefault("YOMI_EXE", "auto")
     os.makedirs(a.out, exist_ok=True)
     L.TRAINER_EXTRA[:] = a.trainer or ["--hub"]
-    log = L.RunLog(a.out, config=vars(a), game="full"); row = {}
     stage = lambda name: os.path.join(a.out, f"r{r:02d}-{name}")
     size = ["--hidden", "1024", "--layers", "3"]
+    key = yomidb.exploit_key(a.out, "loop-turns"); st = yomidb.load_exploit(key)
+    cur, win, hist, gen, used = st.get("cont") or "", st.get("win_rate"), st.get("hist") or [], st.get("gen", 0), dict(st.get("snaps") or {})
+    turns = st.get("chunks", 0) if st.get("round") == r else 0
+    if cur and not os.path.exists(cur):
+        cur, win, hist = "", None, []
+    if not st:
+        cur, win = first_exploiter(a, r); hist = [win] if cur else []
+    joined = [p for p in (os.path.join(stage(ex_name(k)), "snapshot.pt") for k in range(1, turns + 1)) if os.path.exists(p)]
+    save = lambda **k: yomidb.save_exploit(key, {"cont": cur, "win_rate": win, "hist": hist[-12:], "gen": gen, "chunks": turns, "round": r, "snaps": used, **k})
 
-    key = yomidb.exploit_key(a.out, "loop-starts"); st = yomidb.load_exploit(key)
-    if st.get("round") == r and st.get("targets"):   # the round was cut off: the same starts again
-        starts = st["targets"]
-    else:
-        last = [p for k in range(1, a.exploiters + 1) for p in [os.path.join(a.out, f"r{r - 1:02d}-" + ex_name(k), "last.pt")] if os.path.exists(p) and not os.path.exists(p[:-7] + "snapshot.pt")]
-        elite = [m["path"] for m in json.load(open(a.elite_list))["members"]]
-        rates = win_rates(a.init, candidates(elite, a.pool + last, a.init, [a.out, *a.group_own]), a.start_games, 70_000_000 + r * 10_000)
-        starts = order_starts(a.init, pick_starts(rates, a.exploiters - 1), r)
-        yomidb.save_exploit(key, {"round": r, "since": st.get("since", r), "targets": starts, "snaps": {os.path.dirname(p): w for p, w in rates.items()}})
-        print(f"round {r}: {len(rates)} possible starts; the best: " + ", ".join(f"{p} {rates[p]:.3f}" for p in sorted(rates, key=lambda p: -rates[p])[:5]), flush=True)
+    who = loop_rule.turn(win if cur else None, hist)
+    if turns >= MAX_TURNS:
+        who = "main"
+    print(f"round {r}, turn {turns + 1}: the exploiter {cur or '(none)'} wins {'-' if win is None else f'{win:.3f}'} (since this side took over: {' '.join(f'{x:.3f}' for x in hist)}): "
+          + {"main": "the main trains", "exploiter": "the exploiter trains", "new": "a new exploiter trains"}[who], flush=True)
 
-    joined, best, spent = [], 0.0, 0
-    for k, start in enumerate(starts, 1):
-        out = stage(ex_name(k))
-        L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), "--field", f"target={a.init}", "--stop-exploiter", str(a.goal), "--iters", str(a.exploit_iters),
+    if who != "main":
+        out = stage(ex_name(turns + 1)); start = cur
+        if who == "new":
+            gen += 1; start = new_start(a, r, gen, used, joined); hist = []
+            if start != a.init:
+                used[os.path.dirname(start)] = 1.0
+        L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), "--field", f"target={a.init}", "--iters", str(a.turn_iters),
                "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games // 2), "--field-games", str(a.eval_games)], out)
-        w, it, why = outcome(L.rows(out), a.goal, a.exploit_iters)
-        best, spent = max(best, w), spent + it
-        row.update({f"loop_exploit{k}_start": start, f"loop_exploit{k}_win": w, f"loop_exploit{k}_iters": it, f"loop_exploit{k}_end": why})
-        if w >= JOIN:
-            shutil.copy(os.path.join(out, "last.pt"), os.path.join(out, "snapshot.pt")); joined.append(os.path.join(out, "snapshot.pt"))
-        print(f"round {r}: exploiter {k} from {start}: {w:.3f} after {it} iterations ({why}), " + ("joins the pool" if w >= JOIN else "stays out"), flush=True)
-        if why == "goal":
-            break
-    row.update(reader_exploit_best=best, loop_exploit_iters=spent, loop_joined=len(joined))
-    yomidb.record_exploit(a.out, r, "reader", best)
-    print(f"round {r}: exploiter vs reader best {best:.3f}", flush=True)
+        cur = os.path.join(out, "last.pt"); win = win_rates(a.init, [cur], a.turn_games, 72_000_000 + r * 10_000 + turns)[cur]
+        if win >= loop_rule.GOAL:
+            shutil.copy(cur, os.path.join(out, "snapshot.pt")); hist = [win]   # the main's turn: its run starts here
+        else:
+            hist = hist + [win]
+        turns += 1; save(); yomidb.record_exploit(a.out, r, "reader", win)
+        print(f"round {r}: exploiter turn {turns} from {start}: wins {win:.3f}, " + ("joins the pool" if win >= loop_rule.GOAL else "not in the pool") + f"  [{(time.time() - t0) / 60:.0f} min]", flush=True)
+        return
 
+    log = L.RunLog(a.out, config=vars(a), game="full"); row = {}
     out = stage("reader-main"); pf = a.out.rstrip("/\\") + ".reader-args"
     extra = open(pf).read().split() if os.path.exists(pf) else ["--no-critic", "--dormant-every", "50"]
     L.run(["--init", a.init, *size, *extra, "--magnet", a.init, "--lr", str(a.lr), "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-uniform", "0",
            "--group-mix", a.group_mix, "--group-picks", a.group_picks, "--elite-list", a.elite_list, "--group-exploiters", *(["--group-own", *a.group_own] if a.group_own else []),
-           "--stop-main", str(a.main_goal), "--eval-scale", "--pool", *dict.fromkeys([a.init, *a.pool, *joined]), "--field", *FIELD, "--iters", str(a.main_iters),
+           "--stop-main", str(loop_rule.GOAL), "--eval-scale", "--pool", *dict.fromkeys([a.init, *a.pool, *joined]), "--field", *FIELD, "--iters", str(a.turn_iters),
            "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games)], out)
     adopt_ema(out)
+    before = win; best = os.path.join(out, "best.pt")
+    if cur:
+        win = win_rates(best, [cur], a.turn_games, 73_000_000 + r * 10_000)[cur]
+        hist = hist + [win] if win >= loop_rule.GOAL else [win]   # below half: the exploiter's turn, its run starts here
+    save()
     pts = L.rows(out); ev = [x for x in pts if "field_mean" in x]; end = [x for x in pts if "loop_open" in x]
-    row.update(reader_field_mean=ev[-1]["field_mean"], reader_vs_hard=ev[-1]["vs_hard"], loop_main_iters=pts[-1]["step"], round_seconds=time.time() - t0)
+    row.update(reader_field_mean=ev[-1]["field_mean"], reader_vs_hard=ev[-1]["vs_hard"], loop_main_iters=pts[-1]["step"], loop_exploit_turns=turns, loop_exploiters=gen, loop_joined=len(joined), round_seconds=time.time() - t0)
+    if cur:
+        row.update(loop_win_after=win, **({"loop_win_before": before} if before is not None else {}))
     if end:
         row.update(loop_main_open=end[-1]["loop_open"], **{f"loop_main_{k}": end[-1][f"loop_{k}"] for k in ("value", "worst") if f"loop_{k}" in end[-1]})
     log.log(r, **row)
-    print(f"round {r}: main trained {row['loop_main_iters']} iterations, {row.get('loop_main_open')} exploiters still win against it  [{row['round_seconds'] / 60:.0f} min]", flush=True)
+    fmt = lambda x: "-" if x is None else f"{x:.3f}"
+    print(f"round {r}: main trained {row['loop_main_iters']} iterations; the exploiter won {fmt(before)} before, {fmt(win)} after; {row.get('loop_main_open')} exploiters still win against it  "
+          f"[{row['round_seconds'] / 60:.0f} min]", flush=True)
 
 
 def ex_name(k):
-    """The k-th exploiter's folder name: the first is the island's reader-exploiter, as elsewhere, the others are named like league exploiters."""
+    """The folder name of a round's k-th exploiter turn: the first is the island's reader-exploiter, as elsewhere, the others are named like league exploiters."""
     return "reader-exploiter" if k == 1 else f"league-exploiter{k}"
 
 

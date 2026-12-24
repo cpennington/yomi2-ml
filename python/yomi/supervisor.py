@@ -399,6 +399,10 @@ class Supervisor:
         self.say(f"island {I} round {n} starting")
         env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I))
         rc = self.run(self.round_cmd(I, n), log=f"{T}.log", env=env)
+        if rc == 0 and not self.dry and registry.ISLANDS[I].get("loop") and not os.path.exists(f"{T}/r{N}-{lastpop(I)}-main/last.pt"):   # the loop's exploiter had the turn: no new main to score
+            self.say(f"island {I} round {n}: a turn of the exploiter done")
+            self.send_results("--jobs", "--island", I)
+            return True
         if rc != 0 or (not self.dry and not os.path.exists(f"{T}/r{N}-{lastpop(I)}-main/last.pt")):
             if self.stop():
                 return False
