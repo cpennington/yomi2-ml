@@ -79,6 +79,14 @@ def play_map(ev, hub_eval, ep, tp, games, seed):
     return out
 
 
+def deal_cells(rows):
+    """[[c, o, g, h, deals, the target's own score, the exploiter's]] by both characters and both gems, as sums (python/matchup_limits.py fits the gems on them). Pure."""
+    by = {}
+    for r in rows:
+        v = by.setdefault((r["c"], r["o"], r["g"], r["h"]), [0, 0.0, 0.0]); v[0] += 1; v[1] += r["base"]; v[2] += r["x"]
+    return [[int(z) for z in k] + v for k, v in sorted(by.items())]
+
+
 def report_map(rows, chars, gems, name):
     t = {"character": split(rows, lambda r: chars[r["c"]]), "against character": split(rows, lambda r: chars[r["o"]]), "gem": split(rows, lambda r: gems[r["g"]]),
          "against gem": split(rows, lambda r: gems[r["h"]]), "matchup": split(rows, lambda r: chars[r["c"]] + " vs " + chars[r["o"]])}
@@ -106,10 +114,10 @@ def main():
         from dashboard import vocab_names
         chars, gems = vocab_names(os.path.join(HERE, "..", "data"))
         try:
-            t = report_map(play_map(ev, hub_eval, ep, tp, a.games, SEED + 10_000_000), chars, gems, f"{en} against {tn}")
+            rows = play_map(ev, hub_eval, ep, tp, a.games, SEED + 10_000_000); t = report_map(rows, chars, gems, f"{en} against {tn}")
         finally:
             ev.close()
-        put_blob(f"data/full/exp/{a.out}.json", dict(exploiter=ep, target=tp, games=2 * a.games, map=t)); return
+        put_blob(f"data/full/exp/{a.out}.json", dict(exploiter=ep, target=tp, games=2 * a.games, map=t, cells=deal_cells(rows), chars=chars, gems=gems)); return
     try:
         for arm, sw in [("none", None)] + list(A.items()):
             ev.swap = sw and ((ep, 0), *sw)
