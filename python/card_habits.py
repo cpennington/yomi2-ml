@@ -13,7 +13,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 NC, NG, SEED, OPENERS = 22, 6, 41_000_000, ("25", "26")
-KINDS = ["fast attack (0-3)", "attack (4-6)", "slow attack (7-10)", "attack above 10", "fast throw (0-6)", "slow throw (7+)", "dodge", "low block", "high block", "full block", "ability", "other"]
+# a higher speed is faster (Cale, 2026-12-24): attacks below 7 are slow, 7 to 10 fast, above 10 reversals. Blobs from before that day carry the first six names the wrong way round (same order, same numbers)
+KINDS = ["slowest attack (0-3)", "slow attack (4-6)", "fast attack (7-10)", "reversal attack (11+)", "slow throw (0-6)", "fast throw (7+)", "dodge", "low block", "high block", "full block", "ability", "other"]
 
 
 def kind_table(T):

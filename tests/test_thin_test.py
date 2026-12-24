@@ -6,10 +6,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 def test_moves_of_a_kind():
     from card_habits import KINDS
-    from thin_test import moves, SLOW, VERY_SLOW
-    t = np.full((2, 2, 4), KINDS.index("dodge")); t[1, 0, [0, 3]] = KINDS.index(SLOW); t[1, 1, 2] = KINDS.index(VERY_SLOW)
-    assert moves(t, [SLOW]) == [[], [], [0, 3], []]
-    assert moves(t, [SLOW, VERY_SLOW]) == [[], [], [0, 3], [2]]
+    from thin_test import moves, FAST, REVERSAL
+    t = np.full((2, 2, 4), KINDS.index("dodge")); t[1, 0, [0, 3]] = KINDS.index(FAST); t[1, 1, 2] = KINDS.index(REVERSAL)
+    assert moves(t, [FAST]) == [[], [], [0, 3], []]
+    assert moves(t, [FAST, REVERSAL]) == [[], [], [0, 3], [2]]
 
 
 def test_arms_are_known_kinds():

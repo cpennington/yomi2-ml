@@ -1,4 +1,4 @@
-"""Does a net overplay a kind of card? (2026-12-23: exploiters and stronger nets both play the slow attacks less than the net they beat)
+"""Does a net overplay a kind of card? (2026-12-23: exploiters and stronger nets both play the fast attacks and reversals less than the net they beat)
 
   python python/thin_test.py --out NAME net=path ... [--games 8192]
 
@@ -11,7 +11,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 SEED = 47_000_000
-VERY_SLOW, SLOW = "attack above 10", "slow attack (7-10)"
+REVERSAL, FAST = "reversal attack (11+)", "fast attack (7-10)"
 
 
 def moves(table, kinds):
@@ -22,9 +22,9 @@ def moves(table, kinds):
 
 
 def arms():
-    """{arm: kinds}: each kind alone, and all attacks slower than 6."""
+    """{arm: kinds}: each kind alone, and all attacks from speed 7 up."""
     from card_habits import KINDS
-    return {k: [k] for k in KINDS if k not in ("ability", "other")} | {"attacks from 7": [SLOW, VERY_SLOW]}
+    return {k: [k] for k in KINDS if k not in ("ability", "other")} | {"attacks from 7": [FAST, REVERSAL]}
 
 
 def by(vals, base, key):

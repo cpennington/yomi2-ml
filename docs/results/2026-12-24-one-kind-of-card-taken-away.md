@@ -1,4 +1,4 @@
-# Do our nets play the slow attacks too often? No
+# Do our nets play the fast attacks and reversals too often? No
 
 Date: 2026-12-24
 Jobs: 0418p-thin-cards
@@ -27,6 +27,8 @@ Five nets against themselves. In one seat one kind of combat card is taken out o
 
 ## Read
 - The hypothesis did not hold. It asked for a gain of 0.01 without the attacks above speed 10 in three nets, and in the weaker G, J or F; all five lose 0.026 to 0.060. Its second half held: without attacks of speed 4 to 6, or dodges, every net loses more than 0.01.
-- So the slow attacks are not overplayed on the whole. Exploiters and stronger nets play fewer of them because of what the one opponent does.
-- Limit: the test counts every choice, also those where the slow attack is plainly the best card and the rest is poor. Too many slow attacks in the close choices only could hide behind that. It would take a run that thins only the choices where the net itself is unsure.
+- So the fast attacks (speed 7 to 10) and the reversals (above 10) are not overplayed on the whole. Exploiters and stronger nets play fewer of them, probably because of what the one opponent does.
+- Limit: the test counts every choice, also those where the fast attack is plainly the best card and the rest is poor. Too many fast attacks in the close choices only could hide behind that. It would take a run that thins only the choices where the net itself is unsure.
+- Slow attacks (below speed 7) earn their place too: without speed 4 to 6 every net loses 0.037 to 0.048.
+- Corrected 2026-12-24 (Cale): this note first called the attacks above speed 10 slow. A higher speed is faster: below 7 slow, 7 to 10 fast, above 10 a reversal. The numbers were by speed and do not change.
 - D r56 gives up either block for free against itself, though exploiters block more against it. One block can stand in for the other here; both were not taken away together.

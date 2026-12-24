@@ -8,7 +8,7 @@ def test_kinds_by_type_and_speed():
     from card_habits import kind_table, KINDS
     T = np.zeros((1, 1, 6, 71)); T[0, 0, :5, 0] = 1
     T[0, 0, 0, [1, 8 + 2]] = 1; T[0, 0, 1, [1, 8 + 12]] = 1; T[0, 0, 2, [2, 24 + 8]] = 1; T[0, 0, 3, 3] = 1; T[0, 0, 4, 7] = 1
-    assert [KINDS[i] for i in kind_table(T)[0, 0]] == ["fast attack (0-3)", "attack above 10", "slow throw (7+)", "dodge", "ability", "other"]
+    assert [KINDS[i] for i in kind_table(T)[0, 0]] == ["slowest attack (0-3)", "reversal attack (11+)", "fast throw (7+)", "dodge", "ability", "other"]
 
 
 def test_pool_keeps_the_odds():
