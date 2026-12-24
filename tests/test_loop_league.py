@@ -66,7 +66,7 @@ def test_a_found_weakness_ends_the_search_and_joins(tmp_path):
 def test_only_exploiters_that_beat_the_main_join(tmp_path):
     calls, row, out = one_round(tmp_path, [0.47, 0.53])
     assert [c[0] for c in calls] == ["r01-reader-exploiter", "r01-league-exploiter2", "r01-reader-main"]
-    assert [calls[k][1][1].split("/")[0] for k in (0, 1)] == ["a", "b"]
+    assert [calls[k][1][1].split("/")[0] for k in (0, 1)] == ["m", "a"]
     assert row["loop_joined"] == 1 and abs(row["reader_exploit_best"] - 0.53) < 1e-9 and row["loop_main_open"] == 0
     assert not os.path.exists(os.path.join(out, "r01-reader-exploiter", "snapshot.pt"))
 
@@ -77,7 +77,8 @@ def test_a_cut_off_round_keeps_its_starts(tmp_path):
     calls, _, _ = one_round(tmp_path, [0.47, 0.53], monkey=st)
     assert calls[0][1][1] == "z/r01-reader-main/best.pt" and len(calls) == 2
     calls, _, _ = one_round(tmp_path, [0.47, 0.53], rnd=2, monkey=st)
-    assert calls[0][1][1] != "z/r01-reader-main/best.pt" and len(st[k]["snaps"]) == 3, "the unfinished exploiter of the last round may go on"
+    assert [c[1][1].split("/")[0] for c in calls[:2]] == ["a", "m"], "even rounds try the other family first"
+    assert len(st[k]["snaps"]) == 3, "the unfinished exploiter of the last round may go on"
 
 
 def test_stage_arguments_are_the_trainers(tmp_path):

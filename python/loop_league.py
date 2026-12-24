@@ -1,7 +1,8 @@
 """One round of the alternating loop (2026-12-24, Cale: "the main trains until it is winning against its current set of opponents, and then the exploiter trains until it finds a new
 weakness, and then that loops"). The supervisor runs it instead of league_two_pop.py for an island with loop=True in registry.py; stages, logs and folders are the same as there.
 
-  1. Starts: the strong nets of the elite list and every exploiter in the pool play the main; the best of them, one per family of nets, are the exploiters' starts.
+  1. Starts: the main itself (an exploiter from there gains fastest, docs/results/2026-12-24-exploiters-kept-or-restarted.md, but finds what is near), and the best of other families among
+     the strong nets of the elite list and every exploiter in the pool, by their games against the main. Even rounds try the others first, so that the search does not always end with the main's copy.
   2. Exploiters: up to --exploiters stages, one after the other, each until it wins --goal of its games or no longer improves (loop_rule.py). The first that reaches the goal is the last one
      trained. Each that beats the main (JOIN) enters the pool.
   3. Main: trains against the pool, a large share of the games against the exploiters, until it wins half against every one of them or no longer gets closer. Its weight average (ema.pt) is
@@ -47,6 +48,11 @@ def pick_starts(rates, n, fam=family):
         if fam(p) not in seen:
             seen.add(fam(p)); out.append(p)
     return (out + [p for p in order if p not in out])[:n]
+
+
+def order_starts(target, others, rnd):
+    """The main itself first in odd rounds, last in even ones. Pure."""
+    return [target, *others] if rnd % 2 or not others else [*others, target]
 
 
 def win_rates(target, nets, games, seed):
@@ -117,7 +123,7 @@ def main(argv=None):
         last = [p for k in range(1, a.exploiters + 1) for p in [os.path.join(a.out, f"r{r - 1:02d}-" + ex_name(k), "last.pt")] if os.path.exists(p) and not os.path.exists(p[:-7] + "snapshot.pt")]
         elite = [m["path"] for m in json.load(open(a.elite_list))["members"]]
         rates = win_rates(a.init, candidates(elite, a.pool + last, a.init, [a.out, *a.group_own]), a.start_games, 70_000_000 + r * 10_000)
-        starts = pick_starts(rates, a.exploiters)
+        starts = order_starts(a.init, pick_starts(rates, a.exploiters - 1), r)
         yomidb.save_exploit(key, {"round": r, "since": st.get("since", r), "targets": starts, "snaps": {os.path.dirname(p): w for p, w in rates.items()}})
         print(f"round {r}: {len(rates)} possible starts; the best: " + ", ".join(f"{p} {rates[p]:.3f}" for p in sorted(rates, key=lambda p: -rates[p])[:5]), flush=True)
 
