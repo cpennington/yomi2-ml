@@ -1,7 +1,7 @@
 """python/unstick.py: an arm repeats the stuck stage's settings, and win rates by exploiter."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "python"))
-from unstick import argv, by_opponent, mean_rate, SAME, FLAGS
+from unstick import argv, by_opponent, mean_rate, missing, SAME, FLAGS
 
 
 def test_only_rate_pull_and_seed_change():
@@ -18,3 +18,9 @@ def test_rates_count_each_exploiter_once():
     d = by_opponent([{"league": {"r1-exploiter/s": [100, 40, 0.4], "main": [10, 5, 0.5]}}, {"league": {"r1-exploiter/s": [100, 60, 0.5], "r2-exploiter/s": [10, 3, 0.3]}}, {}])
     assert d == {"r1-exploiter/s": [200, 100], "r2-exploiter/s": [10, 3]}
     assert abs(mean_rate(d, list(d)) - 0.4) < 1e-9 and mean_rate(d, ["r3"]) is None
+
+
+def test_missing_reads_named_nets(tmp_path=None):
+    import tempfile
+    p = os.path.join(tempfile.mkdtemp(), "a.pt"); open(p, "w").close()
+    assert missing(["--field", "aggro", f"sp1={p}", p, "sp2=no/such.pt"]) == ["sp2=no/such.pt"]

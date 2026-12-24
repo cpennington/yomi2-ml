@@ -27,6 +27,11 @@ def argv(c, name, lr, alpha, seed, iters, eval_every=None, eval_games=None):
     return a + ["--group-own", *own, "--field", *c["field"], "--pool", *dict.fromkeys([init, *(p.replace("\\", "/") for p in c["pool"])]), "--out", f"data/full/exp/{name}"]
 
 
+def missing(cmd):
+    """The nets among these arguments (path or name=path) that are not on disk."""
+    return [p for p in cmd if p.endswith(".pt") and not os.path.exists(p.split("=", 1)[-1])]
+
+
 def by_opponent(rows):
     """{exploiter: [games, wins]} over logged rows. Pure."""
     d = {}
@@ -53,12 +58,12 @@ def main():
     ap.add_argument("--eval-every", type=int); ap.add_argument("--eval-games", type=int); ap.add_argument("--dry", action="store_true"); a = ap.parse_args()
     if a.what == "train":
         n = a.names[0]; cmd = argv(stage_config(STUCK), n, a.lr, a.alpha, a.seed, a.iters, a.eval_every, a.eval_games)
+        gone = missing(cmd)
+        if gone:
+            sys.exit(f"missing nets: {gone}")
         if a.dry:
             print(" ".join(cmd)); return
         import league_two_pop as L
-        gone = [p for p in cmd if p.endswith(".pt") and not os.path.exists(p)]
-        if gone:
-            sys.exit(f"missing nets: {gone}")
         L.TRAINER_EXTRA[:] = []; i = cmd.index("--out"); L.run(cmd[:i], cmd[i + 1]); return
     from league_two_pop import rows
     base = by_opponent(rows("data/full/" + STUCK)[-300:])
