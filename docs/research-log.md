@@ -1250,6 +1250,9 @@ Job: the newest exploiter of 12 islands (I, M, K, S, N, H, G, J, E, T, F, R; tho
 ### Hypothesis for 0418f-sweep-nets
 Job: the same for the 12 largest mismatches between newest nets of different islands, no two of them the same (P over M, F over M, E over G, Q over G, P over I, Q over I, N over K, E over H, R over H, R over F, E over S, P over J; win rates 0.68 to 0.72). Hypotheses: (1) unlike an exploiter, a stronger net wins by more than its cards: combat cards alone give under 70% of the gain in at least half of the pairs, and choices between combats or combos over 0.02 in at least half. (2) Its answers are less fitted to the loser: two winners over the same loser (M, G, I, H) agree on the loser's weak characters with a correlation of at least 0.5. If (1) fails, the strong nets are also mostly counters to each other.
 
+### Hypothesis for 0418g-sweep-early
+Job: the same for early rounds, before the islands met each other's nets (Cale: is the shared start, for instance Hard imitation, enough to explain the shared weak characters?): F r5 and r8 (random start; its pool held only its own nets and Hard AI, 21% of the games), D r8 and E r8 (two Hard-imitation starts, with nets of the old islands in the pool). The exploiters of that time were trained for one round. Hypothesis: the weak characters are not inherited from a common start or common opponents: F's early profile correlates 0.4 or more with the mean profile of today's I, J, K, M, and Troq and River are both in its top seven of 22 in both rounds. If it does not (under 0.2), the likeness came with the opponents the islands share.
+
 ## 2026-12-23: no more held-out exploiters after D round 56
 Tags: every island's pools from the first round after D r56; panel rows from this commit on
 
