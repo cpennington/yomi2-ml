@@ -1296,3 +1296,10 @@ Tags: python/loop_league.py; registry flag loop=True; supervisor.round_cmd; no i
 
 ### Hypothesis for 0418o9-loop-smoke
 Job: two tiny rounds of the loop against D r56 with D's real pool (12 iterations a stage, 256 games). A check of the code, not of the idea: it holds if both rounds finish, the second starts from the first one's main, and the logged rows carry the number of exploiters still open.
+
+## 2026-12-24: training rounds paused, only the experiment queue runs (Cale)
+Tags: data/full/ISLANDS (empty), data/full/NEXT (removed); investigations s-vs-h, holdout-release
+
+Cale: "Are we waiting on any training results? If not, pause the training runs and focus on the experiment queue". The only comparison that needs rounds is S against H; no queued job depends on it, so it waits.
+**Now.** No island trains, and the queue runs its jobs back to back. The rounds still pinned were S x3 (to 8), then H x6 (to 16). The islands that were on: D E F G H I J K M N P Q R S T.
+**Next.** After T against D the loop and its comparison island start (entry of 2026-12-23), as already agreed. S and H get their remaining rounds only when Cale wants that comparison finished.
