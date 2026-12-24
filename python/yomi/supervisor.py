@@ -269,6 +269,11 @@ class Supervisor:
                 mix = "hard=0.11,elite=0.44,snap=0.15,recent=0.15,self=0.15"   # Hard as one more elite: the same share as each of the 4 elite nets drawn per iteration
         registry.refresh()   # the catalog, then the pool from the database
         pool = registry.pool_for(I, n, record=not self.dry)
+        if registry.ISLANDS[I].get("loop"):   # 2026-12-24 (Cale): the alternating loop; its stages end when they have trained enough
+            par = registry.ISLANDS[I].get("pool_of")
+            return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
+                    *(["--group-own", registry.ISLANDS[par[0]]["dir"]] if par else []), "--out", T,
+                    "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", "2515", "--belief-aux", "0.5"]
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"
             if n == 1:

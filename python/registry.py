@@ -220,6 +220,9 @@ def finished_rounds(d, upto):
     (Until 2026-12-09 the scripts listed rounds with `seq -w 1 upto`, which pads to the width of upto: for upto < 10
     the names came out unpadded, r1-..., and matched nothing, so islands B and C trained rounds 2-5 without their own
     earlier rounds in the pool; fixed from each island's round 6.)"""
+    if any(v.get("loop") and v["dir"] == d for v in ISLANDS.values()):   # the alternating loop (python/loop_league.py): several exploiters a round, those that beat the main left a snapshot
+        out = [f"{d}/r{r:02d}-reader-main/best.pt" for r in range(1, upto + 1)] + [p for p in _glob(f"{d}/r*-*exploiter*/snapshot.pt") if round_of(p) <= upto]
+        return [p for p in out if _exists(p)]
     out, held = [], set(holdout_snapshots(d))
     for r in range(1, upto + 1):
         for p in ("steady", "reader", "m1", "m2", "m3"):

@@ -9,7 +9,7 @@ not start a smoke test. A module the stages load some other way than `import` mu
 import ast, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOTS = ["league_two_pop", "full_stream", "panel", "ladder", "char_breakdown", "early_check", "shared_exploiter"]   # shared_exploiter: run by the supervisor between island rounds (2026-12-15)
+ROOTS = ["league_two_pop", "loop_league", "full_stream", "panel", "ladder", "char_breakdown", "early_check", "shared_exploiter"]   # shared_exploiter: run by the supervisor between island rounds (2026-12-15)
 
 
 def closure(roots=ROOTS, d=HERE):

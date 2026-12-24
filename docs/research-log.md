@@ -1283,3 +1283,14 @@ Tags: python/loop_rule.py; full_stream --stop-main, --stop-exploiter; no island 
 Cale: "it may make more sense to have a more dynamic loop condition, where the main trains until it is winning against its current set of opponents, and then the exploiter trains until it finds a new weakness, and then that loops". Until now both sides got a fixed 500 iterations a round.
 **Rule.** A main stage ends once it wins half of its latest 400 games against every exploiter in its pool, or when it no longer gets closer. An exploiter stage ends once its win rate over the last five evals reaches its goal, or when it no longer rises (the mean of 500 iterations against the 500 before, 0.01).
 **Read on old runs** (exploiters against a fixed D or T main, 3,000 iterations). From E r25 a new exploiter needs 800 to 1,550 iterations to reach 50% and stops rising near 51 to 52% after 2,000 to 2,500; from F r25 it stops near 47%, from random near 17%. So a goal of 60% from one strong start would nearly always end as "no longer rises". The start matters more than the length: the loop should start its exploiters from the nets that already do best against the main.
+
+## 2026-12-24: the alternating loop, part 2: the round itself (Cale)
+Tags: python/loop_league.py; registry flag loop=True; supervisor.round_cmd; no island uses it yet; investigation alternating-loop
+
+**A round.** (1) Every net of the elite list and every exploiter in the pool plays 512 games against the main. The best ones, of different families, are the starts. (2) Up to two exploiters train one after the other, each until it wins 60% or no longer improves (at most 2,000 iterations); the first that reaches 60% ends the search. Each that wins at least half joins the pool; one that does not is still a possible start in the next round. (3) The main trains against the pool until it wins half against every exploiter in it or no longer gets closer (at most 2,000 iterations). 42% of its games are against exploiters, six of them an iteration (elsewhere 15% and two).
+**Also different from the fixed rounds.** The weight average is always what goes on: elsewhere the fixed old field picks between it, the last net and the best eval, and that field says nothing about being hard to exploit.
+**Caps** are guesses: a round can take up to about four and a half hours, against 45 minutes for a fixed one, so the comparison has to be at equal machine time, not by round.
+**Before it starts**: the start net (the better of T r8 and D r56, after 0418o), the island's entry in the registry and the hypothesis with its bars.
+
+### Hypothesis for 0418o9-loop-smoke
+Job: two tiny rounds of the loop against D r56 with D's real pool (12 iterations a stage, 256 games). A check of the code, not of the idea: it holds if both rounds finish, the second starts from the first one's main, and the logged rows carry the number of exploiters still open.
