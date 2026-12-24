@@ -598,7 +598,7 @@ def panel_generations():
         g = int(g) if g else by_set.get(frozenset((o.get("sealed_by") or {}).keys()))
         if g not in out:
             continue
-        row = {k: o.get(k) for k in ("hard", "sealed", "xholdout", "field", "headline")}
+        row = {k: o.get(k) for k in ("hard", "sealed", "field")}
         row["fixed"] = (o["hard"] + o["sealed"]) / 2 if o.get("hard") is not None and o.get("sealed") is not None else None
         out[g].setdefault(m.group(1), {})[int(m.group(2))] = row   # a later row of the same net (a rescore) replaces the earlier one
     return json.dumps(finite({"gens": gens, "data": {str(k): v for k, v in out.items()}})).encode()

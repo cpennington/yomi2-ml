@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hub_eval
 from nets import load_net
 import registry
-from registry import all_holdout_snapshots, ISLANDS
+from registry import ISLANDS
 
 D = "data/full"
 
@@ -47,7 +47,7 @@ def write(a, name, path, row, t0, engine, extra=None):
         with open(a.out, "a") as f:
             f.write(json.dumps(rec) + "\n")
     print(f"{name:14s} hard {row['hard']:.3f}" +
-          (f"  held-out exploiters {rec['xholdout']:.3f} ({rec['xholdout_n']})" if "xholdout" in rec else "") + (f"  sealed {rec['sealed']:.3f}" if "sealed" in rec else "") + (f"  field {rec['field']:.3f}" if "field" in rec else "") + (f"  HEADLINE {rec['headline']:.3f}" if "headline" in rec else "") + f"  [{time.time() - t0:.0f}s]", flush=True)
+          (f"  sealed {rec['sealed']:.3f}" if "sealed" in rec else "") + (f"  field {rec['field']:.3f}" if "field" in rec else "") + f"  [{time.time() - t0:.0f}s]", flush=True)
 
 
 def by_character(res):
@@ -67,10 +67,7 @@ def main_hub(a):
     ev = hub_eval.HubEval()
     try:
         opps = [("hard", "builtin", a.hard_games)]
-        # 2026-12-14: the rolling held-out exploiter snapshots (registry.holdout_snapshots: every 3rd snapshot an island takes is in no pool). Their mean win rate
-        # is a column of its own (xholdout, n in xholdout_n).
-        xh = [p for p in all_holdout_snapshots(8) if os.path.exists(p)]
-        # 2026-12-16 (Cale): the sealed panel mains (python/panel_members.py; in no pool, so a fixed yardstick), the newest 8 held-out exploiter snapshots (above), and a
+        # 2026-12-16 (Cale): the sealed panel mains (python/panel_members.py; in no pool, so a fixed yardstick), and a
         # "field" column: the net against the other islands' newest mains (they ARE in training pools: strength, not generalization).
         from yomi.db import sealed_members
         sealed = [(m["name"], m["path"]) for m in sealed_members() if os.path.exists(m["path"])]
@@ -87,7 +84,6 @@ def main_hub(a):
                 if I != me and ms and not ISLANDS[I].get("maxround") and os.path.abspath(ms[-1]) != os.path.abspath(path):
                     field.append((I, ms[-1]))
             matches = [(o, seat, n, 12_000_000) for _, o, n in opps for seat in (0, 1)]
-            matches += [((p, 0), seat, a.games // 2, 13_000_000) for p in xh for seat in (0, 1)]
             matches += [((p, 0), seat, a.sealed_games, 14_000_000) for _, p in sealed for seat in (0, 1)]
             matches += [((p, 0), seat, a.games // 2, 15_000_000) for _, p in field for seat in (0, 1)]
             res = ev.play((path, limit), matches)
@@ -95,10 +91,7 @@ def main_hub(a):
             for i, (key, _, _) in enumerate(opps):
                 row[key] = float(np.mean([hub_eval.rate(res[2 * i + s], s) for s in (0, 1)]))
             extra = {}
-            if xh:
-                b = 2 * len(opps)
-                extra.update({"xholdout": float(np.mean([hub_eval.rate(res[b + 2 * j + s], s) for j in range(len(xh)) for s in (0, 1)])), "xholdout_n": len(xh)})
-            b = 2 * len(opps) + 2 * len(xh)
+            b = 2 * len(opps)
             if sealed:
                 by = {n: float(np.mean([hub_eval.rate(res[b + 2 * j + s], s) for s in (0, 1)])) for j, (n, _) in enumerate(sealed)}
                 from panel_members import corrected, island_of, offsets
@@ -108,9 +101,6 @@ def main_hub(a):
             if field:
                 by = {I: float(np.mean([hub_eval.rate(res[b + 2 * j + s], s) for s in (0, 1)])) for j, (I, _) in enumerate(field)}
                 extra.update({"field": float(np.mean(list(by.values()))), "field_by": by})
-            parts = [row["hard"]] + [extra[k] for k in ("sealed", "xholdout") if k in extra]
-            if "sealed" in extra and "xholdout" in extra:
-                extra["headline"] = float(np.mean(parts))   # Hard AI, the sealed mains and the held-out exploiters, a third each
             write(a, name, path, row, t0, "hub", extra)
     finally:
         ev.close()

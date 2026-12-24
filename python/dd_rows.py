@@ -13,7 +13,7 @@ def flat(kind, **kv):
 def generations(g):
     """g: dashboard.panel_generations(). kind gen_score: every scored round of every panel generation; newest = 1 on the newest generation."""
     top = max((x["gen"] for x in g["gens"]), default=0)
-    return [flat("gen_score", generation=int(gen), newest=int(int(gen) == top), island=I, round=int(r), **{k: row.get(k) for k in ("sealed", "hard", "fixed", "headline", "xholdout", "field")})
+    return [flat("gen_score", generation=int(gen), newest=int(int(gen) == top), island=I, round=int(r), **{k: row.get(k) for k in ("sealed", "hard", "fixed", "field")})
             for gen, isl in g["data"].items() for I, rs in isl.items() for r, row in rs.items()]
 
 
@@ -28,7 +28,7 @@ def rounds(stats, g):
     for I, r in sorted(set(stats) | set(best)):
         s, p = stats.get((I, r), {}), best.get((I, r), {})
         sec = s.get("round_seconds") or s.get("seconds")
-        out.append(flat("round", island=I, round=r, **{k: p.get(k) for k in ("sealed", "hard", "xholdout", "field", "headline")},
+        out.append(flat("round", island=I, round=r, **{k: p.get(k) for k in ("sealed", "hard", "field")},
                         **{k: s.get("reader_" + k) for k in ("field_mean", "vs_hard", "exploit_best", "exploit_last", "exploit_chunks")}, minutes=sec / 60 if sec else None))
     return out
 

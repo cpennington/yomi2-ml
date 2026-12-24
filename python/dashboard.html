@@ -177,8 +177,8 @@ label { cursor: pointer; }
     <div id="svelteAbout"></div>   <!-- web/src/AboutIslands.svelte -->
     <div class="card" id="pgCard">
       <h3 style="margin:0 0 4px">Panel generations</h3>
-      <div class="sub">The panel's sealed mains change when one saturates (the three best islands beat it 70% of the time): that starts a new generation. Within a generation every net faces the same Hard AI and the same sealed mains, so scores compare across islands and rounds; across generations they do not (every swap rescoring the last six rounds gives each generation a short history). <b>Fixed score</b> = mean of Hard AI and the sealed mains. Exploiters rotate and Field is the other islands' newest mains, so those two are for comparing islands in the same round only.</div>
-      <div class="controls"><span>Generation <select id="pgGen"></select></span><span>Score <select id="pgMetric"><option value="fixed">Fixed (Hard + sealed)</option><option value="sealed">Sealed mains</option><option value="hard">Hard AI</option><option value="headline">Headline (with exploiters)</option><option value="xholdout">Exploiters</option><option value="field">Field</option></select></span><span id="pgNote" class="sub"></span></div>
+      <div class="sub">The panel's sealed mains change when one saturates (the three best islands beat it 70% of the time): that starts a new generation. Within a generation every net faces the same Hard AI and the same sealed mains, so scores compare across islands and rounds; across generations they do not (every swap rescoring the last six rounds gives each generation a short history). <b>Fixed score</b> = mean of Hard AI and the sealed mains. Field is the other islands' newest mains, so it is for comparing islands in the same round only.</div>
+      <div class="controls"><span>Generation <select id="pgGen"></select></span><span>Score <select id="pgMetric"><option value="fixed">Fixed (Hard + sealed)</option><option value="sealed">Sealed mains</option><option value="hard">Hard AI</option><option value="field">Field</option></select></span><span id="pgNote" class="sub"></span></div>
       <div id="pgChart"></div>
     </div>
     <div id="svelteXexp"></div>   <!-- web/src/SharedExploiters.svelte -->
@@ -203,7 +203,7 @@ label { cursor: pointer; }
     </div>
     <div class="card" id="isdPanelCard">
       <h2>Panel runs</h2>
-      <div class="sub">Every panel run of this island's nets, newest round first: the net's sealed score (its mean against the reserved strong mains), its win rate against Hard AI and the held-out exploiters, the opponent it does worst against, and its win rate against each reserved main.</div>
+      <div class="sub">Every panel run of this island's nets, newest round first: the net's sealed score (its mean against the reserved strong mains), its win rate against Hard AI, the opponent it does worst against, and its win rate against each reserved main.</div>
       <div class="controls"><span><label><input type="checkbox" id="isdSeries"> only the round series (each round's main)</label></span><span id="isdPanelInfo" class="sub"></span></div>
       <div class="runs" id="isdPanel" style="max-height:480px"></div>
     </div>
@@ -566,7 +566,7 @@ async function pgLoad() {
 function pgRender() {
   const D = pgData; if (!D || D.error || !D.gens.length) { $("pgChart").innerHTML = '<div class="sub">' + esc(D && D.error || "No generation recorded yet.") + "</div>"; return; }
   store.pgGen ??= D.gens[D.gens.length - 1].gen; if (!D.gens.some(g => g.gen === +store.pgGen)) store.pgGen = D.gens[D.gens.length - 1].gen;
-  store.pgMetric ??= "fixed";
+  if (![...$("pgMetric").options].some(o => o.value === store.pgMetric)) store.pgMetric = "fixed";
   $("pgGen").innerHTML = D.gens.map(g => `<option value="${g.gen}" ${g.gen === +store.pgGen ? "selected" : ""}>${g.gen} (${new Date(g.t * 1000).toLocaleDateString()})</option>`).join("");
   $("pgMetric").value = store.pgMetric;
   $("pgGen").onchange = e => { store.pgGen = +e.target.value; save(); pgRender(); }; $("pgMetric").onchange = e => { store.pgMetric = e.target.value; save(); pgRender(); };
@@ -586,7 +586,7 @@ function pgRender() {
     s += `<polyline fill="none" stroke="${c}" stroke-width="2" points="${p.map(q => X(q[0]) + "," + Y(q[1])).join(" ")}"/>` + p.map(q => `<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="2.5" fill="${c}"><title>${I} round ${q[0]}: ${(100 * q[1]).toFixed(1)}%</title></circle>`).join("")
       + `<text x="${X(p[p.length - 1][0]) + 6}" y="${Y(p[p.length - 1][1]) + 4}" fill="${c}">${I} ${(100 * p[p.length - 1][1]).toFixed(1)}</text>`;
   }
-  $("pgChart").innerHTML = s + `</svg><div class="sub">x: each island's own round number; y: win rate in percent. Same-generation points are directly comparable${m === "xholdout" || m === "field" || m === "headline" ? " only within a round (this score includes rotating opponents)" : ""}.</div>`;
+  $("pgChart").innerHTML = s + `</svg><div class="sub">x: each island's own round number; y: win rate in percent. Same-generation points are directly comparable${m === "field" ? " only within a round (this score includes rotating opponents)" : ""}.</div>`;
 }
 let ggData = null;
 const GG_SELF = "__selfplay";
@@ -719,8 +719,8 @@ function renderIsdPanel(D) {
   let rows = D.panel.filter(r => !store.isdSeries || r.series).sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.t - a.t);
   const old = new Set(["aggro", "block", "throw", "greedy", "speed", "imitw", "vshard", "sp1", "sp2"]), opps = [...new Set(rows.flatMap(r => Object.keys(r.opp)))].filter(o => !old.has(o)).sort();   // the retired weak opponents are not shown
   $("isdPanelInfo").textContent = `${rows.length} of ${D.panel.length} runs`;
-  $("isdPanel").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th style="text-align:left">Run</th><th>Net</th><th class="num" title="Hard AI, the sealed mains and the held-out exploiters, a third each (from 2026-12-16)">Headline</th><th class="num" title="Mean against the sealed panel mains (in no pool)">Sealed</th><th class="num" title="Mean against the newest held-out exploiter snapshots">Exploiters</th><th class="num" title="Against the other islands' newest mains (in pools: strength, not generalization)">Field</th><th class="num">vs Hard</th><th>Weakest</th>${opps.map(o => `<th class="num">${esc(o)}</th>`).join("")}</tr></thead><tbody>`
-    + rows.map(r => `<tr><td class="num">${r.round ?? ""}</td><td>${esc(r.name)} <span class="sub">${esc(r.tag || "")}${r.role === "exploiter" ? ", exploiter" : ""}</span></td><td>${esc(r.net || "")}</td><td class="num" style="${shade(r.headline)}"><b>${f3(r.headline)}</b></td><td class="num" style="${shade(r.sealed)}">${f3(r.sealed)}</td><td class="num" style="${shade(r.xh)}">${f3(r.xh)}</td><td class="num" style="${shade(r.field)}">${f3(r.field)}</td><td class="num" style="${shade(r.hard, 0.5, 0.9)}">${f3(r.hard)}</td><td>${esc(r.worst || "")}</td>${opps.map(o => `<td class="num" style="${shade(r.opp[o])}">${f3(r.opp[o])}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
+  $("isdPanel").innerHTML = `<table style="border-collapse:collapse;font-size:13px"><thead><tr><th class="num">Round</th><th style="text-align:left">Run</th><th>Net</th><th class="num" title="Mean against the sealed panel mains (in no pool)">Sealed</th><th class="num" title="Against the other islands' newest mains (in pools: strength, not generalization)">Field</th><th class="num">vs Hard</th><th>Weakest</th>${opps.map(o => `<th class="num">${esc(o)}</th>`).join("")}</tr></thead><tbody>`
+    + rows.map(r => `<tr><td class="num">${r.round ?? ""}</td><td>${esc(r.name)} <span class="sub">${esc(r.tag || "")}${r.role === "exploiter" ? ", exploiter" : ""}</span></td><td>${esc(r.net || "")}</td><td class="num" style="${shade(r.sealed)}">${f3(r.sealed)}</td><td class="num" style="${shade(r.field)}">${f3(r.field)}</td><td class="num" style="${shade(r.hard, 0.5, 0.9)}">${f3(r.hard)}</td><td>${esc(r.worst || "")}</td>${opps.map(o => `<td class="num" style="${shade(r.opp[o])}">${f3(r.opp[o])}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
 }
 function renderIsdChar(D) {
   const rows = D.panel.filter(r => r.by_char).sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.t - a.t), r = rows[0];
@@ -864,10 +864,10 @@ function renderIslands() {
 
 // ---------- experiments: the test queue, the held-out panel's results per arm, head-to-head between arms ----------
 // 2026-12-21 (Cale): the sealed score (against the reserved strong mains) is the measure of a net; the old panel mean (bots, early nets) is no longer shown
-const PANEL_SCORES = {sealed: "sealed score", hard: "vs Hard AI", xholdout: "vs held-out exploiters", headline: "headline (Hard, sealed, exploiters)"};
+const PANEL_SCORES = {sealed: "sealed score", hard: "vs Hard AI"};
 const panelScores = () => ({...PANEL_SCORES, ...Object.fromEntries([...new Set(expData().panel.flatMap(r => Object.keys(r).filter(k => k.startsWith("vs "))))].sort().map(k => [k, k]))});   // and each sealed main by itself
 const panelMetric = () => panelScores()[store.panelMetric] ? store.panelMetric : "sealed", pmTitle = k => { const t = panelScores()[k]; return t[0].toUpperCase() + t.slice(1); };
-const PANEL_OPP = ["hard", "xholdout"];
+const PANEL_OPP = ["hard"];
 const expData = () => data && data.experiments || {jobs: [], panel: [], ladders: {}};
 // a panel tag: exp-<arm>, exp-<arm>-best, exp-<arm>-<iteration>, exp-<arm>-hub (rescored on the hub engine)
 function expTag(tag) {

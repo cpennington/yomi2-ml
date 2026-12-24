@@ -1,8 +1,7 @@
 """The sealed panel members (2026-12-16, Cale: a panel of strong opponents, mains and exploiters plus Hard AI, replacing the saturated bots).
 
 Sealed mains are a fixed set of strong nets that no pool contains (registry.pool_for filters them out, for every island), so a net's win rate against them is a yardstick that
-stays comparable from round to round. They are kept in the database (table panel_sealed); the panel (python/panel.py) plays them besides Hard AI and the newest held-out
-exploiter snapshots. As the islands' nets get stronger a sealed member saturates: `report` shows how often the islands' latest mains beat each member, and `refresh` retires a
+stays comparable from round to round. They are kept in the database (table panel_sealed); the panel (python/panel.py) plays them besides Hard AI. As the islands' nets get stronger a sealed member saturates: `report` shows how often the islands' latest mains beat each member, and `refresh` retires a
 member the three best islands beat 70% of the time (back into the pools) and seals a strong net of the tournament in its place, at most one per COOLDOWN island rounds. `extend`
 then plays the new member against every net already scored, so a new generation starts with its history. See docs/research-log.md 2026-12-16 and 2026-12-21.
 
@@ -158,8 +157,7 @@ def offsets(gen):
 def rescored(rec, island, off):
     """A row with its corrected sealed score; the plain mean stays in sealed_raw, the single results in sealed_by."""
     out = {**rec, "sealed": corrected(rec["sealed_by"], island, off), "sealed_raw": float(np.mean(list(rec["sealed_by"].values())))}
-    if "xholdout" in out and "hard" in out:
-        out["headline"] = float(np.mean([out["hard"], out["sealed"], out["xholdout"]]))
+    out.pop("headline", None)   # dropped 2026-12-23: a third of it was the held-out exploiters
     return out
 
 
@@ -201,8 +199,7 @@ def extension(rec, members, played, chars=None):
         old = rec["by_char"]
         out["by_char"] = {kind: {k: [old[kind].get(k, [0, 0])[x] + chars[kind].get(k, [0, 0])[x] for x in (0, 1)] for k in {**old[kind], **chars[kind]}} for kind in ("c", "g")}
         out["by_char_of"] = "sealed"
-    if "xholdout" in out and "hard" in out:
-        out["headline"] = float(np.mean([out["hard"], out["sealed"], out["xholdout"]]))
+    out.pop("headline", None)   # dropped 2026-12-23: a third of it was the held-out exploiters
     versus = {**{k: out[k] for k in ("hard",) if k in out}, **out["sealed_by"]}
     out["worst"] = min(versus, key=versus.get)
     return out

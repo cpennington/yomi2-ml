@@ -134,6 +134,7 @@ def _load(ttl=3.0):
         c = D.connect()
         _cache["nets"] = {r[0]: r[1] for r in c.execute("SELECT path, mtime FROM nets WHERE state='present'")}
         _cache["stages"] = [F + "/" + r[0] for r in c.execute("SELECT dir FROM stages")]
+        _cache["done"] = {F + "/" + r[0] for r in c.execute("SELECT dir FROM stages WHERE status='done'")}
         _cache["state"] = {r[0]: (r[1] if r[1] is not None else 1) for r in c.execute("SELECT key, since FROM exploit_state")}   # exploiters that train across rounds: key -> first round
         _cache["snap"] = {}
         for stage, isl in c.execute("SELECT stage, island FROM snapshot_targets"):
@@ -143,10 +144,10 @@ def _load(ttl=3.0):
     return _cache
 
 
-def use_fixture(nets=(), stages=(), snap=None, state=None):
+def use_fixture(nets=(), stages=(), snap=None, state=None, done=()):
     """For tests: answer the pool questions from these nets ({path: mtime} or paths), stage folders and snapshot targets instead of the database.
     Call with no arguments, or set `_cache["t"] = 0`, to go back to the database."""
-    _cache.update(t=float("inf"), nets=dict(nets) if isinstance(nets, dict) else {n: 0 for n in nets}, stages=list(stages), snap=dict(snap or {}), state=dict(state or {}))
+    _cache.update(t=float("inf"), nets=dict(nets) if isinstance(nets, dict) else {n: 0 for n in nets}, stages=list(stages), snap=dict(snap or {}), state=dict(state or {}), done=set(done))
 
 
 def refresh():
@@ -196,26 +197,21 @@ def round_of(path):
     return int(m.group(1)) if m else 0
 
 
-HOLDOUT_FROM, HOLDOUT_EVERY = 9, 3   # 2026-12-14: from round 9 of a snapshot-taking island, every 3rd exploiter snapshot is kept out of every pool (the panel plays it)
+HOLDOUT_FROM, HOLDOUT_EVERY = 9, 3   # 2026-12-14: from round 9 of a snapshot-taking island, every 3rd exploiter snapshot is kept out of every pool
+HOLDOUT_UNTIL = F + "/fresh/r56-reader-main"   # 2026-12-23 (Cale): once this stage is done nothing is held out any more, and the snapshots held until then join the pools
 
 
 def holdout_snapshots(d):
     """The exploiter snapshots of the island in d that no pool contains: of the snapshots taken from round HOLDOUT_FROM on (in round order, then
     folder name), every HOLDOUT_EVERY-th (the 3rd, 6th, ...). A snapshot's place in the order does not depend on later ones, so a round's pool is the same
-    however many rounds exist. None on an island whose test is that every exploiter joins (T)."""
+    however many rounds exist. None on an island whose test is that every exploiter joins (T), and none anywhere once the stage HOLDOUT_UNTIL is done."""
+    if HOLDOUT_UNTIL in _load().get("done", ()):
+        return []
     if any(v.get("every_exploiter") and v["dir"] == d for v in ISLANDS.values()):
         return []
     snaps = sorted(p for p in _glob(f"{d}/r*-*exploiter*/snapshot.pt")
                    if int(os.path.basename(os.path.dirname(p))[1:3]) >= HOLDOUT_FROM)
     return snaps[HOLDOUT_EVERY - 1::HOLDOUT_EVERY]
-
-
-def all_holdout_snapshots(latest=6):
-    """The newest held-out snapshots of every island that takes snapshots (the panel's rolling exploiter opponents)."""
-    out = []
-    for I in ISLANDS.values():
-        out += [(_load()["nets"].get(p, 0), p) for p in holdout_snapshots(I["dir"])]
-    return [p for _, p in sorted(out)[-latest:]]
 
 
 def finished_rounds(d, upto):

@@ -1248,3 +1248,11 @@ Job: the newest exploiter of 12 islands (I, M, K, S, N, H, G, J, E, T, F, R; tho
 
 ### Hypothesis for 0418f-sweep-nets
 Job: the same for the 12 largest mismatches between newest nets of different islands, no two of them the same (P over M, F over M, E over G, Q over G, P over I, Q over I, N over K, E over H, R over H, R over F, E over S, P over J; win rates 0.68 to 0.72). Hypotheses: (1) unlike an exploiter, a stronger net wins by more than its cards: combat cards alone give under 70% of the gain in at least half of the pairs, and choices between combats or combos over 0.02 in at least half. (2) Its answers are less fitted to the loser: two winners over the same loser (M, G, I, H) agree on the loser's weak characters with a correlation of at least 0.5. If (1) fails, the strong nets are also mostly counters to each other.
+
+## 2026-12-23: no more held-out exploiters after D round 56
+Tags: every island's pools from the first round after D r56; panel rows from this commit on
+
+Cale: "Why are we holding back exploiters? [...] I would have assumed that only general purpose nets would go in the sealed pool". Since 2026-12-14 every third exploiter snapshot of an island was in no pool, for the panel column `xholdout` and a third of `headline`.
+**Why it ends.** An exploiter is mostly a counter to one net (docs/results/2026-12-22-exploit-generality.md), so the win rate against counters to other nets says little, and the sealed mains do the job better. It cost training: D's one recent strong exploiter (r49) was the third and never joined D's pool (docs/results/2026-12-23-worth-of-the-card-by-situation.md).
+**Change.** `registry.holdout_snapshots` returns nothing once the stage `HOLDOUT_UNTIL` (D r56's main) is done; until then the pools are as before, so that T vs D stays clean. The eight held so far then join: D r49, I r17, J r19 and r36, K r19 and r34, M r21 and r30. J, K and M also get each other's from rounds 1 to 23 (the history they share). The panel no longer plays them and stores neither `xholdout` nor `headline`; the dashboard and the Datadog lines drop both (old rows in the database keep them).
+**Expected.** D wins about 0.30 against its r49 exploiter at first. Watch that win rate over the next rounds, and D's sealed score, which should not fall by more than 0.01.

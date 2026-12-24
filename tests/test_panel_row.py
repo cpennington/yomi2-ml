@@ -15,13 +15,13 @@ def test_row():
             asked.extend(matches)   # the net wins every game against Hard and none against the others
             return [[{"winner": s if o == "builtin" else 1 - s, "c0": 1, "c1": 1, "g0": 2, "g1": 2}] * 4 for o, s, *_ in matches]
         def close(self): pass
-    old = panel.hub_eval.HubEval, D.sealed_members, D.current_gen, D.add_panel_row, panel.all_holdout_snapshots, panel.registry.finished_mains
+    old = panel.hub_eval.HubEval, D.sealed_members, D.current_gen, D.add_panel_row, panel.registry.finished_mains
     panel.hub_eval.HubEval, D.sealed_members, D.current_gen, D.add_panel_row = Hub, lambda: [{"name": "S1", "path": __file__}, {"name": "S2", "path": __file__}], lambda: 3, got.append
-    panel.all_holdout_snapshots, panel.registry.finished_mains = (lambda n: []), (lambda *a: [])
+    panel.registry.finished_mains = lambda *a: []
     try:
         panel.main_hub(types.SimpleNamespace(nets=["E-r1r=x.pt"], tag="E-r01", hard_games=4, games=4, sealed_games=4, out="unused"))
     finally:
-        panel.hub_eval.HubEval, D.sealed_members, D.current_gen, D.add_panel_row, panel.all_holdout_snapshots, panel.registry.finished_mains = old
+        panel.hub_eval.HubEval, D.sealed_members, D.current_gen, D.add_panel_row, panel.registry.finished_mains = old
     r, = got
     assert [m[0] for m in asked if isinstance(m[0], str)] == ["builtin"] * 2 and len(asked) == 6
     assert r["hard"] == 1 and r["sealed"] == 0 and r["panel_gen"] == "3" and r["worst"] in ("S1", "S2") and "panel_mean" not in r

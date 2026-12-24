@@ -47,9 +47,9 @@ def test_a_replacement_is_old_enough_from_a_family_with_room():
 
 def test_a_row_is_extended_with_only_the_new_members():
     import panel_members as M
-    rec = {"hard": 0.8, "xholdout": 0.7, "sealed": 0.6, "sealed_by": {"a": 0.5, "b": 0.7}, "by_char_of": "sealed", "by_char": {"c": {"1": [3, 4]}, "g": {}}}
+    rec = {"hard": 0.8, "headline": 0.7, "sealed": 0.6, "sealed_by": {"a": 0.5, "b": 0.7}, "by_char_of": "sealed", "by_char": {"c": {"1": [3, 4]}, "g": {}}}
     new = M.extension(rec, ["a", "b", "x"], {"x": 0.3}, {"c": {"1": [1, 4], "2": [1, 2]}, "g": {}})
-    assert abs(new["sealed"] - 0.5) < 1e-9 and new["worst"] == "x" and new["by_char"]["c"] == {"1": [4, 8], "2": [1, 2]} and abs(new["headline"] - 2 / 3) < 1e-9
+    assert abs(new["sealed"] - 0.5) < 1e-9 and new["worst"] == "x" and new["by_char"]["c"] == {"1": [4, 8], "2": [1, 2]} and "headline" not in new
     swapped = M.extension(rec, ["b", "x"], {"x": 0.3}, {"c": {}, "g": {}})
     assert abs(swapped["sealed"] - 0.5) < 1e-9 and "by_char" not in swapped, "a retired member's games cannot be taken out of the counts"
     assert M.extension(rec, ["a", "z"], {}) is None
