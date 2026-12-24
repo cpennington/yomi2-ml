@@ -1236,6 +1236,7 @@ Change: after a pause the iteration's row holds paused_s, which the tracing call
 
 ### Hypothesis for 0418d-swap-situations
 Job: swap_test.py --situations (new): the exploiter picks the combat card only in one situation at a time (hand sizes, life, turn, knockdown), 8,192 games an arm, X51 in D r50 and X50 in D r49. And card_habits.py with D r49 in the exploiter's place against D r50: how far apart two nets of the same strength are at the same position. Hypotheses: (1) the gain follows the number of decisions: no part of a split gives more than 1.5 times its share of the card decisions, in both pairs; a knocked-down target is the likeliest exception. (2) D r49 and D r50 move at least 0.25 of the odds between them, so a good part of the exploiter's 0.58 is style and not a counter, but their overall mix by character changes by under 0.05 (exploiter: 0.14). Refuted if it is over 0.08.
+Result: (1) held, no situation gives more than 1.27 times its share; (2) refuted, D r49 and r50 differ by 0.06 of the odds only (exploiter 0.58), while the mix by character is as steady as expected (0.01). So the difference is more than noise, and a round of training hardly moves D's combat cards. docs/results/2026-12-23-worth-of-the-card-by-situation.md
 
 ### 2026-12-23: the mismatch analysis over many pairs
 Tags: mismatch_sweep.py. No training change
