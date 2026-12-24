@@ -1297,6 +1297,7 @@ Tags: python/loop_league.py; registry flag loop=True; supervisor.round_cmd; no i
 
 ### Hypothesis for 0418o9-loop-smoke
 Job: two tiny rounds of the loop against D r56 with D's real pool (12 iterations a stage, 256 games). A check of the code, not of the idea: it holds if both rounds finish, the second starts from the first one's main, and the logged rows carry the number of exploiters still open.
+Result (docs/results/2026-12-24-loop-smoke-test.md): held, all three points.
 
 ## 2026-12-24: training rounds paused, only the experiment queue runs (Cale)
 Tags: data/full/ISLANDS (empty), data/full/NEXT (removed); investigations s-vs-h, holdout-release
@@ -1325,3 +1326,18 @@ Cale: "Could we use per-character or per-matchup exploiter win rates (compared t
 ### Hypothesis for 0418q-matchup-limits
 Job: T r8 and D r56, each against four exploiters: its two new ones of 3,000 iterations (0418h to 0418k), its island's newest (T r8, D r56) and D's strong one of round 49. 196,608 deals an exploiter, about 400 a matchup (standard error 0.025). Any net sets a valid limit, so the best of the four counts in each cell; picking the best of four noisy numbers widens a range by about 0.02 at each end. Known from older maps, with weaker measurement: the ranges are 0.34 wide on average for T r7 against its next exploiter and 0.41 for D r49 and r50 together. Hypothesis: the ranges average 0.25 to 0.45 for each net and at most 0.05 less with the two combined (they share an ancestor); at least a tenth of the matchups that look lopsided (over 60:40 in self-play) keep a certain favorite; BalBasBeta's matchups have the widest ranges. If the round-49 exploiter sets most of D's limits, new exploiters of 3,000 iterations are too weak for this use.
 With gems (Cale: "Ideally, we'd also take advantage of our gem knowledge"): the maps now also store the results by both characters and both gems (17,424 cells, about 11 deals each). One logistic model per exploiter, with an effect for each character and gem and for every pair of the four (shrunk, the strength chosen on held-out deals), gives limits for every pairing with gems, and the value of the 6x6 gem game on the lower and the upper table gives a range for each character matchup when both sides pick their best gem. Hypothesis for this part: the gem pairs lower the held-out log-loss, and gems move the middle of a matchup's range by 0.02 to 0.06 (standard deviation over the 36 gem pairings). If the log-loss does not fall, gems can be left out of the chart.
+
+## 2026-12-24: bigger training steps for a strong net
+Tags: scripts/step_size.sh, python/step_read.py; queue jobs 0418r0 to 0418r2; investigation bigger-steps; no change to any island
+
+A round moves D's combat cards very little, and in round 49 it gained 0.01 against that round's exploiter (docs/results/2026-12-23-worth-of-the-card-by-situation.md). One brake was which exploiters are in the pool (T vs D: worth about 0.02). The other is how far a round moves the net: learning rate 3e-5, and a pull of 0.1 toward its own weights of up to 20 iterations before.
+
+### Hypothesis for 0418r-bigger-steps
+Jobs: 0418r0-step-smoke, 0418r1-bigger-steps-s1, 0418r2-bigger-steps-s2
+D r56 continued one round (500 iterations, 2,048 games each) with D's round-57 settings and pool plus the round-51 exploiter, in three arms, two seeds each: learning rate 3e-5 and pull 0.1 (D's training now); 1e-4 and 0.1; 1e-4 and 0.03. The last net of each run (not the best by field score) plays 4,096 games against each of four exploiters: r49 and r51, which its pool holds, and the two new ones from 0418i and 0418k, which it never met (standard error 0.008); and the panel.
+Hypothesis: averaged over the seeds, at least one 1e-4 arm gains 0.03 more than the 3e-5 arm against the two it met and 0.015 more against the two it never met, with a sealed score at most 0.01 below the 3e-5 arm's. If it gains only against the exploiters it met, bigger steps teach counters and not a better mix. If neither 1e-4 arm gains 0.015 more against those it met, the step size is not the brake. If one holds, a new exploiter of 3,000 iterations against that arm and against the 3e-5 arm follows before any island changes; its read is the mean of the last 500 iterations.
+
+## 2026-12-24: islands U and T switched on
+Tags: data/full/ISLANDS (U T); U from round 1, T from round 9
+
+Both of Cale's conditions are met: T vs D is close (docs/results/2026-12-24-every-exploiter-in-the-pool.md) and the loop's trial passed. The setup, the budgets and the hypothesis are in the entry "island U, the alternating loop, against T on fixed rounds" of today. All other islands stay paused; the queue runs one job after each round.
