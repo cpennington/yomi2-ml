@@ -84,6 +84,8 @@ class HubEval:
         self.models = []   # nets (path, limit) that stand in for the opponent in the look-ahead planner's copies (YOMI_MAIN_PLANNER=net:...,3,<count>)
         self.model_rows = 0   # decisions they made in the last call
         self.swap = None      # (net, any columns, not, ranges): decisions of `me` that this other net makes (SelfPlayHub.cs "swap", python/swap_test.py)
+        self.thin = None      # (columns, share, characters, gems, moves of each character and gem): moves `me` plays less often (SelfPlayHub.cs "thin", python/thin_test.py)
+        self.thin_rows = 0
         self.swap_share = 0.0   # the share of the learner's decisions it made in the last call
 
     def file(self, net):
@@ -127,6 +129,8 @@ class HubEval:
         if self.swap:
             sf = self.file(self.swap[0]) + "#swap"; nets[sf] = [sf[:-5], sf]   # a key of its own: the same net may sit in another seat
             swap = {"swap": {"net": sf, "any": list(self.swap[1]), "not": bool(self.swap[2]), "ranges": [list(x) for x in self.swap[3]]}}
+        if self.thin:
+            swap["thin"] = dict(zip(("any", "share", "chars", "gems", "moves"), self.thin))
         r = self.hub._call({"cmd": "play", **({"models": mk} if mk else {}), **swap, "nets": nets, "k": self.k, "record": False, "feature_limit": 0,
                             "greedy": False, "seed": int(seed if seed is not None else matches[0][3]),
                             "rows": os.path.join(self.dir, "rows.bin"), "gather_frac": 0.5, "gather_ms": 0.5,
@@ -134,6 +138,7 @@ class HubEval:
                             "specs": [[s[0], s[1], int(s[2]), int(s[3]), int(ls), kk] + ([0.0, 0, str(s[6])] if len(s) > 6 else []) for s, ls, kk in zip(specs, lseat, keys)]})
         self.model_rows = r.get("model_rows", 0)
         self.swap_share = r.get("swap_rows", 0) / max(1, r.get("learner_rows", 0))
+        self.thin_rows = r.get("thin_rows", 0)
         out = [[] for _ in matches]
         for x in r["results"]:
             d = dict(zip(RESULT_FIELDS, x))

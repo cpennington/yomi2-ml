@@ -463,6 +463,35 @@ public static unsafe partial class SelfPlayHub
             swapAny = sw_.GetProperty("any").EnumerateArray().Select(x => x.GetInt32()).ToArray(); swapNot = sw_.GetProperty("not").GetBoolean();
             swapRanges = sw_.GetProperty("ranges").EnumerateArray().Select(x => (x[0].GetInt32(), x[1].GetSingle(), x[2].GetSingle())).ToArray();
         }
+        // "thin": {any, share, chars, gems, moves}: in the learner's rows with a feature column of any set, the moves listed for its character and gem (moves[character * gems + gem]) are taken
+        // away with chance share, so the net plays them that much less often (python/thin_test.py: does a net overplay a kind of card?). A row with no other move keeps them.
+        double thinShare = 0; int thinC = 0, thinG = 0; var thinAny = Array.Empty<int>(); int[][] thinMoves = null; long thinRows = 0; var thinRng = new Random((int)(seed % int.MaxValue));
+        if (c.TryGetProperty("thin", out var th_))
+        {
+            if (record) throw new ArgumentException("thin: not with recorded rows");
+            thinShare = th_.GetProperty("share").GetDouble(); thinC = th_.GetProperty("chars").GetInt32(); thinG = th_.GetProperty("gems").GetInt32();
+            thinAny = th_.GetProperty("any").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            thinMoves = th_.GetProperty("moves").EnumerateArray().Select(x => x.EnumerateArray().Select(y => y.GetInt32()).ToArray()).ToArray();
+            if (thinMoves.Length != thinC * thinG) throw new ArgumentException("thin: one list of moves for each character and gem");
+        }
+        void Thin(ReadOnlySpan<ushort> col, ReadOnlySpan<float> val, Span<byte> mask)
+        {
+            int ch = -1, gem = -1; bool hit = false;
+            for (int i = 0; i < col.Length; i++)
+            {
+                if (val[i] == 0) continue;
+                int x = col[i];
+                if (x < thinC) ch = x; else if (x >= 2 * thinC && x < 2 * thinC + thinG) gem = x - 2 * thinC;
+                hit = hit || Array.IndexOf(thinAny, x) >= 0;
+            }
+            if (!hit || ch < 0 || gem < 0 || thinRng.NextDouble() >= thinShare) return;
+            var mv = thinMoves[ch * thinG + gem]; int legal = 0, gone = 0;
+            foreach (byte b in mask) if (b != 0) legal++;
+            foreach (int m in mv) if (mask[m] != 0) gone++;
+            if (gone == 0 || gone == legal) return;
+            foreach (int m in mv) mask[m] = 0;
+            thinRows++;
+        }
         bool Swapped(ReadOnlySpan<ushort> col, ReadOnlySpan<float> val)
         {
             if (swapAny.Length > 0)
@@ -873,6 +902,11 @@ public static unsafe partial class SelfPlayHub
                             learnerRows++; int a0 = f.Off[r], n0 = f.Off[r + 1] - a0;
                             if (Swapped(f.Col.AsSpan(a0, n0), f.Val.AsSpan(a0, n0))) { ni = swapNet; swapRows++; }
                         }
+                        if (thinMoves != null && mine && actor < MainAgent.ModelBase)
+                        {
+                            int a1 = f.Off[r], n1 = f.Off[r + 1] - a1;
+                            Thin(f.Col.AsSpan(a1, n1), f.Val.AsSpan(a1, n1), f.Mask.AsSpan(r * NA, NA));
+                        }
                         if (ni < 0) throw new InvalidDataException($"spec {w.Spec}: a net seat with no network");
                         rowsOf[ni].Add((fi, r));
                     }
@@ -1008,7 +1042,7 @@ public static unsafe partial class SelfPlayHub
         }
         return new
         {
-            results, model_rows = modelRows, swap_rows = swapRows, learner_rows = learnerRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
+            results, model_rows = modelRows, swap_rows = swapRows, thin_rows = thinRows, learner_rows = learnerRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
             prof = new { total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
                          worker_cpu = (Cpu() - cpu0).TotalSeconds,
                          gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,
