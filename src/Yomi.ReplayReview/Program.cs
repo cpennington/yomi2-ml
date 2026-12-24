@@ -10,6 +10,7 @@ using Yomi.NetBot;
 using Yomi.ReplayReview;
 
 string Opt(string name, string or) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : or; }
+Review.LevelSeed = int.Parse(Opt("--seed", "0"));
 bool diff = args.Contains("--diff");
 string root = AppContext.BaseDirectory;
 while (!File.Exists(Path.Combine(root, "yomi2.sln"))) root = Path.GetDirectoryName(root)!;
@@ -37,7 +38,7 @@ foreach (var f in args.Where(a => a.EndsWith(".replay")))
 
     string who = Opt("--player", "0"); int player = who is "0" or "1" ? int.Parse(who) : header[1].Contains(":" + who + ":") ? 0 : header[2].Contains(":" + who + ":") ? 1 : throw new ArgumentException($"no player {who} in {f}");
     var review = new Review(bot, int.Parse(Opt("--repeats", "48")), int.Parse(Opt("--threads", "3"))); var clock = System.Diagnostics.Stopwatch.StartNew();
-    var list = Review.Choices(moves, player).Select(x => review.Look(x.made, x.first)).Where(x => x != null).ToList();
+    var list = Review.Choices(moves, player).Select(x => review.Look(x.made, x.first, x.answer)).Where(x => x != null).ToList();
     var gems = steps[0].players.Select(p => p.gemColor.ToString()).ToArray();
     var doc = new { format = "yomi-review/1", net = Path.GetFileName(netDir.TrimEnd('/', '\\')), player, steps = steps.Count - 1, explained = exact + near, unknownGem = gems.Any(x => x is "Orange" or "Diamond"), repeats = int.Parse(Opt("--repeats", "48")), decisions = list };
     string path = Opt("--out", null) ?? Path.ChangeExtension(f, ".review.json");

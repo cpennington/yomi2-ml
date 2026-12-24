@@ -21,6 +21,10 @@ The output is derived from the game and from somebody's match: it stays in `data
   priced in life points (`StatePrices.Ledger`; a won or lost game is 100). The cards the player could not see are redrawn, the same way for every option. In a combat the opponent's card in a copy
   comes from the net's odds with the redrawn hand, never from the recorded game. A score is against the average of the net's own range.
 - **Why.** In a combat the scores are also split by what the opponent turned out to play, with how often the net plays each kind in their place.
+- **Yomi levels (Levels.cs).** A table scores each of the player's cards against each kind of answer (attack, reversal, throw, dodge, block), playing this combat out 32 times a cell. Level 0 is the
+  best card with no read: against every kind the opponent may hold, weighted by how often a redrawn hand holds it. Level n is the best card against the other side's level n-1, up to 3. A card belongs
+  to the level at which it does relatively best, if it gets at least halfway there from the average card to the best; otherwise it is a hedge. With other redraws the label of the card played came out
+  the same in 26 of 29 combats (`--seed`). The table uses the player's real hand, which the opponent does not know.
 
 ## How to read it
 
