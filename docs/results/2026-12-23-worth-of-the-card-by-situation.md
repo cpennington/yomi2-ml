@@ -32,4 +32,11 @@ How far apart at the same position:
 
 The exploiter's difference is not the noise between two nets of one strength. It can still be partly style: D r49 and r50 are neighbours of one line, and the exploiter comes from another starting net.
 
-The yardstick shows something else: a round of training changes D's combat cards very little, also for BalBasBeta, although D's exploiter wins about 0.7 against it and joins its pool. D's weak spots last because D hardly moves.
+The yardstick shows something else: a round of training changes D's combat cards very little, also for BalBasBeta.
+
+## Why D does not fix it (from the training record, same day)
+- D no longer meets an exploiter that beats it. Its pool takes an exploiter only as a snapshot at 70%, and every third snapshot of an island is held out of all pools to measure with (registry.holdout_snapshots). D's third, of round 49, is its only recent one. In rounds 50 to 53, 32 exploiters filled 18% of the games against others, and D won over 55% against every one of them.
+- When it did play one it learned slowly. In round 49 it played 36,534 games (4%) against that round's exploiter and went from 0.30 to 0.31.
+- Island T keeps every exploiter. It gains about 2 points a round on an old one: 0.31 to 0.44 in eight rounds against its first. Against each round's new exploiter it still starts near 0.3 (0.31, 0.30, 0.29, 0.52, 0.44, 0.38, 0.36, 0.33; the high ones are exploiters just after a restart).
+
+So there are two brakes: which exploiters are in the pool, and how far a round moves the net (learning rate 3e-5, pull 0.1 towards its own weights of up to 20 iterations before). The T vs D test at D r56 covers the first. The second has not been tested on a net this strong.
