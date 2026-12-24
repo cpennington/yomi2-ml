@@ -315,6 +315,12 @@ def redo(net, opt, scores, tau, xs=None, max_frac=1.0):
     return counts
 
 
+def iteration_tags(games, paused, game, row):
+    """The numbers of an iteration for its span. The row wins where it has a name too: after a pause it holds paused_s (as keyword arguments that was an error, which stopped D r53)."""
+    return {"games": games, "paused_s": paused, "t_play": game.get("t_play"), "t_wait": game.get("t_wait"),
+            **{k: v for k, v in row.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}}
+
+
 class Trainer:
     """One run of the trainer, in phases: __init__ (setup), evaluate, plan and start_play (the games), set_lr,
     take_games (one iteration's results), update (PPO and the weight-space extras), eval_checkpoint, log_iteration.
@@ -870,8 +876,7 @@ class Trainer:
                 pending = self.start_play(it + 1)
             self.log_iteration(it, row, msg, game, res, labels, lw, lp_, paused)
             if dds is not None:
-                ddspan.tags(dds, games=len(res), paused_s=paused, t_play=game.get("t_play"), t_wait=game.get("t_wait"),
-                            **{k: v for k, v in row.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
+                ddspan.tags(dds, **iteration_tags(len(res), paused, game, row))
             paused = 0.0
             if stop:
                 print(f"no new best in {self.since_best} evals: stopping at iteration {it}", flush=True)
