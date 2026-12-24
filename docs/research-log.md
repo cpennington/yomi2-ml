@@ -1337,6 +1337,7 @@ A round moves D's combat cards very little, and in round 49 it gained 0.01 again
 Jobs: 0418r0-step-smoke, 0418r1-bigger-steps-s1, 0418r2-bigger-steps-s2
 D r56 continued one round (500 iterations, 2,048 games each) with D's round-57 settings and pool plus the round-51 exploiter, in three arms, two seeds each: learning rate 3e-5 and pull 0.1 (D's training now); 1e-4 and 0.1; 1e-4 and 0.03. The last net of each run (not the best by field score) plays 4,096 games against each of four exploiters: r49 and r51, which its pool holds, and the two new ones from 0418i and 0418k, which it never met (standard error 0.008); and the panel.
 Hypothesis: averaged over the seeds, at least one 1e-4 arm gains 0.03 more than the 3e-5 arm against the two it met and 0.015 more against the two it never met, with a sealed score at most 0.01 below the 3e-5 arm's. If it gains only against the exploiters it met, bigger steps teach counters and not a better mix. If neither 1e-4 arm gains 0.015 more against those it met, the step size is not the brake. If one holds, a new exploiter of 3,000 iterations against that arm and against the 3e-5 arm follows before any island changes; its read is the mean of the last 500 iterations.
+Held on 2026-12-24 before any of it ran: 0418qa asks the same of island U's round-1 main, where the current rate is known to be stuck.
 
 ## 2026-12-24: islands U and T switched on
 Tags: data/full/ISLANDS (U T); U from round 1, T from round 9
@@ -1347,3 +1348,12 @@ Both of Cale's conditions are met: T vs D is close (docs/results/2026-12-24-ever
 Tags: python/card_habits.py, python/thin_test.py; results notes 0418e, 0418f, 0418p; no training change
 
 Cale: slow attacks are below speed 7, fast ones 7 to 10, reversals above 10. card_habits.py named the kinds the wrong way round (0 to 3 fast, 7 to 10 slow; throws too). Only names were wrong: cards were pooled by their printed speed, so every number stands. The engine, the net's inputs, the ledger, the planner and the replay review use the speed correctly. What it changes is the reading: exploiters and stronger nets play fewer fast attacks and reversals and more slow throws, and exploiters block more. Names, notes and the texts above are corrected; stored blobs from before keep the old names.
+
+## 2026-12-24: can another learning rate unstick the loop's main?
+Tags: python/unstick.py, scripts/unstick.sh, python/step_read.py (--against u); queue job 0418qa-unstick-s1; investigation bigger-steps; no change to any island
+
+Cale: "Is the loop stuck enough to be worth trying some training rate updates to see if they unstick it?" Island U's round 1 (12:37) ended stuck: over 1,200 iterations at learning rate 3e-5 its main went from 0.402 to 0.418 in training games against its nine hardest exploiters, level after 900, with 7 of 42 still winning. A better starting point than D r56, where nothing showed that more of the same would not do; so this replaces the 0418r jobs.
+
+### Hypothesis for 0418qa-unstick-s1
+Island U's round-1 main (best.pt, its average weights) continued 500 iterations with its own pool and settings, four arms, seed 1: learning rate 3e-5 with pull 0.1 (as it was); 1e-4 and 0.1; 3e-4 and 0.1; 1e-4 and 0.03. Each arm's average net (ema.pt, what the island carries on with) plays 8,192 games against each of six exploiters: four its pool holds and two trained against its parent T r8 that it never met (standard error 0.0055 each; 0.003 over the four), and the panel. Also the win rate in training games against the nine hardest, by fifth of the stage.
+Hypothesis: at least one of the three changed arms gains 0.02 more than the 3e-5 arm on average against the four it met and 0.01 more against the two it never met, with a sealed score at most 0.01 below the 3e-5 arm's. A gain only against those it met means counters, not a better mix. If no changed arm gains 0.01 more against those it met, neither rate nor pull is the brake, and the net or its inputs are next. If one holds, a second seed of that arm and the 3e-5 arm, and a new exploiter against each, come before any island changes.
