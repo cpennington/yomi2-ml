@@ -1254,6 +1254,10 @@ Job: the same for the 12 largest mismatches between newest nets of different isl
 ### Hypothesis for 0418g-sweep-early
 Job: the same for early rounds, before the islands met each other's nets (Cale: is the shared start, for instance Hard imitation, enough to explain the shared weak characters?): F r5 and r8 (random start; its pool held only its own nets and Hard AI, 21% of the games), D r8 and E r8 (two Hard-imitation starts, with nets of the old islands in the pool). The exploiters of that time were trained for one round. Hypothesis: the weak characters are not inherited from a common start or common opponents: F's early profile correlates 0.4 or more with the mean profile of today's I, J, K, M, and Troq and River are both in its top seven of 22 in both rounds. If it does not (under 0.2), the likeness came with the opponents the islands share.
 
+### Hypothesis for 0418h to 0418o (T against D)
+Jobs: 0418h-eh-t8-from-e-s1, 0418i-eh-d56-from-e-s1, 0418j-eh-t8-from-f-s1, 0418k-eh-d56-from-f-s1, 0418l-eh-t8-from-e-s2, 0418m-eh-d56-from-e-s2, 0418n-eh-t8-from-f-s2, 0418o-eh-d56-from-f-s2
+A new exploiter with fixed training (3,000 iterations, the 0383 and 0384 recipe) against T r8 and against D r56, from E r25 and from F r25, seeds 1 and 2, one job a slot, T and D alternating. The hypothesis and its bars are those written when island T began (2026-12-22, above): the mean win rate at the end is at least 0.03 lower against T, and the sealed scores stay within 0.01. Refuted by a difference under 0.015, or by T's sealed score lower by more than 0.01; in between, more seeds. The four pairs are read together, after the last one.
+
 ## 2026-12-23: no more held-out exploiters after D round 56
 Tags: every island's pools from the first round after D r56; panel rows from this commit on
 
