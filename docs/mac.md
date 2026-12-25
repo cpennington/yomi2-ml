@@ -36,6 +36,9 @@ If macOS says it cannot check the files (they were not made by a registered Appl
     bash run.sh train --hours 8             # on the Mac, after a passed speed test
     python python/mac_import.py NAME.zip    # on the desktop: results/NAME.zip from the Mac
 
+Results copy themselves to the desktop's shared folder when it is connected in Finder (`/Volumes/mac-results`, python/mac_share.py: it opens no
+connection itself); `bash run.sh send` copies what is missing later. On the desktop that folder is `mac-results`, outside the repo.
+
 `python/mac_run.py` runs the jobs in `jobs/` in order with the workers and precision the speed test found fastest. It stops after `--hours`, right after
 a checkpoint, and the same command goes on from there (`full_stream.py --resume`: weights, optimizers and random state, so the next update is
 bit for bit the one an uninterrupted run would make). It waits while the Mac is on battery (`--on-battery` turns that off) or `pmset -g therm`

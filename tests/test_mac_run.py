@@ -32,3 +32,14 @@ def test_a_resumed_runs_repeated_rows_count_once():
     t = "\n".join(json.dumps(o) for o in ({"config": {"a": 1}}, {"step": 0, "x": 0}, {"step": 1, "x": 1}, {"step": 2, "x": 2}, {"step": 1, "x": 5}, {"step": 2, "x": 6}, {"step": 3, "x": 7}))
     rows = I.rows_of(t)
     assert rows[0] == {"config": {"a": 1}} and [(r["step"], r["x"]) for r in rows[1:]] == [(0, 0), (1, 5), (2, 6), (3, 7)]
+
+
+def test_results_go_to_the_connected_share_once(tmp_path):
+    import mac_share as S
+    mac, desk = tmp_path / "mac", tmp_path / "share"; (mac / "results").mkdir(parents=True); desk.mkdir()
+    (mac / "speedtest-1.json").write_text("{}"); (mac / "results" / "a.zip").write_bytes(b"zip"); (mac / "results" / "b.zip.tmp").write_bytes(b"half")
+    assert sorted(S.send(str(mac), str(desk))) == ["a.zip", "speedtest-1.json"]
+    assert sorted(os.listdir(desk)) == ["a.zip", "speedtest-1.json"] and S.send(str(mac), str(desk)) == []
+    (desk / "a.zip").write_bytes(b"z")   # cut short: sent again
+    assert S.send(str(mac), str(desk)) == ["a.zip"] and (desk / "a.zip").read_bytes() == b"zip"
+    assert S.send(str(mac), str(tmp_path / "gone")) == [], "a lost connection is no error"

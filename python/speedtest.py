@@ -24,6 +24,7 @@ for k_, v_ in dict(YOMI_SPEED_INPUTS="1", YOMI_ORACLE="1", YOMI_NO_BACKOUT="1", 
 import numpy as np
 import torch
 import engine
+import mac_share
 from hub import Hub, densify
 from nets import load_net
 from ppo_update import autocast, gae, pick_device, ppo_update, set_precision, sync
@@ -229,6 +230,7 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1, default=str)
     say(f"written: {a.out}")
+    mac_share.send(os.path.dirname(os.path.abspath(a.out)))
     return 1 if bad else 0
 
 

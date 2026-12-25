@@ -1,5 +1,6 @@
-"""Runs the exploiter jobs in jobs/ one after another, on a Mac used by hand (docs/mac.md). Nothing connects to it and it sends nothing:
-a finished job is one file, results/<name>.zip, that the person carries back (python/mac_import.py reads it on the desktop).
+"""Runs the exploiter jobs in jobs/ one after another, on a Mac used by hand (docs/mac.md). Nothing connects to it.
+A finished job is one file, results/<name>.zip, which also goes to the desktop's shared folder if that is connected (python/mac_share.py);
+python/mac_import.py reads it on the desktop.
 
   bash run.sh train [--hours 8] [--workers N] [--on-battery] [--untested]
 
@@ -8,6 +9,8 @@ iterations since the last checkpoint (every 10). While the Mac runs on battery o
 Workers and precision come from the newest full speed test in the folder, which must have passed its checks.
 """
 import argparse, glob, json, os, re, signal, subprocess, sys, time, zipfile
+
+import mac_share
 
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAUSE = os.path.join(ROOT, "data", "full", "PAUSE")
@@ -114,7 +117,8 @@ def run_job(job, workers, precision, end, a, test):
             raise SystemExit(f"{job['name']} failed; the end of {log}:\n" + "\n".join(open(log, encoding="utf-8", errors="replace").read().splitlines()[-15:]))
     tidy(out)
     dest = os.path.join(ROOT, "results", job["name"] + ".zip"); pack(job, out, log, test, dest)
-    print(f"finished: {dest} is the file to bring back", flush=True)
+    print(f"finished: {dest} is the result", flush=True)
+    mac_share.send(ROOT)
     return True
 
 
@@ -130,6 +134,7 @@ def main():
     w, prec = choose(rep) if rep else (a.workers, "fp32")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     set_pause(None)   # left by a run that was cut off
+    mac_share.send(ROOT)   # what an earlier run could not copy
     jobs = [json.load(open(f, encoding="utf-8")) for f in sorted(glob.glob(os.path.join(ROOT, "jobs", "*.json")))]
     todo = [j for j in jobs if not os.path.exists(os.path.join(ROOT, "results", j["name"] + ".zip"))]
     if not todo:
