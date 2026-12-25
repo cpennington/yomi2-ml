@@ -1390,3 +1390,15 @@ For comparison, the loop's first turn (U round 2, 3e-5/0.1): its exploiter won 0
 Three arms from U r1's main as in 0418qa, 500 iterations, seed 1: 1e-4 with 0.01, 3e-4 with 0.03, 3e-4 with 0.01. Same games and panel; read against the 1e-4/0.03 arm.
 Prediction: the pull is what held the net back, so 1e-4/0.01 gains at least 0.01 more than 1e-4/0.03 against the four exploiters it met; 3e-4 is too fast at any pull and gains less than 1e-4 at the same pull. An arm is unsafe if its sealed score is more than 0.01 lower than the 1e-4/0.03 arm's, or it does more than 0.01 worse against the two it never met. If no arm gains 0.01 more, 1e-4/0.03 stays the candidate.
 Next: the best safe setting and the old one each go on for several turns in a row, each turn from the last one's average net, to see whether the gain adds up or is lost again. An arm that wins here also needs its own new exploiters (as 0418qc to 0418qf) before it is proposed for island U.
+
+### 2026-12-25: exploiters trained on a Mac
+Tags: exploiters only, nets: exp/mac-d43-from-e (first); no island or league net
+Commits: branch mac-port, up to fd23cb6 (docs/mac.md)
+Change: exploiter runs can also train on an Apple M4 Max. The recipe is that of scripts/exploit_headroom.sh. Different there: the hub's networks run on the CPU
+(Accelerate, fp32) instead of CUDA, the update runs on Metal in bf16 autocast, and full_stream runs with --resume (weights, optimizers and random state saved
+at every eval), so a run can span several sessions. Games and rules are the same: 400 test games ended in the desktop's states.
+Why: Cale's Mac adds exploiter runs beside the desktop, which trains the islands.
+Result: mac-d43-from-e (target D r43, start E r25, seed 1, 600 iterations, in three sessions, the engine updated between them) against the same run on the
+desktop, exp/eh-d-from-e. Mean win rate against the target at iterations 401 to 600: 47.4% on the Mac, 47.5% on the desktop; KL, entropy, belief gain and
+the win rate against Hard AI agree as well. One run each, so small differences would not show. About 4.7 s per iteration in the last session, 44% of the
+desktop.

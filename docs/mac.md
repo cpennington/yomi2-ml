@@ -48,6 +48,9 @@ First tuning (same day, High Power mode on): 4 hub threads and 16 workers stay, 
 desktop. More threads did not help: the first layer and adapters took as long with 8 or 12. Disk traffic fell from 65 to 29 MB/s. A Metal hub network
 would gain perhaps 10 to 15%, since the update comes next (an estimate).
 
+First job (same day): mac-d43-from-e reached the desktop run's win rate (47.4% and 47.5% against the target, iterations 401 to 600; docs/research-log.md).
+Its last session, with the faster networks, took 4.7 s per iteration (44% of the desktop), 4.4 s at first and 5.2 s when warm.
+
 ## Exploiter jobs
 
     bash run.sh train --hours 8             # on the Mac, after a passed speed test
