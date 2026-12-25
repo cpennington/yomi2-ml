@@ -1544,6 +1544,7 @@ T r8 at temperature 1.25, 1.5 and 2 against T r8, T r14 and four exploiters it k
 Prediction: at 1.5 it loses to T r8 (0.45 to 0.49), and the new exploiter's mean over the last 500 iterations is at least 0.02 lower than 0.524: predictable picks are part of what exploiters use. Then the main should be trained to mix more (a higher entropy bonus, or a pull toward an average of its past nets).
 Refuted: 0.524 or more. Mixing everywhere then costs more than it hides, and only a mix aimed at the near ties could help.
 Limits: one pair of runs; differences under 0.02 are within what two seeds give.
+Result (2026-12-25): refuted. The new exploiter ends at 0.524 against both nets; at 1.5 the net wins 0.493 against T r8. docs/results/2026-12-25-does-mixing-more-help.md
 
 ## 2026-12-25: do card attributes carry learning over to characters never trained on? (job 1224-attr-transfer)
 Tags: python/attr_transfer.py, python/act_head.py (exists since 2026-12-05, in no island), job 1224-attr-transfer; no change to any island
