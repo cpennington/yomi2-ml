@@ -70,6 +70,8 @@ def build_parser():
     ap.add_argument("--hard-frac", type=float, default=0.0, help="share of games against Hard AI")
     ap.add_argument("--hard-cost", type=float, default=4.0, help="relative cost of a Hard AI game, for sharing workers")
     ap.add_argument("--char-opps", type=float, default=0.0, help="beta: draw league opponents per opponent character by their skill with it (python/charskill.py); 0 = off")
+    ap.add_argument("--opp-char", type=int, default=None, help="the opponent always plays this character (its number in the character list; the learner's is dealt as usual), in the --pool-frac games "
+                    "and in the evals against the --field nets: a single-character exploiter (Cale, 2026-12-25). Not with leagues, group mixes, self-play or Hard AI games")
     ap.add_argument("--char-blocks", type=int, default=0, help="with --char-opps: draw only this many opponent characters per iteration (0: all of them; every character gets 2 seats x --char-opp-nets groups, which is about 92 worker groups instead of 16 and slowed play 2x to 7x)")
     ap.add_argument("--char-opp-nets", type=int, default=2, help="with --char-opps: opponent nets sharing each character's block of games")
     ap.add_argument("--league-frac", type=float, default=0.0,

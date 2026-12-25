@@ -118,6 +118,16 @@ def games_summary(res, agents="net vs net", decisions=0):
     return out
 
 
+def opp_force(a, seat):
+    """--opp-char: the engine option that gives the learner's opponent (the learner sits in seat) its character, as a tuple to append; empty without --opp-char. Pure."""
+    return () if a.opp_char is None else (f"--c{1 - seat} {a.opp_char}",)
+
+
+def check_opp_char(a):
+    if a.opp_char is not None and (a.league_frac > 0 or a.group_mix or a.hard_frac > 0 or a.pool_frac < 1):
+        raise SystemExit("--opp-char: only with --pool-frac 1 and no league, group mix or Hard AI games")
+
+
 class AuxSum:
     """Several auxiliary losses for ppo_update, in order (each loss(net) may run its own forward pass, so the order matters for those that read net.last_h)."""
     def __init__(self, auxes):
@@ -347,6 +357,7 @@ class Trainer:
 
         if not a.hub:
             raise SystemExit("full_stream.py plays through the hub: pass --hub")
+        check_opp_char(a)
         from hub import Hub
         self.hub = Hub(workdir=os.path.join(a.out, "_hub"))   # also gives the encoder's feature and action counts
         self.NF, self.NA = NF, NA = self.hub.F, self.hub.A
@@ -471,8 +482,8 @@ class Trainer:
                 return n
             return max(16, int(round(n * min(1.0, max(0.25, 2 * (1 - last_rate[name]))))))
         matches = [("hard", "builtin", seat, ng("hard", a.eval_games), 1_000_000 + it * 10_000) for seat in (0, 1)]
-        matches += [(name, spec, seat, ng(name, a.field_games), 2_000_000 + it * 10_000) for name, spec in field for seat in (0, 1)]
-        specs, lseat, opp, wjob = plan_matches([(spec, seat, n, seed) for _, spec, seat, n, seed in matches], a.workers,
+        matches += [(name, spec, seat, ng(name, a.field_games), 2_000_000 + it * 10_000) + opp_force(a, seat) for name, spec in field for seat in (0, 1)]
+        specs, lseat, opp, wjob = plan_matches([m[1:] for m in matches], a.workers,
                                                a.hard_cost, is_net=lambda o: o.endswith(".pt"))
         seat_of = np.array([m[2] for m in matches])
         res, _ = self.hub.play(net, specs, lseat, opp, k=a.k, record=False, feature_limit=a.feature_limit,
@@ -552,7 +563,7 @@ class Trainer:
             groups = [("net", "net", None, a.games - n_pool - n_hard, None, "net vs net", 1.0)]
             for seat in (0, 1):
                 if n_pool:
-                    groups.append(("net", "net", seat, n_pool // 2, pool[rng.integers(len(pool))], "net vs past net", 1.3))
+                    groups.append(("net", "net", seat, n_pool // 2, pool[rng.integers(len(pool))], "net vs past net", 1.3) + opp_force(a, seat))
                 if n_hard:
                     groups.append(("net" if seat == 0 else "builtin", "builtin" if seat == 0 else "net", seat, n_hard // 2,
                                    None, "net vs hard", a.hard_cost))

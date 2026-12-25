@@ -1462,3 +1462,14 @@ No pull made the net 0.045 easier to exploit than the pull of 0.1. The other dir
 U r1's main for 500 iterations at 3e-5 with a pull of 0.3, seed 1, then a new exploiter against it from E r25 (0418qh) and from F r25 (0418qi), 3,000 iterations each, as in 0418qd and 0418qf. Measure: the win rate over the last 500 iterations, mean of the two; 0.475 against the net with 0.1.
 Prediction: no better. With 0.3 the net hardly moves in 500 iterations and stays near U r1, so the new exploiter wins within 0.02 of 0.475 or more. At least 0.02 less would make 0.3 the candidate for island U, after a second seed.
 Limits: one seed; U r1's main itself was not attacked, so a likeness to it is not measured.
+
+## 2026-12-25: a single-character exploiter (job 0418qj-bbb-only-exploiter)
+Tags: python/full_stream.py --opp-char, scripts/exploit_headroom.sh (OPP_CHAR), python/char_read.py, job 0418qj-bbb-only-exploiter; investigation one-character-exploiters; no change to any island (the option is off by default)
+
+Cale: "Would it be reasonable to think about doing single-character exploiters?" A general exploiter meets each of the target's characters in 1 game of 22; one that only meets BalBasBeta spends all its games there. The exploiter's own character is dealt as usual.
+
+### Hypothesis for 0418qj-bbb-only-exploiter
+A new exploiter from E r25, 3,000 iterations, seed 1, against T r8 that always plays BalBasBeta. Compared with the general one of 0418h (same start, length, seed and target) and with T r10's exploiter, the best known against T r8, on 16,384 games each with T r8 as BalBasBeta (standard error about 0.005), and on as many games with every character.
+Prediction: its win rate against T r8's BalBasBeta is at least 0.05 higher than the general one's; then such exploiters are tried in the loop for the weakest characters. Under 0.02 refutes it: the general exploiter is not short of games with BalBasBeta. It gets most of its gain in the first 1,000 iterations, and against the other characters it is no better than the general one.
+If it also beats T r10's exploiter there (+0.28 over T r8's own play in 0418qc2), a general exploiter's win rate understates how exploitable a character is.
+Limits: one character, one start, one seed. It says nothing yet about whether training against it helps the main; that needs a new general exploiter afterwards.
