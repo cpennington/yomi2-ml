@@ -117,7 +117,11 @@ def run_job(job, workers, precision, end, a, test):
                 if prof:
                     prof.close()
         if p.returncode:
-            raise SystemExit(f"{job['name']} failed; the end of {log}:\n" + "\n".join(open(log, encoding="utf-8", errors="replace").read().splitlines()[-15:]))
+            end_ = open(log, encoding="utf-8", errors="replace").read().splitlines()[-200:]
+            with open(os.path.join(ROOT, time.strftime("error-%Y%m%d-%H%M%S.txt")), "w", encoding="utf-8") as f:
+                f.write(f"{job['name']}: exit code {p.returncode}\n" + "\n".join(end_) + "\n")
+            mac_share.send(ROOT)
+            raise SystemExit(f"{job['name']} failed; the end of {log}:\n" + "\n".join(end_[-15:]))
     tidy(out)
     dest = os.path.join(ROOT, "results", job["name"] + ".zip"); pack(job, out, log, test, dest)
     print(f"finished: {dest} is the result", flush=True)

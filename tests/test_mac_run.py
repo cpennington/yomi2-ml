@@ -71,3 +71,18 @@ def test_the_profile_adds_up_cpu_time_by_program():
     a = F.programs("    1   0:10.00 launchd\n   20   1:00.50 Yomi.Headless\n   21  1-02:00:01 Python\n")
     b = F.programs("    1   0:10.00 launchd\n   20   2:00.50 Yomi.Headless\n   21  1-02:00:31 Python\n   30   0:15.00 mds stores\n")
     assert a[21] == ("Python", 93601.0) and F.busiest(a, b, 10) == [("Yomi.Headless", 6.0), ("Python", 3.0), ("mds stores", 1.5)]
+
+
+def test_a_failed_job_sends_the_end_of_its_log(tmp_path):
+    import argparse, time, mac_run as M, mac_share as S
+    root, desk = tmp_path / "mac", tmp_path / "share"; (root / "python").mkdir(parents=True); desk.mkdir()
+    (root / "python" / "full_stream.py").write_text("raise RuntimeError('boom')")
+    old = M.ROOT, M.PAUSE, S.share
+    M.ROOT, M.PAUSE, S.share = str(root), str(root / "PAUSE"), lambda: str(desk)
+    try:
+        M.run_job({"name": "j", "out": "data/full/exp/j", "args": [], "env": {}}, 1, "fp32", time.time() + 60, argparse.Namespace(poll=0.2, on_battery=True, profile=False, profile_minutes=1), None); assert False
+    except SystemExit as e:
+        assert "boom" in str(e)
+    finally:
+        M.ROOT, M.PAUSE, S.share = old
+    sent = list(desk.glob("error-*.txt")); assert len(sent) == 1 and "RuntimeError: boom" in sent[0].read_text()

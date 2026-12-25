@@ -75,6 +75,8 @@ class Profile:
                                 # -I: totals since the start of the Mac, so differences count; 0 nominal .. 4 for the pressure level
                                 "disk_total": out("iostat", "-Id").strip().splitlines()[-1:], "heat": out("notifyutil", "-g", "com.apple.system.thermalpressurelevel").strip(), "therm": out("pmset", "-g", "therm").strip()})
                 old, last = new, now
+            if not samples:
+                print("no profile: the run ended before the first sample", flush=True); return
             rep = {"machine": {"system": sys.platform, "chip": out("sysctl", "-n", "machdep.cpu.brand_string").strip(), "energy": out("pmset", "-g", "custom").strip()},
                    "every": self.every, "samples": samples, "iterations": [numbers(r) for r in self.rows()[self.first:]]}
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:
