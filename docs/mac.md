@@ -28,6 +28,9 @@ The result decides: at a third of the desktop's exploiter speed or more, whole i
 if any. A Metal version of the hub's network is worth writing only if play, not the update, sets the iteration time and the
 network is most of play.
 
+If macOS says it cannot check the files (they were not made by a registered Apple developer), run
+`xattr -dr com.apple.quarantine .` inside the package folder, and nowhere else. On a managed Mac, ask its administrator instead.
+
 ## Exploiter jobs
 
     bash run.sh train --hours 8             # on the Mac, after a passed speed test

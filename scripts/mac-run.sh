@@ -21,7 +21,8 @@ if ! .venv/bin/python -c 'import torch, numpy' 2>/dev/null; then
 fi
 # The engine was built on Windows, which neither marks it executable nor signs it; macOS runs neither.
 EXE=$PWD/bin/Yomi.Headless
-if ! codesign --verify "$EXE" 2>/dev/null; then chmod +x "$EXE"; codesign --force --sign - "$EXE"; fi
+chmod +x "$EXE"
+if ! codesign --verify "$EXE" 2>/dev/null; then codesign --force --sign - "$EXE"; fi
 export YOMI_ROOT=$PWD YOMI_EXE=$EXE
 # caffeinate: the Mac does not go to sleep by itself while this runs
 if [ "$1" = train ]; then shift; exec caffeinate -i .venv/bin/python python/mac_run.py "$@"; fi
