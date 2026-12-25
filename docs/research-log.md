@@ -1494,3 +1494,14 @@ Result: mac-d43-from-e (target D r43, start E r25, seed 1, 600 iterations, in th
 desktop, exp/eh-d-from-e. Mean win rate against the target at iterations 401 to 600: 47.4% on the Mac, 47.5% on the desktop; KL, entropy, belief gain and
 the win rate against Hard AI agree as well. One run each, so small differences would not show. About 4.7 s per iteration in the last session, 44% of the
 desktop.
+
+## 2026-12-25: do the mains overshoot when they answer an exploiter? (job 0418qk-overshoot)
+Tags: python/overshoot.py, job 0418qk-overshoot; no change to any island
+
+Cale: "Are we overshooting when trying to address the exploiters? We need to be getting a mix that is unexploitable." Known so far: a main takes back most of what an exploiter gained once it trains against it, and the next exploiter wins with the same character in another way (0418qc2, 0418qg). That can be overshooting (the answer to one opens the way for the next) or a hole that was there all along and had not been found.
+
+### Hypothesis for 0418qk-overshoot
+Ten mains of T (rounds 2 to 14) and six of U against thirteen exploiters of T and two of U, 2,048 games a pair (standard error 0.011). Read: how each main's win rate changes against the exploiters it has just met, those it met earlier and those it has not met; the same by the main's character; and how the worst exploiter does against the best single main and against a mixture of the mains drawn before each game.
+Overshooting predicts: (1) characters that gain 0.05 or more against the exploiters just met lose against those not met (correlation below -0.1); (2) the best mixture's worst exploiter gets at least 0.03 less than the best single main's. The other reading, holes that were always there, predicts a correlation of 0 or more and a mixture no better than the newest main (within 0.01).
+My guess: mostly the second for (1), because T gets stronger against its whole line, and a small gain for the mixture (0.01 to 0.03).
+Limits: exploiters of one line descend from each other, so a gain against one carries over to the next; the mixture is only tested against exploiters that were trained against single mains, and one trained against the mixture would do better. If (2) holds, that is the next test.
