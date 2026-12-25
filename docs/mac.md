@@ -48,6 +48,13 @@ a checkpoint, and the same command goes on from there (`full_stream.py --resume`
 bit for bit the one an uninterrupted run would make). It waits while the Mac is on battery (`--on-battery` turns that off) or `pmset -g therm`
 reports heat; how that report looks on an Apple chip is untested. `--workers` below the tested number leaves the Mac cooler.
 
+`bash run.sh train --profile` also records, for the first 15 minutes, which programs use the CPU, disk totals and heat next to each iteration's time
+(python/mac_profile.py; program names only), and copies `profile-*.json` to the shared folder while training goes on.
+
+Every command first updates the package from `update/` in the shared folder (python/mac_update.py: hashes checked, all files or none, results untouched).
+To publish: `python python/mac_package.py --zip --send D:/mac-results/update`, with `--keep-engine` when no C# changed, and `YOMI_NETS` naming the main checkout.
+New jobs reach the Mac the same way.
+
 `python/mac_import.py` checks the file (contents, job name, the hashes of the nets it trained against, all iterations there), puts it in
 `data/full/exp/NAME` and writes its rows to the run database, so `exploit_curve.py` and the dashboard read it like a run made here.
 

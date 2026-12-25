@@ -2,7 +2,7 @@
 A finished job is one file, results/<name>.zip, which also goes to the desktop's shared folder if that is connected (python/mac_share.py);
 python/mac_import.py reads it on the desktop.
 
-  bash run.sh train [--hours 8] [--workers N] [--on-battery] [--untested]
+  bash run.sh train [--hours 8] [--workers N] [--on-battery] [--untested] [--profile]
 
 It stops by itself after --hours, right after a checkpoint, and carries on from there the next time. Ctrl-C stops at once and loses at most the
 iterations since the last checkpoint (every 10). While the Mac runs on battery or macOS reports a thermal warning, training waits (data/full/PAUSE).
@@ -10,7 +10,7 @@ Workers and precision come from the newest full speed test in the folder, which 
 """
 import argparse, glob, json, os, re, signal, subprocess, sys, time, zipfile
 
-import mac_share
+import mac_profile, mac_share
 
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAUSE = os.path.join(ROOT, "data", "full", "PAUSE")
@@ -99,6 +99,7 @@ def run_job(job, workers, precision, end, a, test):
         print(f"{time.strftime('%H:%M')} {job['name']}: {workers} workers, {precision}{', continuing' if os.path.exists(state) else ''}; progress in {log}", flush=True)
         with open(log, "a", encoding="utf-8") as lf:
             p = subprocess.Popen(cmd, cwd=ROOT, stdout=lf, stderr=subprocess.STDOUT, env=dict(os.environ, YOMI_DB_WRITE="0", YOMI_HUB_LISTEN="off", **job["env"]))
+            prof = mac_profile.Profile(ROOT, out, a.profile_minutes, done=lambda: mac_share.send(ROOT)) if a.profile else None; a.profile = False   # once per run
             try:
                 late = None; shown = 0   # late: when the time ran out; then the next checkpoint ends the run
                 while p.poll() is None:
@@ -113,6 +114,8 @@ def run_job(job, workers, precision, end, a, test):
                         stop(p); print(f"time is up; {job['name']} goes on from its last checkpoint next time", flush=True); return False
             finally:
                 stop(p); set_pause(None)
+                if prof:
+                    prof.close()
         if p.returncode:
             raise SystemExit(f"{job['name']} failed; the end of {log}:\n" + "\n".join(open(log, encoding="utf-8", errors="replace").read().splitlines()[-15:]))
     tidy(out)
@@ -126,6 +129,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--hours", type=float, default=8); ap.add_argument("--workers", type=int, help="fewer game workers leave the Mac cooler and more usable")
     ap.add_argument("--precision", choices=["fp32", "bf16"]); ap.add_argument("--on-battery", action="store_true", help="do not wait while on battery")
+    ap.add_argument("--profile", action="store_true", help="record what is busy for the first 15 minutes (python/mac_profile.py)"); ap.add_argument("--profile-minutes", type=float, default=15, help=argparse.SUPPRESS)
     ap.add_argument("--untested", action="store_true", help="run without a passed speed test (then give --workers)"); ap.add_argument("--poll", type=float, default=30, help=argparse.SUPPRESS)
     a = ap.parse_args(); end = time.time() + a.hours * 3600
     test, rep = tested()

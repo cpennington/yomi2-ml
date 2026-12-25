@@ -3,6 +3,8 @@
 #   bash run.sh                      the speed test, first (about ten minutes; --quick: only whether it runs)
 #   bash run.sh train --hours 8      the jobs in jobs/; carries on where it stopped; finished ones are in results/
 #   bash run.sh send                 copies results the connected shared folder does not have yet (the two above do it when they finish)
+#   bash run.sh train --profile      the same, and records what slows it for the first 15 minutes
+#   bash run.sh update               only looks for a newer version in the shared folder (every other command does that first; YOMI_NO_UPDATE=1: not)
 # First run: makes a Python environment in this folder and downloads PyTorch and NumPy into it. Everything stays in this folder.
 set -e
 cd "$(dirname "$0")"
@@ -16,6 +18,11 @@ if [ ! -x .venv/bin/python ]; then
     $PY -m venv .venv
   fi
 fi
+if [ -z "$YOMI_NO_UPDATE" ] && [ -f python/mac_update.py ]; then
+  code=0; .venv/bin/python python/mac_update.py $([ "$1" = update ] && echo --say) || code=$?
+  if [ $code = 10 ]; then YOMI_NO_UPDATE=1 exec bash run.sh "$@"; fi   # this script may be one of the new files
+fi
+if [ "$1" = update ]; then exit 0; fi
 if ! .venv/bin/python -c 'import torch, numpy' 2>/dev/null; then
   if command -v uv >/dev/null; then uv pip install --python .venv/bin/python -r requirements.txt
   else .venv/bin/python -m pip install -r requirements.txt; fi

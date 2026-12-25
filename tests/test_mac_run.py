@@ -43,3 +43,31 @@ def test_results_go_to_the_connected_share_once(tmp_path):
     (desk / "a.zip").write_bytes(b"z")   # cut short: sent again
     assert S.send(str(mac), str(desk)) == ["a.zip"] and (desk / "a.zip").read_bytes() == b"zip"
     assert S.send(str(mac), str(tmp_path / "gone")) == [], "a lost connection is no error"
+
+
+def test_an_update_is_checked_whole_and_leaves_results_alone(tmp_path):
+    import mac_package as P, mac_update as U
+    pkg, up, mac = (tmp_path / x for x in ("pkg", "up", "mac"))
+    for d in (pkg / "python", pkg / "bin", mac / "python", mac / "bin", mac / "results"):
+        d.mkdir(parents=True)
+    (pkg / "run.sh").write_text("new"); (pkg / "python" / "a.py").write_text("a2"); (pkg / "bin" / "Yomi.Headless").write_text("engine")
+    (mac / "run.sh").write_text("old"); (mac / "python" / "a.py").write_text("a1"); (mac / "results" / "x.zip").write_text("mine")
+    P.send(str(pkg), str(up))
+    (up / "python" / "a.py").write_text("cut")   # damaged on the way: nothing changes
+    try:
+        U.update(str(mac), str(up)); assert False
+    except ValueError:
+        pass
+    assert (mac / "run.sh").read_text() == "old" and not list(mac.rglob("*.new"))
+    P.send(str(pkg), str(up))
+    assert sorted(U.update(str(mac), str(up))) == ["bin/Yomi.Headless", "python/a.py", "run.sh"] and (mac / "python" / "a.py").read_text() == "a2"
+    (mac / "bin" / "Yomi.Headless").write_text("engine, signed here")
+    assert U.update(str(mac), str(up)) == [] and (mac / "results" / "x.zip").read_text() == "mine"
+    assert not any(U.allowed(r) for r in ("../x", "/etc/x", "python/../../x", "results/x.zip", ".venv/bin/python", "C:/x", "python\\x", "")) and U.allowed("data/full/vocab.json")
+
+
+def test_the_profile_adds_up_cpu_time_by_program():
+    import mac_profile as F
+    a = F.programs("    1   0:10.00 launchd\n   20   1:00.50 Yomi.Headless\n   21  1-02:00:01 Python\n")
+    b = F.programs("    1   0:10.00 launchd\n   20   2:00.50 Yomi.Headless\n   21  1-02:00:31 Python\n   30   0:15.00 mds stores\n")
+    assert a[21] == ("Python", 93601.0) and F.busiest(a, b, 10) == [("Yomi.Headless", 6.0), ("Python", 3.0), ("mds stores", 1.5)]
