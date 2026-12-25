@@ -83,11 +83,16 @@ class Net(nn.Module):
         return logits, torch.tanh(self.v(h)).squeeze(-1)
 
 
+GEM_NET = 2521   # public inputs of a net with the Orange and Diamond inputs (2515 without)
+
+
 def load_sd(path, nf, device):
     """A checkpoint's weights, widened to nf input features if the encoder has grown since it was saved: the new
     features are appended at the end and get zero weights, so the network plays exactly as before."""
     sd = torch.load(path, map_location=device)
     w = sd["body.0.weight"]
+    if w.shape[1] == GEM_NET and os.environ.get("YOMI_GEM_INPUTS") != "1":   # 2026-12-25: its last six inputs are Orange's and Diamond's; an encoder without them has something else (the hidden hands) there
+        w = sd["body.0.weight"] = w[:, :GEM_NET - 6].clone()
     if w.shape[1] < nf:
         sd["body.0.weight"] = torch.cat([w, w.new_zeros(w.shape[0], nf - w.shape[1])], 1)
     elif w.shape[1] > nf:   # a net with the eight-gem inputs (island N) read by an encoder without them: they are the last public columns, so it plays as a six-gem net

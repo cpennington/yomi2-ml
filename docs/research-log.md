@@ -1544,6 +1544,7 @@ T r8 at temperature 1.25, 1.5 and 2 against T r8, T r14 and four exploiters it k
 Prediction: at 1.5 it loses to T r8 (0.45 to 0.49), and the new exploiter's mean over the last 500 iterations is at least 0.02 lower than 0.524: predictable picks are part of what exploiters use. Then the main should be trained to mix more (a higher entropy bonus, or a pull toward an average of its past nets).
 Refuted: 0.524 or more. Mixing everywhere then costs more than it hides, and only a mix aimed at the near ties could help.
 Limits: one pair of runs; differences under 0.02 are within what two seeds give.
+Result (2026-12-25): refuted. The new exploiter ends at 0.524 against both nets; at 1.5 the net wins 0.493 against T r8. docs/results/2026-12-25-does-mixing-more-help.md
 
 ## 2026-12-25: do card attributes carry learning over to characters never trained on? (job 1224-attr-transfer)
 Tags: python/attr_transfer.py, python/act_head.py (exists since 2026-12-05, in no island), job 1224-attr-transfer; no change to any island
@@ -1569,3 +1570,26 @@ U r7 against D r39: python/mismatch_sweep.py (which decisions, which characters,
 Prediction: U r7 wins 0.64 to 0.70 of the games against D r39; at least 70% of that gain comes from the combat cards alone, as in 0418e and 0418f; it plays fewer attacks of speed 7 and up and more slow throws than D r39 at the same positions, as the strong nets of 0418f did; against Hard it wins 0.05 to 0.11 more; against the exploiters it wins at least 0.10 more on average.
 Refuted, each on its own: under 0.60 head to head; under half of the gain from the cards; no change or the opposite one in the fast attacks; under 0.03 more against Hard; under 0.05 more against the exploiters.
 Limits: most of the seven exploiters were not trained against either net, U r7 has trained against some of T's and D's line, and games between nets or against Hard do not measure strength against people.
+Result (2026-12-25): three of five held. Head to head 0.677 (32,768 games, se 0.003), inside the range. The cards alone give 78% of the gain. Hard +0.088 (0.850 against 0.762). Refuted: at the same positions U r7 plays more attacks of speed 7 and up (+0.02 to +0.04 in all) and fewer slow throws (-0.01), the opposite of what the strong nets of 0418f did. Not reached: 0.093 more against the exploiters on average (0.10 asked), and it is behind D r39 against the two trained against T r14 and U's own line. docs/results/2026-12-25-u-r7-against-d-r39.md
+The job ended with exit code 1 after its first part had stored everything: mismatch_sweep's comparison of pairs fails on a single pair. Fixed there.
+
+## 2026-12-25: loop U (from round 11) and island T (from round 17) train with all eight gems (registry.py, supervisor.py, nets.py)
+Tags: islands U and T; YOMI_GEM_INPUTS, YOMI_GEMS8 (island N's, 2026-12-17); python/gem_check.py; job 0418s9-gems8-smoke
+
+Cale: "We need to add Orange and Diamond to our general training regime, even though they are going to be subpar for now."
+Change: from those rounds games draw all eight gems (each seat has Orange or Diamond a quarter of the time) and the nets get island N's six inputs, zero at first, so a net starts out playing as before and reads Orange and Diamond as Red. Mains and exploiters alike. Both islands switch after one more six-gem round each, so U against T stays a fair comparison.
+What stays on six gems: the panel, the tournament, the sealed score and the new-exploiter yardstick (desktop and Mac), so results before and after compare; there a net is read without the six inputs. The win rates that U's loop goes by and the training curves are with eight gems, so they can step at the switch.
+nets.py: a net with the six inputs, read by an encoder that has the hidden-hand columns but not the gem inputs, would have taken hidden cards for gems; load_sd now drops the six there. Islands that are paused keep six gems.
+
+### Hypothesis for 0418s9-gems8-smoke
+A smoke test of the loop with eight gems, starting from nets without the inputs, then the starting point: U r9 and T r15 with each gem, against U r9 and Hard AI. Expected: the loop finishes two mains; with Orange and Diamond the nets win less against Hard AI than their average over the six gems (N's test: eight-gem games cost an untrained net about 0.03, so about 0.1 for a seat with a new gem). After about six rounds with eight gems the same check should show Orange and Diamond gaining at least 0.03 more against U r9 than the six old gems do. If not, the quarter of games is too few or the inputs are too weak.
+Result (2026-12-25): the smoke test passed (two mains in nine turns, runs against one character and against the whole main in turn). Win rates before any training with the new gems (se 0.011; the other seat draws from all eight):
+
+| net, against | Red | Green | Blue | Black | White | Purple | Orange | Diamond |
+|---|---|---|---|---|---|---|---|---|
+| U r9, U r9 | 0.537 | 0.525 | 0.542 | 0.547 | 0.506 | 0.516 | 0.388 | 0.466 |
+| T r15, U r9 | 0.493 | 0.483 | 0.476 | 0.482 | 0.458 | 0.465 | 0.337 | 0.418 |
+| U r9, Hard AI | 0.846 | 0.842 | 0.871 | 0.871 | 0.844 | 0.842 | 0.796 | 0.818 |
+| T r15, Hard AI | 0.851 | 0.844 | 0.860 | 0.873 | 0.827 | 0.836 | 0.776 | 0.824 |
+
+So Orange costs about 0.14 and Diamond about 0.06 against an equal net, 0.06 to 0.07 and 0.02 to 0.04 against Hard AI. How much of that is the gem and how much the net not knowing it, the check after six rounds will tell.

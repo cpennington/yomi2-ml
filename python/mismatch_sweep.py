@@ -101,7 +101,7 @@ def main():
             if r.returncode:
                 bad.append(f"{p} {kind}"); print(f"{p} {kind} failed:\n" + (r.stdout + r.stderr)[-800:], flush=True)
         print(f"{p} done", flush=True)
-    report(a.out, names); compare(a.out, names)
+    report(a.out, names); len(names) > 1 and compare(a.out, names)   # one pair has nothing to compare with
     if bad:
         raise SystemExit("failed: " + ", ".join(bad))
 
