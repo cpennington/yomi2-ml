@@ -1,6 +1,7 @@
 # A Mac as a second trainer
 
-Goal: a MacBook Pro runs exploiters against frozen nets while the desktop trains the islands. Nothing here has run on a Mac yet.
+Goal: a MacBook Pro runs exploiters against frozen nets while the desktop trains the islands. Cale runs it by hand (2026-12-24): no agent, hub or
+remote control on the Mac, so everything is one folder, two commands and one file to carry back. Nothing here has run on a Mac yet.
 
 ## What runs where
 
@@ -27,7 +28,21 @@ The result decides: at a third of the desktop's exploiter speed or more, whole i
 if any. A Metal version of the hub's network is worth writing only if play, not the update, sets the iteration time and the
 network is most of play.
 
-## Not built yet
+## Exploiter jobs
 
-The exploiter runner for the Mac, and bringing its results into the desktop's database. A run there would use other arithmetic
-(Metal, perhaps fp32), so its first use needs an entry in docs/research-log.md.
+    bash run.sh train --hours 8             # on the Mac, after a passed speed test
+    python python/mac_import.py NAME.zip    # on the desktop: results/NAME.zip from the Mac
+
+`python/mac_run.py` runs the jobs in `jobs/` in order with the workers and precision the speed test found fastest. It stops after `--hours`, right after
+a checkpoint, and the same command goes on from there (`full_stream.py --resume`: weights, optimizers and random state, so the next update is
+bit for bit the one an uninterrupted run would make). It waits while the Mac is on battery (`--on-battery` turns that off) or `pmset -g therm`
+reports heat; how that report looks on an Apple chip is untested. `--workers` below the tested number leaves the Mac cooler.
+
+`python/mac_import.py` checks the file (contents, job name, the hashes of the nets it trained against, all iterations there), puts it in
+`data/full/exp/NAME` and writes its rows to the run database, so `exploit_curve.py` and the dashboard read it like a run made here.
+
+`python python/mac_package.py --job NAME TARGET START ITERS SEED --zip` packs other jobs (paths from the repo root, START `-` for a random start; `--job`
+can repeat). Only `jobs/*.json` and the nets change, so an existing folder on the Mac takes new jobs by copying its `jobs/` and `data/full/` in.
+Without `--job` it packs `mac-d43-from-e`: the first 600 iterations of `exp/eh-d-from-e`, which the desktop ran, to compare the curves.
+
+Runs there use other arithmetic (Metal, perhaps fp32), so the first use of a Mac-trained net needs an entry in docs/research-log.md.

@@ -1,6 +1,7 @@
 #!/bin/bash
-# The speed test on a Mac: run in the folder python/mac_package.py made (docs/mac.md). Keep it plugged in, lid open.
-#   bash run.sh [--quick]            (more options: python/speedtest.py)
+# The speed test and the exploiter jobs on a Mac: run in the folder python/mac_package.py made (docs/mac.md). Keep it plugged in, lid open.
+#   bash run.sh                      the speed test, first (about ten minutes; --quick: only whether it runs)
+#   bash run.sh train --hours 8      the jobs in jobs/; carries on where it stopped; finished ones are in results/
 # First run: makes a Python environment in this folder and downloads PyTorch and NumPy into it. Everything stays in this folder.
 set -e
 cd "$(dirname "$0")"
@@ -22,5 +23,6 @@ fi
 EXE=$PWD/bin/Yomi.Headless
 if ! codesign --verify "$EXE" 2>/dev/null; then chmod +x "$EXE"; codesign --force --sign - "$EXE"; fi
 export YOMI_ROOT=$PWD YOMI_EXE=$EXE
-# caffeinate: the Mac does not go to sleep while the test runs
+# caffeinate: the Mac does not go to sleep by itself while this runs
+if [ "$1" = train ]; then shift; exec caffeinate -i .venv/bin/python python/mac_run.py "$@"; fi
 exec caffeinate -i .venv/bin/python python/speedtest.py --net nets/net.pt --refs refs --out "speedtest-$(date +%Y%m%d-%H%M%S).json" "$@"

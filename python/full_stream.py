@@ -460,6 +460,40 @@ class Trainer:
             if it is not None and it % 500 == 0:   # only where arm.sh scores them (PANEL_CKPTS are multiples of 500)
                 self.save_policy(os.path.join(self.a.out, f"ema-{it:05d}.pt"), sd)
 
+    # --- --resume ---------------------------------------------------------------------------------------------
+    STATE = ("best", "since_best", "wr", "last_rate", "stop_hist", "pool", "bel_stats")   # plain values; the rest is in save_state
+
+    def save_state(self, it):
+        """Everything iteration it + 1 needs, written after iteration it's eval, before the next games start."""
+        s = {"it": it, "plain": {k: getattr(self, k) for k in self.STATE}, "recent": self.recent.d, "rng": self.rng.bit_generator.state,
+             "torch_rng": torch.get_rng_state(), "net": self.net.state_dict(), "opt": self.opt.state_dict(), "magnet": self.magnet.state_dict(),
+             "critic": self.critic.state_dict() if self.critic is not None else None, "opt_c": self.opt_c.state_dict() if self.opt_c is not None else None,
+             "ema": self.ema.sd if self.ema is not None else None}
+        if self.dev.type in ("cuda", "mps"):
+            s["dev_rng"] = getattr(torch, self.dev.type).get_rng_state()
+        p = os.path.join(self.a.out, "state.pt")
+        torch.save(s, p + ".tmp"); os.replace(p + ".tmp", p)
+
+    def load_state(self):
+        """The iteration state.pt was written after, with everything restored; 0 without one."""
+        p = os.path.join(self.a.out, "state.pt")
+        if not os.path.exists(p):
+            return 0
+        s = torch.load(p, map_location="cpu", weights_only=False)   # our own file
+        for k, v in s["plain"].items():
+            setattr(self, k, v)
+        self.recent.d = s["recent"]; self.rng.bit_generator.state = s["rng"]
+        for name in ("net", "opt", "magnet", "critic", "opt_c"):
+            if s[name] is not None:
+                getattr(self, name).load_state_dict(s[name])
+        if s["ema"] is not None:
+            self.ema.sd = {k: v.to(self.dev) for k, v in s["ema"].items()}
+        torch.set_rng_state(s["torch_rng"])
+        if "dev_rng" in s and self.dev.type in ("cuda", "mps"):
+            getattr(torch, self.dev.type).set_rng_state(s["dev_rng"])
+        print(f"resumed after iteration {s['it']}", flush=True)
+        return s["it"]
+
     # --- eval -------------------------------------------------------------------------------------------------
     def evaluate(self, it):
         """Hard AI and the whole field, both seats, in one mixed run (same seeds as one run per matchup)."""
@@ -857,20 +891,19 @@ class Trainer:
     def run(self):
         a = self.a
         self.t0 = time.time()
+        if a.resume and self.log.db is not None and self.log.db.on:
+            raise SystemExit("--resume is for runs outside the run database (a restarted stage there starts from scratch)")
         self.pause()
-        ev = self.evaluate(0); self.log.log(0, **ev)
-        self.best = ev.get("field_mean", ev["vs_hard"]); self.save_policy(os.path.join(a.out, "best.pt"))
-        print(f"iter 0: win rate vs Hard AI {ev['vs_hard']:.3f} (P0 {ev['vs_hard_p0']:.3f}, P1 {ev['vs_hard_p1']:.3f})"
-              + (f", field mean {ev['field_mean']:.3f}, worst {ev['field_min']:.3f} ({ev['field_worst']})" if self.field else ""), flush=True)
+        self.since_best, stop = 0, False
+        done = self.load_state() if a.resume else 0
+        if not done:
+            self.first_eval()
         self.play_net = copy.deepcopy(self.net).eval()   # the weights the games in flight are played with
 
         paused = self.pause()
-        pending = self.start_play(1)
-        self.since_best, stop = 0, False
-        if a.stop_exploiter:
-            self.stop_hist.append((0, ev[f"vs_{self.field[0][0]}"]))
+        pending = self.start_play(done + 1) if done < a.iters else None
         stage = ddspan.stage_name(a.out)
-        for it in range(1, a.iters + 1):
+        for it in range(done + 1, a.iters + 1):
           # Datadog APM (python/ddspan.py, off unless data/full/DDTRACE exists): one trace per iteration
           with ddspan.span("train.iteration", resource=stage, root=True, stage=stage, iteration=it) as dds:
             self.set_lr(it)
@@ -894,10 +927,14 @@ class Trainer:
                 self.stop_why = self.loop_stop(it, row); stop = stop or bool(self.stop_why)
                 if self.stop_why:
                     row["loop_stop"] = self.stop_why
+            if a.resume and do_eval and not stop:
+                self.log_iteration(it, row, msg, game, res, labels, lw, lp_, paused); paused = 0.0   # logged before the state says it is done
+                self.save_state(it)
             if pending is None and it < a.iters and not stop:
                 paused += self.pause()
                 pending = self.start_play(it + 1)
-            self.log_iteration(it, row, msg, game, res, labels, lw, lp_, paused)
+            if not (a.resume and do_eval and not stop):
+                self.log_iteration(it, row, msg, game, res, labels, lw, lp_, paused)
             if dds is not None:
                 ddspan.tags(dds, **iteration_tags(len(res), paused, game, row))
             paused = 0.0
@@ -907,6 +944,15 @@ class Trainer:
         self.save_policy(os.path.join(a.out, "last.pt")); self.save_ema()
         self.log.finish()   # the stage is finished in the run database (it used to be inferred from last.pt by the supervisor)
         self.hub.close()
+
+    def first_eval(self):
+        a = self.a
+        ev = self.evaluate(0); self.log.log(0, **ev)
+        self.best = ev.get("field_mean", ev["vs_hard"]); self.save_policy(os.path.join(a.out, "best.pt"))
+        print(f"iter 0: win rate vs Hard AI {ev['vs_hard']:.3f} (P0 {ev['vs_hard_p0']:.3f}, P1 {ev['vs_hard_p1']:.3f})"
+              + (f", field mean {ev['field_mean']:.3f}, worst {ev['field_min']:.3f} ({ev['field_worst']})" if self.field else ""), flush=True)
+        if a.stop_exploiter:
+            self.stop_hist.append((0, ev[f"vs_{self.field[0][0]}"]))
 
 
 def main(argv=None):
