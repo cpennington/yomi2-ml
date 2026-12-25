@@ -1568,3 +1568,13 @@ nets.py: a net with the six inputs, read by an encoder that has the hidden-hand 
 
 ### Hypothesis for 0418s9-gems8-smoke
 A smoke test of the loop with eight gems, starting from nets without the inputs, then the starting point: U r9 and T r15 with each gem, against U r9 and Hard AI. Expected: the loop finishes two mains; with Orange and Diamond the nets win less against Hard AI than their average over the six gems (N's test: eight-gem games cost an untrained net about 0.03, so about 0.1 for a seat with a new gem). After about six rounds with eight gems the same check should show Orange and Diamond gaining at least 0.03 more against U r9 than the six old gems do. If not, the quarter of games is too few or the inputs are too weak.
+Result (2026-12-25): the smoke test passed (two mains in nine turns, runs against one character and against the whole main in turn). Win rates before any training with the new gems (se 0.011; the other seat draws from all eight):
+
+| net, against | Red | Green | Blue | Black | White | Purple | Orange | Diamond |
+|---|---|---|---|---|---|---|---|---|
+| U r9, U r9 | 0.537 | 0.525 | 0.542 | 0.547 | 0.506 | 0.516 | 0.388 | 0.466 |
+| T r15, U r9 | 0.493 | 0.483 | 0.476 | 0.482 | 0.458 | 0.465 | 0.337 | 0.418 |
+| U r9, Hard AI | 0.846 | 0.842 | 0.871 | 0.871 | 0.844 | 0.842 | 0.796 | 0.818 |
+| T r15, Hard AI | 0.851 | 0.844 | 0.860 | 0.873 | 0.827 | 0.836 | 0.776 | 0.824 |
+
+So Orange costs about 0.14 and Diamond about 0.06 against an equal net, 0.06 to 0.07 and 0.02 to 0.04 against Hard AI. How much of that is the gem and how much the net not knowing it, the check after six rounds will tell.
