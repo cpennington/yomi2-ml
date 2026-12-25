@@ -1513,10 +1513,11 @@ Tags: island U, python/loop_league.py (--char-exploiters), full_stream.py (--own
 
 Why: 0418qj: an exploiter that attacks only BalBasBeta reaches 0.670 there where a general one with the same training reaches 0.463.
 What: with data/full/CHAREXP ("U all", or names of characters) an exploiter that starts a run in loop U attacks one character of the main: the one the main is weakest with, leaving out the half attacked last. Weakest: the latest exploiters (up to four, 512 games each a character) win the most against it beyond what the main itself wins against it. A character that loses to equal play is weak itself; what an exploiter wins beyond that is the net's weakness. (First version: five named characters by plain win rate; T's gaps against five exploiters are 0.19 for BalBasBeta and River but only 0.11 to 0.13 for Troq, Argagarg and Onimaru, the average being 0.12.) It goes on with that character until the main trains. The next run attacks the whole main again, with the exploiter that did so last, and so on in turn (Cale: "I'd consider alternating exploiter halves of the loop between general exploiters and single character"). Whose turn it is goes by its win rate against that character. When it wins half, it joins the pool, and the main always plays that character in the games with it; the main's other games stay as they were. T is unchanged. Without the file U's exploiters attack the whole main again.
-Cale approved it on 2026-12-25. On from: the first round of U after the smoke test passes; the round is added here.
+Cale approved it on 2026-12-25. On from: round 9 of U (2026-12-25, 15:24), its exploiter turns; the first one to start attacks a character.
 
 ### Hypothesis for 0418r-char-loop-smoke
 The loop runs with single-character exploiters: tiny turns until two mains are done, with --opp-char in the exploiter's log and --own-chars in the second main's. A crash, or an exploiter without its character, refutes it.
+Result (2026-12-25): held. Two mains in 7 turns: one run against Onimaru, then one against the whole main; no crash.
 
 ### Hypothesis for loop U with single-character exploiters
 After six rounds, a new exploiter that attacks one character (1,000 iterations from E r25; BalBasBeta, and one character that was never attacked) finds at least 0.05 less against U's main than against T's main of the same number of iterations, and a new general exploiter finds no more than against T's.
