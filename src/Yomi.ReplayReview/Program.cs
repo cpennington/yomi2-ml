@@ -1,6 +1,7 @@
 // What the net would have done in a recorded game, and why (docs/replay-review.md).
 //
 //   Yomi.ReplayReview <file.replay> --net data/netbot/T-r8 --player <0|1|name> [--out review.json] [--repeats 48] [--threads 3]
+//   Yomi.ReplayReview <file.replay>... --net data/netbot/T-r8 --odds <file.jsonl>   only the odds, for both players of every game (OddsOnly.cs)
 //   Yomi.ReplayReview <file.replay>... --moves [--diff]      only check how many steps the move search explains
 //
 // The output is derived from the game and from a player's match: keep it out of the repository.
@@ -18,6 +19,7 @@ string netDir = Opt("--net", null);
 var bot = netDir != null ? new NetBot(netDir) : null;   // before the encoder's static switches are read
 Engine.Init(Path.Combine(root, "dumps"));
 
+using var oddsOut = args.Contains("--odds") ? new StreamWriter(Opt("--odds", null)) : null;   // the odds alone, for both players
 foreach (var f in args.Where(a => a.EndsWith(".replay")))
 {
     var steps = ReplayCheck.Load(f, out var header); int exact = 0, near = 0; var miss = new List<string>(); var moves = new List<Made>();
@@ -35,6 +37,11 @@ foreach (var f in args.Where(a => a.EndsWith(".replay")))
     }
     Console.WriteLine($"{exact} steps explained exactly, {near} nearly, {miss.Count} not ({string.Join(" ", miss)}) of {steps.Count - 1}   {Path.GetFileName(f)}");
     if (bot == null) continue;
+    if (oddsOut != null)
+    {
+        int wrote = OddsOnly.Write(oddsOut, Path.GetFileNameWithoutExtension(f), new[] { header[1].Split(':')[1], header[2].Split(':')[1] }, moves, bot, steps[0].players.Any(p => p.gemColor.ToString() is "Orange" or "Diamond"));
+        Console.WriteLine($"  {wrote} choices"); oddsOut.Flush(); continue;
+    }
 
     string who = Opt("--player", "0"); int player = who is "0" or "1" ? int.Parse(who) : header[1].Contains(":" + who + ":") ? 0 : header[2].Contains(":" + who + ":") ? 1 : throw new ArgumentException($"no player {who} in {f}");
     var review = new Review(bot, int.Parse(Opt("--repeats", "48")), int.Parse(Opt("--threads", "3"))); var clock = System.Diagnostics.Stopwatch.StartNew();

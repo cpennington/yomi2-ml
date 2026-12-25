@@ -30,6 +30,7 @@ The output is derived from the game and from somebody's match: it stays in `data
 
 - The net mixes. An option it gives 10% is part of its play, not a mistake. The site only marks options under 5%, and calls one costly only if it also scored more than 3 points worse, by more than
   two standard errors.
+- Low odds alone say little: two of our strongest nets have the same favorite combat card only half the time, and a third of what one plays is under 5% for the other (2026-12-25).
 - The scores assume that both sides go on like the net. They say nothing about a read on this opponent, and a net can be wrong: a trained exploiter still beats our best nets about half the time or more.
 - Where the scores and the odds disagree (the net's favorite scores below another option by more than the error), trust neither much.
 - The nets know six gems. With Orange or Diamond in the game the file says `unknownGem`.
@@ -38,3 +39,8 @@ The output is derived from the game and from somebody's match: it stays in `data
 
 The replay site's "Request analysis" button puts a request in a queue that a worker on the training PC answers (scheduled task "Yomi replay analysis", code in the site's repository). It runs a copy of
 the program, so after a change here, or to use a newer net (`YOMI_REVIEW_NET`), stop the task, copy `src\Yomi.ReplayReview\bin\NetCheck\net8.0` over `data\review-tool`, and start the task again.
+
+## Many games at once
+
+`Yomi.ReplayReview <file.replay>... --net <dir> --odds <file.jsonl>` writes only the odds, for both players (about 2 s a game). `python/human_odds.py` sums them up. The replay site's
+`scripts/fetch-study.mjs` copies the shared games that may be studied, with every name replaced by a code first; they and everything read from them stay in `data/`.

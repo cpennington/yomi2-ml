@@ -1475,3 +1475,9 @@ A new exploiter from E r25, 3,000 iterations, seed 1, against T r8 that always p
 Prediction: its win rate against T r8's BalBasBeta is at least 0.05 higher than the general one's; then such exploiters are tried in the loop for the weakest characters. Under 0.02 refutes it: the general exploiter is not short of games with BalBasBeta. It gets most of its gain in the first 1,000 iterations, and against the other characters it is no better than the general one.
 If it also beats T r10's exploiter there (+0.28 over T r8's own play in 0418qc2), a general exploiter's win rate understates how exploitable a character is.
 Limits: one character, one start, one seed. It says nothing yet about whether training against it helps the main; that needs a new general exploiter afterwards.
+
+## 2026-12-25: what our nets say about people's choices, and about each other's
+`Yomi.ReplayReview --odds` writes a net's odds at every choice of both players of recorded games, and `python/human_odds.py` compares them with what was played. The hypothesis and results about the shared games stay in `data/replays/human-odds-notes.md`, not here: they are other people's games.
+
+What it shows about our own nets, at 1,025 combat cards from those games: T r14 and E r23 have the same favorite card in 0.494 of them (se 0.017), and 0.49 of the odds differ. Each is nearly sure of its card (it gives its own choices 0.76 on average), yet a third of what one plays is under 5% for the other. Where T r14 is at least 99% sure, E r23 has another favorite in 29%.
+So one net's low odds are weak evidence that a card is bad. In a replay review the score from the play-outs has to carry that, not the 5% line.
