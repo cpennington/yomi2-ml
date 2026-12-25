@@ -44,6 +44,10 @@ The CPU networks' own loops (first layer, adapters) take four inputs per pass si
 as PyTorch with and without AVX. `bash run.sh tune` (python/mac_tune.py) times hub threads and game workers beside an update, three rounds in turns, and
 `train` uses the newest result; the hub's profile now has cpu_first, cpu_linear, cpu_rest and cpu_sample.
 
+First tuning (same day, High Power mode on): 4 hub threads and 16 workers stay, 5.5 s per iteration (play 5.5 s, update 4.5 s side by side), about 38% of the
+desktop. More threads did not help: the first layer and adapters took as long with 8 or 12. Disk traffic fell from 65 to 29 MB/s. A Metal hub network
+would gain perhaps 10 to 15%, since the update comes next (an estimate).
+
 ## Exploiter jobs
 
     bash run.sh train --hours 8             # on the Mac, after a passed speed test
