@@ -35,6 +35,11 @@ First result (2026-12-25, M4 Max, 12+4 CPU cores, 40 GPU cores, macOS 27.2, PyTo
 Alone, play took 3.9 s (16 workers, nearly all of it the hub's networks on the CPU) and the update 3.5 s (bf16; fp32 4.0 s). Side by side an iteration
 took 5.3 s at first and about 8 s after two minutes, heat or a tool scanning the 180 MB each iteration writes to disk (not settled): 24% of the desktop on exploiter runs, so exploiters only.
 
+First profile (same day, job mac-d43-from-e): 5 s per iteration for two minutes, 7 s at thermal pressure level 2, then steady at 6 s at level 1: about 35% of
+the desktop. Heat, not scanning (XProtect used under one core; iterations hardly changed when it ended). All disk traffic on the Mac was 65 MB/s, so off
+Windows the hub now sends the game rows (146 MB per iteration) through stdout instead of a file (`rows_pipe`; the same bytes as the desktop's shared
+memory, checked with YOMI_ROWS_PIPE=1). Weights and checkpoints still go to disk, about 60 MB per iteration.
+
 ## Exploiter jobs
 
     bash run.sh train --hours 8             # on the Mac, after a passed speed test

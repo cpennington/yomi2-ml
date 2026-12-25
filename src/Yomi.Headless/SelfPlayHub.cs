@@ -102,7 +102,7 @@ public static unsafe partial class SelfPlayHub
     public static int Run(IReadOnlyDictionary<string, string> opts, string repoRoot)
     {
         exe = Environment.ProcessPath;
-        var stdout = Console.Out; Console.SetOut(Console.Error);
+        var stdout = replies = Console.Out; Console.SetOut(Console.Error);
         string backend = opts.GetValueOrDefault("backend", Environment.GetEnvironmentVariable("YOMI_HUB_BACKEND") is { Length: > 0 } be ? be : "auto");
         if (backend is not ("auto" or "cpu" or "cuda")) throw new ArgumentException("backend " + backend + ": auto, cuda or cpu");
         cpu = backend == "cpu" || (backend == "auto" && OperatingSystem.IsMacOS());
@@ -143,6 +143,7 @@ public static unsafe partial class SelfPlayHub
     static readonly List<W> remoteIdle = new();   // connected and between calls (lock it)
     static int remoteRefused;
 
+    static TextWriter replies;   // stdout, which carries only replies (and rows, with rows_pipe)
     static void Log(string s) => Console.Error.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} selfplay-hub: {s}");
 
     /// <summary>With YOMI_HUB_LISTEN=host:port (e.g. 0.0.0.0:7788), accepts remote workers; YOMI_HUB_TOKEN is their
@@ -1028,7 +1029,16 @@ public static unsafe partial class SelfPlayHub
                 Put(rows.Key); Put(rows.Actor); Put(rows.Act); Put(rows.Lp); Put(rows.V); Put(rows.Nnz); Put(rows.Col); Put(rows.Val); Put(rows.Mask);
                 bw.Flush();
             }
-            if (OperatingSystem.IsWindows() && c.TryGetProperty("rows_shm", out var shm) && shm.GetBoolean())   // named shared memory exists only on Windows; elsewhere the rows file
+            if (c.TryGetProperty("rows_pipe", out var rp) && rp.GetBoolean())
+            {
+                // Same bytes on stdout, ahead of the reply: a line {"rows_pipe": bytes}, then the bytes. Where there is no named shared memory (macOS), this keeps
+                // the 150 MB or more of every iteration off the disk.
+                shmBytes = 12L + 8L * nrows + 4L * nrows * 5 + 2L * rows.Col.Count + 4L * rows.Val.Count + rows.Mask.Count;
+                replies.WriteLine($"{{\"rows_pipe\": {shmBytes}}}"); replies.Flush();
+                using var fs = new BufferedStream(Console.OpenStandardOutput(), 1 << 20);
+                PutAll(fs);
+            }
+            else if (OperatingSystem.IsWindows() && c.TryGetProperty("rows_shm", out var shm) && shm.GetBoolean())   // named shared memory exists only on Windows; elsewhere the rows file
             {
                 // Same bytes as the rows file, in shared memory that hub.py maps by name (kept until the next call).
                 shmBytes = 12L + 8L * nrows + 4L * nrows * 5 + 2L * rows.Col.Count + 4L * rows.Val.Count + rows.Mask.Count;

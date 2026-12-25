@@ -21,8 +21,10 @@ class Hub:
     def __init__(self, workdir=None, exe=None):
         self.dir = workdir or tempfile.mkdtemp(prefix="yomi-hub-")
         os.makedirs(self.dir, exist_ok=True)
+        # Off Windows there is no named shared memory for the rows: they come through stdout, not a file (YOMI_ROWS_PIPE=1 tests that on Windows)
+        self.pipe = os.name != "nt" or os.environ.get("YOMI_ROWS_PIPE") == "1"; self.rows = None
         self.p = subprocess.Popen([exe or engine.exe_path(), "selfplay-hub"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  text=True, bufsize=1)
+                                  **({"bufsize": 1 << 20} if self.pipe else {"text": True, "bufsize": 1}))
         hello = json.loads(self.p.stdout.readline())
         self.F, self.A = hello["features"], hello["actions"]
         self.opp_files = {}
@@ -30,11 +32,17 @@ class Hub:
         self.prof = {}
 
     def _call(self, msg):
-        self.p.stdin.write(json.dumps(msg) + "\n"); self.p.stdin.flush()
+        s = json.dumps(msg) + "\n"
+        self.p.stdin.write(s.encode() if self.pipe else s); self.p.stdin.flush()
         line = self.p.stdout.readline()
         if not line:
             raise EOFError("selfplay-hub exited")
         r = json.loads(line)
+        if "rows_pipe" in r:   # the rows come first, then the reply
+            self.rows = self.p.stdout.read(r["rows_pipe"])
+            if len(self.rows) != r["rows_pipe"]:
+                raise EOFError("selfplay-hub exited")
+            r = json.loads(self.p.stdout.readline())
         if "error" in r:
             raise RuntimeError("selfplay-hub: " + r["error"])
         return r
@@ -84,7 +92,9 @@ class Hub:
         self.prof = r["prof"]; self.worker_profiles = r.get("worker_profiles", [])
         res = [dict(zip(RESULT_FIELDS, x)) for x in r["results"]]
         if not record or r["rows"] == 0:
-            return res, None
+            self.rows = None; return res, None
+        if self.rows is not None:
+            b, self.rows = self.rows, None; return res, decode_rows(b, dev, dense)
         if r.get("rows_shm"):   # a hub that passes rows through shared memory (older ones write rows_path)
             import mmap
             m = mmap.mmap(-1, int(r["rows_bytes"]), tagname=r["rows_shm"], access=mmap.ACCESS_READ)
@@ -98,7 +108,7 @@ class Hub:
         dd = ddspan.context(dds)   # the engine's spans go under this call's (src/Yomi.Headless/DdTrace.cs)
         return self._call({"cmd": "play", "nets": nets, "k": k, "record": record, "feature_limit": feature_limit,
                         "greedy": greedy, "seed": int(seed), "rows": rows_path, "gather_frac": gather[0],
-                        "gather_ms": gather[1], "profile": bool(os.environ.get("HUB_PROF")), "rows_shm": True, "chunk": int(chunk),
+                        "gather_ms": gather[1], "profile": bool(os.environ.get("HUB_PROF")), "rows_shm": True, **({"rows_pipe": True} if self.pipe else {}), "chunk": int(chunk),
                         "specs": [[s[0], s[1], int(s[2]), int(s[3]), int(ls), kk] + ([float(s[4]), int(s[5])] if len(s) > 5 else [0.0, 0] if len(s) > 6 else [])   # optional: augmented-start fraction and turns
                                   + ([str(s[6])] if len(s) > 6 else [])   # and (2026-12-15) the engine options fixing a seat's character/gem for the job: "--c1 5 --g1 2"
                                   for s, ls, kk in zip(specs, lseat, keys)],
