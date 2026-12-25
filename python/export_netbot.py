@@ -18,13 +18,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def forward(sd, x):
-    """The policy MLP in plain torch: Linear [+ LayerNorm] + ReLU per layer, then pi and tanh(v)."""
+    """The policy MLP in plain torch: Linear [+ character and gem adapters] [+ LayerNorm] + ReLU per layer, then pi and tanh(v)."""
     ln = sd.get("body.1.weight") is not None and sd["body.1.weight"].dim() == 1
     stride = 3 if ln else 2
     h = torch.from_numpy(x)
+    if "ad.dims" in sd:   # python/char_adapter.py: B ((A h) * mask) added to the pre-activation of every layer from `first` on
+        nc, ng, rc, rg, first = (int(v) for v in sd["ad.dims"])
+        mask = torch.cat([h[:, :2 * nc].repeat_interleave(rc, 1), h[:, 2 * nc:2 * nc + 2 * ng].repeat_interleave(rg, 1)], 1)
     i = 0
     while f"body.{stride * i}.weight" in sd:
-        h = h @ sd[f"body.{stride * i}.weight"].T + sd[f"body.{stride * i}.bias"]
+        z = h @ sd[f"body.{stride * i}.weight"].T + sd[f"body.{stride * i}.bias"]
+        if "ad.dims" in sd and i >= first:
+            z = z + ((h @ sd[f"ad.A.{i - first}"].T) * mask) @ sd[f"ad.B.{i - first}"].T
+        h = z
         if ln:
             h = torch.nn.functional.layer_norm(h, (h.shape[-1],), sd[f"body.{stride * i + 1}.weight"], sd[f"body.{stride * i + 1}.bias"], 1e-5)
         h = torch.relu(h)

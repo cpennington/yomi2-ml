@@ -1556,3 +1556,16 @@ New nets copy T r14's odds from 150 blocks of 2,048 of its own games, two seeds,
 Prediction: on the held-out characters the attr arm's KL to the teacher is at least 15% below the plain arm's in both seeds and closes at least a quarter of the gap to the all arm, most of it on combat cards; playing them it wins at least 0.03 more against the teacher. On trained characters the two are within 5% of each other.
 Refuted: under 5% less KL on the held-out characters. In between, or a better copy that does not win more: too weak for an island.
 If it holds: the same head in a net that learns from play, from a random start. Limits: copying is not learning from play; the teacher learned with slots, so its odds may hold habits of single characters that no attribute explains; all characters are in training in the real league, where the gain can only be faster or steadier learning.
+
+## 2026-12-25: how does U r7 play next to the published D r39? (job 0418t-u7-vs-d39)
+Tags: python/net_compare.py (new), python/export_netbot.py, job 0418t-u7-vs-d39, release u-r7; no change to any island
+
+Cale: publish the current best net as an installable bot, with a play analysis against the published one (release d-r39).
+The pick is U r7: the highest corrected sealed score of any island main (0.650 in panel generation 3; U r8 0.640, U r9 0.635, T r14 0.627, D r39 0.610) and the highest tournament score (0.664; U r9 0.658, T r15 0.657). U r9 won 0.55 of their 512 tournament games, so U r7 and U r9 are close; U r7 is also the one measured against fifteen exploiters (0418qk).
+Also: export_netbot.py's reference outputs (fixture.bin) left out the character and gem adapters, so Yomi.NetBotCheck reported a difference of 6.0 for a net the bot computes correctly. With the adapters in the reference it is 7e-5, for U r7 and D r39 alike. The bot's own code was right.
+
+### Hypothesis for 0418t-u7-vs-d39
+U r7 against D r39: python/mismatch_sweep.py (which decisions, which characters, which cards), python/net_compare.py (both against Hard on the same deals, head to head, choices between combats), card_habits.py the other way round, and both against seven exploiters (three trained in island D's line, one against D r43, one against T r8, T r14's and U r7's own; 4,096 games a pair, standard error 0.008).
+Prediction: U r7 wins 0.64 to 0.70 of the games against D r39; at least 70% of that gain comes from the combat cards alone, as in 0418e and 0418f; it plays fewer attacks of speed 7 and up and more slow throws than D r39 at the same positions, as the strong nets of 0418f did; against Hard it wins 0.05 to 0.11 more; against the exploiters it wins at least 0.10 more on average.
+Refuted, each on its own: under 0.60 head to head; under half of the gain from the cards; no change or the opposite one in the fast attacks; under 0.03 more against Hard; under 0.05 more against the exploiters.
+Limits: most of the seven exploiters were not trained against either net, U r7 has trained against some of T's and D's line, and games between nets or against Hard do not measure strength against people.
