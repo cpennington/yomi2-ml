@@ -279,7 +279,7 @@ class Supervisor:
             ce = ce[1:] if ce[:1] == [I] else []
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
                     *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), "--out", T,
-                    "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", "2515", "--belief-aux", "0.5"]
+                    "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", str(registry.public_inputs(I, n)), "--belief-aux", "0.5"]
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"
             if n == 1:
@@ -338,7 +338,7 @@ class Supervisor:
             except Exception:
                 pass
         return [PY, f"{self.pyd()}/league_two_pop.py", *init, *anchor, "--hub", "--workers", "16", "--games", "2048", "--first-round", str(n), "--rounds", "1",
-                "--exploit-iters", str(exi), "--main-iters", str(mai), *pat, "--hard-frac", "0", "--league-frac", "0.65", "--league-uniform", "0", "--oracle-from", str(2515 + (6 if registry.ISLANDS[I].get("gems8") else 0)), "--belief-aux", "0.5",
+                "--exploit-iters", str(exi), "--main-iters", str(mai), *pat, "--hard-frac", "0", "--league-frac", "0.65", "--league-uniform", "0", "--oracle-from", str(registry.public_inputs(I, n)), "--belief-aux", "0.5",
                 "--precision", "bf16", "--pool", *pool, *lra, *extra, "--out", T]
 
     def panel_cmd(self, I, n):
@@ -349,12 +349,12 @@ class Supervisor:
         return [PY, "-u", f"{self.pyd()}/panel.py", "--tag", f"{I}-r{N}", *pn]
 
     @staticmethod
-    def rules_env(I, panel=False):
+    def rules_env(I, panel=False, n=None):
         """2026-12-13 (Cale): on every island the AI cannot cancel, undo or re-choose (--no-backout), a turn is cut at 50 moves (the built-in AI finishes it),
         and a game that reaches the move cap is a loss for both (--cap-loss, in round_cmd). F's and L's nets had learned to toggle confirm/cancel until the
         cap; first F r12 and L r7, then (Cale, the same day) every island's next stage."""
         env = {"YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}
-        if registry.ISLANDS[I].get("gems8"):   # 2026-12-17 (Cale): the eight-gem island: the encoder has the Orange and Diamond inputs; its games draw all eight gems, but its panel plays the six base gems (comparable with the others)
+        if registry.gems8(I, n):   # T and U from the round their registry entry names (2026-12-25). 2026-12-17 (Cale): the eight-gem island: the encoder has the Orange and Diamond inputs; its games draw all eight gems, but its panel plays the six base gems (comparable with the others)
             env["YOMI_GEM_INPUTS"] = "1"
             if not panel:
                 env["YOMI_GEMS8"] = "1"
@@ -402,7 +402,7 @@ class Supervisor:
     def _round(self, I):
         T = self.island(I, "dir"); n = self.next_round(I); N = f"{n:02d}"
         self.say(f"island {I} round {n} starting")
-        env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I))
+        env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I, n=n))
         rc = self.run(self.round_cmd(I, n), log=f"{T}.log", env=env)
         if rc == 0 and not self.dry and registry.ISLANDS[I].get("loop") and not os.path.exists(f"{T}/r{N}-{lastpop(I)}-main/last.pt"):   # the loop's exploiter had the turn: no new main to score
             self.say(f"island {I} round {n}: a turn of the exploiter done")
@@ -417,7 +417,7 @@ class Supervisor:
                 time.sleep(600)
             return False
         self.say(f"island {I} round {n} done")
-        self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True)))
+        self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True, n=n)))
         self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)))   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
         b = registry.ISLANDS[I].get("budget")
         if n == registry.ISLANDS[I].get("maxround") or (b and not self.dry and registry.spent(I) >= b[1]):

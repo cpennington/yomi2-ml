@@ -1556,3 +1556,14 @@ New nets copy T r14's odds from 150 blocks of 2,048 of its own games, two seeds,
 Prediction: on the held-out characters the attr arm's KL to the teacher is at least 15% below the plain arm's in both seeds and closes at least a quarter of the gap to the all arm, most of it on combat cards; playing them it wins at least 0.03 more against the teacher. On trained characters the two are within 5% of each other.
 Refuted: under 5% less KL on the held-out characters. In between, or a better copy that does not win more: too weak for an island.
 If it holds: the same head in a net that learns from play, from a random start. Limits: copying is not learning from play; the teacher learned with slots, so its odds may hold habits of single characters that no attribute explains; all characters are in training in the real league, where the gain can only be faster or steadier learning.
+
+## 2026-12-25: loop U (from round 11) and island T (from round 17) train with all eight gems (registry.py, supervisor.py, nets.py)
+Tags: islands U and T; YOMI_GEM_INPUTS, YOMI_GEMS8 (island N's, 2026-12-17); python/gem_check.py; job 0418s9-gems8-smoke
+
+Cale: "We need to add Orange and Diamond to our general training regime, even though they are going to be subpar for now."
+Change: from those rounds games draw all eight gems (each seat has Orange or Diamond a quarter of the time) and the nets get island N's six inputs, zero at first, so a net starts out playing as before and reads Orange and Diamond as Red. Mains and exploiters alike. Both islands switch after one more six-gem round each, so U against T stays a fair comparison.
+What stays on six gems: the panel, the tournament, the sealed score and the new-exploiter yardstick (desktop and Mac), so results before and after compare; there a net is read without the six inputs. The win rates that U's loop goes by and the training curves are with eight gems, so they can step at the switch.
+nets.py: a net with the six inputs, read by an encoder that has the hidden-hand columns but not the gem inputs, would have taken hidden cards for gems; load_sd now drops the six there. Islands that are paused keep six gems.
+
+### Hypothesis for 0418s9-gems8-smoke
+A smoke test of the loop with eight gems, starting from nets without the inputs, then the starting point: U r9 and T r15 with each gem, against U r9 and Hard AI. Expected: the loop finishes two mains; with Orange and Diamond the nets win less against Hard AI than their average over the six gems (N's test: eight-gem games cost an untrained net about 0.03, so about 0.1 for a seat with a new gem). After about six rounds with eight gems the same check should show Orange and Diamond gaining at least 0.03 more against U r9 than the six old gems do. If not, the quarter of games is too few or the inputs are too weak.
