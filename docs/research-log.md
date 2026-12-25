@@ -1381,6 +1381,7 @@ Part 2 (0418qc to 0418qf): a new exploiter, 3,000 iterations from E r25 and from
 Only if both parts hold is it proposed to Cale for island U.
 Result of part 1 (2026-12-24): it is the pull. Against the four it met: 0.434 and 0.430 (3e-5/0.1, two seeds), 0.485 and 0.481 (1e-4/0.03), 0.482 (3e-5/0.03, about 95% of the gain). Sealed 0.653 and 0.658, 0.651 and 0.645, 0.648: over both seeds the weaker pull is 0.008 lower, inside the limit of 0.01, but seed 2 alone (0.013) is outside it. docs/results/2026-12-24-loose-pull.md
 Changed before they started (2026-12-24): 0418qc and 0418qe attack the 3e-5/0.03 net instead of 1e-4/0.03. It is the smaller change with the same gain, and differs from the control in the pull alone.
+Result of part 2 (2026-12-25; the target became the no-pull net, see 0418qb3 and 0418qd2): refuted the other way. The new exploiter wins 0.520 against the no-pull net (0.545 from E, 0.496 from F), 0.475 against the normal pull (0.496, 0.455) and 0.500 against T r8. No pull makes the net easier to exploit; the pull stays at 0.1. docs/results/2026-12-25-no-pull-and-new-exploiters.md
 
 ## 2026-12-24: looser and faster in a 500-iteration turn (job 0418qb2-looser-and-faster)
 Tags: job 0418qb2-looser-and-faster; investigation bigger-steps; no change to any island
@@ -1416,6 +1417,7 @@ The seed-1 nets with no pull and with 0.01 (rate 3e-5) each go on for three more
 Prediction: both keep gaining against those they met, no pull faster. No pull is unsafe over turns if its fourth turn is more than 0.01 below its best earlier turn against the two it never met or on the sealed score, or its win rate against any one exploiter falls by more than 0.02 from one turn to the next. If that happens and 0.01 does not show it, 0.01 is the candidate.
 Limit: the pool gets no new exploiters here, as it would in the loop, so late turns can level off because nothing is left to learn.
 Put off (2026-12-25): the first pair of new exploiters (0418qc, 0418qd, from E) wins 0.545 against the no-pull net and 0.496 against the control, so 0418qe and 0418qf, which decide on that, go first. This job is in queue/held; it comes back, or is changed to the 0.01 arm alone, after them.
+Result: dropped without running (2026-12-25). Both pairs say no pull makes the net easier to exploit, and the measures of this job do not see that.
 Changed before they started: 0418qc and 0418qe attack the no-pull net (runs eh-u1a0-from-e-s1, eh-u1a0-from-f-s1). Measure and thresholds as in part 2 of 0418qb-loose-pull.
 
 ## 2026-12-25: do successive exploiters find the same gaps? (job 0418qc2-successive-exploiters)
@@ -1450,3 +1452,13 @@ Cale asked how the round 10 exploiter plays differently from the round 3 one aga
 T3x (old) and T10x (new) against T r12 as BalBasBeta in every game. Both nets' odds are read at the same card decisions (4,096 games a seat and exploiter); then T3x plays with T10x making only its combat cards, or only those of one situation (16,384 games an arm on the same deals), and with a fifth of its high blocks or dodges taken away. The same for T's own seat, r12 against r2, against T3x.
 Predictions: (1) It is where, not how often: at the same position the two exploiters move at least 0.4 of the odds, while their overall mixes differ by under 0.1, and taking a fifth of T3x's high blocks or dodges away gains under 0.03. (2) T10x's cards alone bring at least 70% of the difference between the two. (3) No single situation stands out: no part of a split has more than 1.5 times the gain its share of the card decisions would give. (4) T closed the gap the same way: r12's cards alone bring back at least 70% of what r12 has over r2 against T3x, with its overall mix changed by under 0.1.
 Limits: the actual card BalBasBeta played is not in the records, so this shows which positions, not whether an exploiter reads the coming card; kinds hide differences between cards of one kind; one character, one pair of exploiters.
+
+## 2026-12-25: is more pull better? (jobs 0418qh-stronger-pull-from-e, 0418qi-stronger-pull-from-f)
+Tags: jobs 0418qh-stronger-pull-from-e, 0418qi-stronger-pull-from-f; investigation bigger-steps; no change to any island
+
+No pull made the net 0.045 easier to exploit than the pull of 0.1. The other direction is untested: the loop's 0.1 may still be too weak.
+
+### Hypothesis for 0418qh-stronger-pull-from-e
+U r1's main for 500 iterations at 3e-5 with a pull of 0.3, seed 1, then a new exploiter against it from E r25 (0418qh) and from F r25 (0418qi), 3,000 iterations each, as in 0418qd and 0418qf. Measure: the win rate over the last 500 iterations, mean of the two; 0.475 against the net with 0.1.
+Prediction: no better. With 0.3 the net hardly moves in 500 iterations and stays near U r1, so the new exploiter wins within 0.02 of 0.475 or more. At least 0.02 less would make 0.3 the candidate for island U, after a second seed.
+Limits: one seed; U r1's main itself was not attacked, so a likeness to it is not measured.
