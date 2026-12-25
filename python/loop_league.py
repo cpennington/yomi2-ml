@@ -9,6 +9,9 @@ an island with loop=True in registry.py; stages, logs and folders are the same a
 
 A league round is every turn up to and including one of the main: a turn of the exploiter ends without a new main, and the supervisor calls this again for the same round. At most MAX_TURNS exploiter
 turns make a round, then the main trains whoever is losing. The main's weight average (ema.pt) is what the next turn uses.
+With --char-exploiters (2026-12-25, after a question of Cale's and queue job 0418qj) an exploiter that starts a run attacks one character of the main: weakest()
+picks it among the named ones, the exploiter trains only against it, its win rate is the one against it, and in the main's turn the main plays that character in the games with that exploiter.
+The main still plays every character in all its other games. Which character an exploiter attacks is in the row "<island>/loop-chars" (snaps: {its folder: character number}).
 The state between turns is the row "<island>/loop-turns" of the exploiters' state table: cont (the current exploiter), win_rate (its last measured rate), hist (the rates since this side took over),
 gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (starts used).
 
@@ -21,7 +24,7 @@ import league_two_pop as L
 import loop_rule
 from registry import FIELD, recipe_argv
 
-TURN_GAMES, MAX_TURNS = 4096, 8   # games behind each decision (standard error 0.008); exploiter turns in one round
+TURN_GAMES, MAX_TURNS, CHAR_GAMES = 4096, 8, 512   # games behind each decision (standard error 0.008); exploiter turns in one round
 
 
 def is_exploiter(path):
@@ -54,15 +57,31 @@ def pick_starts(rates, n, fam=family):
     return (out + [p for p in order if p not in out])[:n]
 
 
-def win_rates(target, nets, games, seed):
-    """{net: its win rate against the target}, both seats, on the hub."""
+def win_rates(target, nets, games, seed, chars=None):
+    """{net: its win rate against the target}, both seats, on the hub. chars: {net: the only character the target plays against it}."""
     import hub_eval
     ev = hub_eval.HubEval()
     try:
-        res = ev.play((target, 0), [((p, 0), s, games // 2, seed) for p in nets for s in (0, 1)])
+        res = ev.play((target, 0), [((p, 0), s, games // 2, seed, *((f"--c{s} {chars[p]}",) if chars and p in chars else ())) for p in nets for s in (0, 1)])
     finally:
         ev.close()
     return {p: sum(r["winner"] == 1 - s for s in (0, 1) for r in res[2 * i + s]) / (games // 2 * 2) for i, p in enumerate(nets)}
+
+
+def folder(p):
+    return os.path.dirname(os.path.relpath(p)).replace("\\", "/")
+
+
+def weakest(target, nets, chars, seed):
+    """[(character, mean win rate of the nets against the target playing it)], the weakest character first."""
+    r = {c: win_rates(target, nets, CHAR_GAMES, seed, {p: c for p in nets}) for c in chars}
+    return sorted(((c, sum(x.values()) / len(x)) for c, x in r.items()), key=lambda x: -x[1])
+
+
+def pick_char(rates, last):
+    """The weakest character that is not among the half of them attacked last. rates: as weakest() gives them; last: the characters attacked, newest last. Pure."""
+    recent = list(dict.fromkeys(reversed(last)))[:len(rates) // 2]
+    return next(c for c, _ in rates if c not in recent)
 
 
 def adopt_ema(out):
@@ -90,6 +109,7 @@ def parse(argv=None):
     ap.add_argument("--games", type=int, default=2048); ap.add_argument("--eval-every", type=int, default=10); ap.add_argument("--eval-games", type=int, default=512)
     ap.add_argument("--lr", type=float, default=3e-5, help="the main's learning rate")
     ap.add_argument("--ema", type=float, default=0.99)
+    ap.add_argument("--char-exploiters", nargs="*", default=[], help="character names: exploiters attack one of these at a time; none: the whole main")
     ap.add_argument("--trainer", nargs=argparse.REMAINDER, default=[], help="everything after this goes to every stage (--hub, --workers, --precision, --oracle-from ...)")
     ap.add_argument("--out", required=True)
     return ap.parse_args(argv)
@@ -133,6 +153,8 @@ def main(argv=None):
         cur, win, hist = "", None, []
     if not st:
         cur, win = first_exploiter(a, r); hist = [win] if cur else []
+    ckey = yomidb.exploit_key(a.out, "loop-chars"); cs = yomidb.load_exploit(ckey); char_of, attacked = {k: int(v) for k, v in (cs.get("snaps") or {}).items()}, [int(x) for x in cs.get("hist") or []]
+    names = char_names() if a.char_exploiters else []; chars = [names.index(c) for c in a.char_exploiters]
     joined = [p for p in (os.path.join(stage(ex_name(k)), "snapshot.pt") for k in range(1, turns + 1)) if os.path.exists(p)]
     save = lambda **k: yomidb.save_exploit(key, {"cont": cur, "win_rate": win, "hist": hist[-12:], "gen": gen, "chunks": turns, "round": r, "snaps": used, **k})
 
@@ -148,9 +170,19 @@ def main(argv=None):
             gen += 1; start = new_start(a, r, gen, used, joined); hist = []
             if start != a.init:
                 used[os.path.dirname(start)] = 1.0
-        L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), "--field", f"target={a.init}", "--iters", str(a.turn_iters),
+        char = char_of.get(folder(cur)) if cur and who != "new" else None
+        if chars and (who == "new" or turns == 0 or char is None):   # a run starts here: the exploiter is new, or the main has trained since its last turn
+            own = sorted((q for q in a.pool if is_exploiter(q) and folder(q).startswith(folder(a.out + "/x") + "/")), reverse=True)   # this island's own exploiters, newest first
+            seen = [p for p in dict.fromkeys([cur, *own, *reversed([q for q in a.pool if is_exploiter(q)])]) if p][:4] or [a.init]
+            rates = weakest(a.init, seen, chars, 74_000_000 + r * 10_000 + turns); char = pick_char(rates, attacked); attacked.append(char); hist = []
+            print(f"round {r}: the exploiter attacks {names[char]}; {len(seen)} exploiters win against each: " + ", ".join(f"{names[c]} {v:.3f}" for c, v in rates), flush=True)
+        elif not chars and char is not None:   # switched off again: the exploiter goes on against the whole main
+            char, hist = None, []
+        L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), *(["--opp-char", str(char)] if char is not None else []), "--field", f"target={a.init}", "--iters", str(a.turn_iters),
                "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games // 2), "--field-games", str(a.eval_games)], out)
-        cur = os.path.join(out, "last.pt"); win = win_rates(a.init, [cur], a.turn_games, 72_000_000 + r * 10_000 + turns)[cur]
+        cur = os.path.join(out, "last.pt"); win = win_rates(a.init, [cur], a.turn_games, 72_000_000 + r * 10_000 + turns, None if char is None else {cur: char})[cur]
+        if char is not None:
+            char_of[folder(cur)] = char; yomidb.save_exploit(ckey, {"snaps": char_of, "hist": attacked[-12:]})
         if win >= loop_rule.GOAL:
             shutil.copy(cur, os.path.join(out, "snapshot.pt")); hist = [win]   # the main's turn: its run starts here
         else:
@@ -160,16 +192,17 @@ def main(argv=None):
         return
 
     log = L.RunLog(a.out, config=vars(a), game="full"); row = {}
+    pool = list(dict.fromkeys([a.init, *a.pool, *joined])); fixed = [f"{p}={char_of[folder(p)]}" for p in pool if folder(p) in char_of]
     out = stage("reader-main"); pf = a.out.rstrip("/\\") + ".reader-args"
     extra = open(pf).read().split() if os.path.exists(pf) else ["--no-critic", "--dormant-every", "50"]
     L.run(["--init", a.init, *size, *extra, "--magnet", a.init, "--lr", str(a.lr), "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-uniform", "0",
            "--group-mix", a.group_mix, "--group-picks", a.group_picks, "--elite-list", a.elite_list, "--group-exploiters", *(["--group-own", *a.group_own] if a.group_own else []),
-           "--stop-main", str(loop_rule.GOAL), "--eval-scale", "--pool", *dict.fromkeys([a.init, *a.pool, *joined]), "--field", *FIELD, "--iters", str(a.turn_iters),
+           "--stop-main", str(loop_rule.GOAL), "--eval-scale", *(["--own-chars", *fixed] if fixed else []), "--pool", *pool, "--field", *FIELD, "--iters", str(a.turn_iters),
            "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games)], out)
     adopt_ema(out)
     before = win; best = os.path.join(out, "best.pt")
     if cur:
-        win = win_rates(best, [cur], a.turn_games, 73_000_000 + r * 10_000)[cur]
+        win = win_rates(best, [cur], a.turn_games, 73_000_000 + r * 10_000, {cur: char_of[folder(cur)]} if folder(cur) in char_of else None)[cur]
         hist = hist + [win] if win >= loop_rule.GOAL else [win]   # below half: the exploiter's turn, its run starts here
     save()
     pts = L.rows(out); ev = [x for x in pts if "field_mean" in x]; end = [x for x in pts if "loop_open" in x]
@@ -182,6 +215,11 @@ def main(argv=None):
     fmt = lambda x: "-" if x is None else f"{x:.3f}"
     print(f"round {r}: main trained {row['loop_main_iters']} iterations; the exploiter won {fmt(before)} before, {fmt(win)} after; {row.get('loop_main_open')} exploiters still win against it  "
           f"[{row['round_seconds'] / 60:.0f} min]", flush=True)
+
+
+def char_names():
+    """The full game's character names by number (not through dashboard.py: pinned.py would then smoke-test every dashboard edit)."""
+    return json.load(open("data/full/vocab.json", encoding="utf-8"))["characters"]
 
 
 def ex_name(k):

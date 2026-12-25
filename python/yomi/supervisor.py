@@ -272,8 +272,13 @@ class Supervisor:
         pool = registry.pool_for(I, n, record=not self.dry)
         if registry.ISLANDS[I].get("loop"):   # 2026-12-24 (Cale): the alternating loop; its stages end when they have trained enough
             par = registry.history_dirs(I)
+            try:   # 2026-12-25: data/full/CHAREXP names the island and the characters its exploiters attack one at a time ("U BalBasBeta Troq ..."); without the file they attack the whole main
+                ce = open(f"{F}/CHAREXP").read().split()
+            except OSError:
+                ce = []
+            ce = ce[1:] if ce[:1] == [I] else []
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
-                    *(["--group-own", *par] if par else []), "--out", T,
+                    *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), "--out", T,
                     "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", "2515", "--belief-aux", "0.5"]
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"

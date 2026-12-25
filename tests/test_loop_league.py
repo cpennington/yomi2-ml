@@ -26,7 +26,8 @@ def test_whose_turn():
 
 class Loop:
     """The loop with the trainer and the games replaced: beat(exploiter path, main path) gives the measured win rate."""
-    def __init__(self, tmp, beat):
+    def __init__(self, tmp, beat, extra=()):
+        self.extra = list(extra)
         self.tmp, self.beat, self.state, self.calls, self.logged, self.main = str(tmp), beat, {}, [], [], "m/r00-reader-main/best.pt"
 
     def turn(self, rnd):
@@ -46,11 +47,11 @@ class Loop:
         old = LL.L.run, LL.L.rows, LL.L.RunLog, LL.win_rates, yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit, yomidb.exploit_key
         LL.L.run, LL.L.RunLog = run, Log
         LL.L.rows = lambda o: [dict(step=500, field_mean=0.7, vs_hard=0.8, loop_open=2, loop_value=0.5, loop_worst=0.51)]
-        LL.win_rates = lambda t, nets, g, s: {p: me.beat(p, t) for p in nets}
+        LL.win_rates = lambda t, nets, g, s, chars=None: {p: me.beat(p, t, chars[p]) if chars and p in chars else me.beat(p, t) for p in nets}
         yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit = (lambda k: dict(me.state.get(k, {}))), (lambda k, v: me.state.__setitem__(k, v)), (lambda *a: None)
         yomidb.exploit_key = lambda o, n: o + "/" + n
         try:
-            LL.main(["--init", self.main, "--round", str(rnd), "--pool", self.main, "--elite-list", "e.json", "--out", "isl", "--trainer", "--hub", "--cap-loss"])
+            LL.main(["--init", self.main, "--round", str(rnd), "--pool", self.main, "--elite-list", "e.json", "--out", "isl", *self.extra, "--trainer", "--hub", "--cap-loss"])
             assert LL.L.TRAINER_EXTRA == ["--hub", "--cap-loss"]
         finally:
             LL.L.run, LL.L.rows, LL.L.RunLog, LL.win_rates, yomidb.load_exploit, yomidb.save_exploit, yomidb.record_exploit, yomidb.exploit_key = old
@@ -165,3 +166,30 @@ def test_the_loop_islands_pool_and_iterations_come_from_the_parents():
         assert "--group-own" in sup.round_cmd("T", 9) and "loop_league" not in sup.round_cmd("T", 9)[1]
     finally:
         R.sealed_paths, R.guests, R.refresh = keep; R.use_fixture(); R._cache["t"] = 0.0
+
+
+def test_the_character_attacked_next_is_the_weakest_that_was_not_attacked_lately():
+    r = [(12, 0.7), (3, 0.6), (5, 0.55), (7, 0.5), (9, 0.4)]
+    assert LL.pick_char(r, []) == 12 and LL.pick_char(r, [12]) == 3 and LL.pick_char(r, [12, 3]) == 5 and LL.pick_char(r, [12, 3, 5]) == 12
+    assert LL.pick_char([(4, 0.5)], [4]) == 4
+
+
+def test_single_character_exploiters(tmp_path, monkeypatch=None):
+    old = LL.char_names; LL.char_names = lambda: ["Aa", "Bb", "Cc", "Dd"]
+    try:
+        wins = {"r01-reader-exploiter": 0.45, "r01-league-exploiter2": 0.60}
+        def beat(p, t, c=None):
+            f = p.replace("\\", "/").split("/")[1]
+            if c is None: return 0.4
+            if "r01-reader-main" in t: return 0.3 + 0.01 * c
+            return wins.get(f, 0.4 + 0.01 * c)
+        lo = Loop(tmp_path, beat, ["--char-exploiters", "Bb", "Dd"]); oc = lambda a: a[a.index("--opp-char") + 1]
+        n1, a1 = lo.turn(1); assert n1 == "r01-reader-exploiter" and oc(a1) == "3", "the weakest of the named ones"
+        n2, a2 = lo.turn(1); assert n2 == "r01-league-exploiter2" and oc(a2) == "3", "it goes on with the same character until the main trains"
+        n3, a3 = lo.turn(1); assert n3 == "r01-reader-main" and "--opp-char" not in a3
+        i = a3.index("--own-chars"); assert a3[i + 1].replace("\\", "/") == "isl/r01-league-exploiter2/snapshot.pt=3" and a3[i + 2] == "--pool"
+        assert abs(lo.logged[-1]["loop_win_after"] - 0.33) < 1e-9, "measured against that character"
+        n4, a4 = lo.turn(2); assert n4 == "r02-reader-exploiter" and oc(a4) == "1", "then the other one"
+        lo.extra = []; n5, a5 = lo.turn(2); assert "exploiter" in n5 and "--opp-char" not in a5, "switched off again"
+    finally:
+        LL.char_names = old

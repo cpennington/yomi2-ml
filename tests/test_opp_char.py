@@ -33,3 +33,10 @@ def test_the_plan_carries_the_option():
 def test_scores_follow_the_seat():
     from char_read import scores
     assert scores([[dict(seed=2, winner=1), dict(seed=1, winner=0)], [dict(seed=5, winner=1), dict(seed=6, winner=-1)]]) == [1.0, 0.0, 1.0, 0.5]
+
+
+def test_the_learners_own_character_against_one_pool_net():
+    from full_stream import own_force
+    own = {os.path.normcase(os.path.abspath("a/snapshot.pt")): 12}
+    assert own_force(own, "a/snapshot.pt", 0) == ("--c0 12",) and own_force(own, "a/snapshot.pt", 1) == ("--c1 12",)
+    assert own_force(own, "b/snapshot.pt", 0) == () and own_force({}, "a/snapshot.pt", 0) == () and own_force(None, "a/snapshot.pt", 1) == ()

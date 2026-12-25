@@ -124,6 +124,12 @@ def opp_force(a, seat):
     return () if a.opp_char is None else (f"--c{1 - seat} {a.opp_char}",)
 
 
+def own_force(own, o, seat):
+    """--own-chars: the engine option that gives the learner (in seat) its character against the pool net o, as a tuple to append. own: {normalized path: character}. Pure."""
+    c = own.get(os.path.normcase(os.path.abspath(o))) if own else None
+    return () if c is None else (f"--c{seat} {c}",)
+
+
 def check_opp_char(a):
     if a.opp_char is not None and (a.league_frac > 0 or a.group_mix or a.hard_frac > 0 or a.pool_frac < 1):
         raise SystemExit("--opp-char: only with --pool-frac 1 and no league, group mix or Hard AI games")
@@ -347,6 +353,9 @@ class Trainer:
         if a.group_mix and a.elite_list and os.path.exists(a.elite_list):   # 2026-12-19: the elite group of --group-mix
             import json as _json
             self.elite = {os.path.normcase(os.path.abspath(m["path"])) for m in _json.load(open(a.elite_list))["members"]}
+        self.own_chars = {os.path.normcase(os.path.abspath(k)): int(v) for k, v in (x.rsplit("=", 1) for x in a.own_chars)}
+        if self.own_chars and not a.group_mix:
+            raise SystemExit("--own-chars: only with --group-mix")
         if a.league_weights:
             self.fixed_w = {(k if k == "builtin" else os.path.normcase(os.path.abspath(k))): float(v)
                             for k, v in json.load(open(a.league_weights)).items()}
@@ -652,7 +661,7 @@ class Trainer:
             used += int(per.sum())
             for pi, n_o in zip(picks, per):
                 for seat in (0, 1):
-                    groups.append(("net", "net", seat, int(n_o) // 2, members[pi], "net vs past net", 1.3))
+                    groups.append(("net", "net", seat, int(n_o) // 2, members[pi], "net vs past net", 1.3) + own_force(getattr(self, "own_chars", None), members[pi], seat))
         groups.insert(0, ("net", "net", None, max(0, games - used), None, "net vs net", 1.0))   # self-play takes the remainder
         for seat in (0, 1):
             if n_hard:
