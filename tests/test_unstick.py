@@ -12,6 +12,9 @@ def test_only_rate_pull_and_seed_change():
     assert a[a.index("--group-mix") + 1] == "v-group_mix" and "--no-critic" not in a and "--hub" in a and not any(x.startswith("--stop") for x in a)
     assert a[a.index("--group-own") + 1:a.index("--field")] == ["d/U", "d/T"]
     assert a[a.index("--pool") + 1:] == ["d/U/r01-main/best.pt", "p/a.pt", "--out", "data/full/exp/x"]
+    b = argv(c, "x2", 1e-4, 0.0, 2, 50, start="data/full/exp/x/ema.pt")   # the arm's next turn
+    assert b[:4] == ["--init", "data/full/exp/x/ema.pt", "--magnet", "data/full/exp/x/ema.pt"]
+    assert b[b.index("--pool") + 1:] == ["data/full/exp/x/ema.pt", "d/U/r01-main/best.pt", "p/a.pt", "--out", "data/full/exp/x2"]
 
 
 def test_rates_count_each_exploiter_once():

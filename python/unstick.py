@@ -15,16 +15,16 @@ SAME = ["games", "workers", "hidden", "layers", "ema", "gae_lambda", "magnet_eve
 FLAGS = ["no_critic", "cap_loss", "eval_scale", "group_exploiters", "char_adapters", "hub"]
 
 
-def argv(c, name, lr, alpha, seed, iters, eval_every=None, eval_games=None):
-    """full_stream.py's arguments for an arm; c: the stuck stage's stored config. Pure."""
-    init = c["out"].replace("\\", "/") + "/best.pt"
+def argv(c, name, lr, alpha, seed, iters, eval_every=None, eval_games=None, start=None):
+    """full_stream.py's arguments for an arm; c: the stuck stage's stored config; start: another net to go on from (the arm's last turn), which then also is what the pull is toward. Pure."""
+    stuck = c["out"].replace("\\", "/") + "/best.pt"; init = start or stuck
     c = {**c, **({"eval_every": eval_every} if eval_every else {})}
     a = ["--init", init, "--magnet", init, "--lr", str(lr), "--alpha", str(alpha), "--seed", str(seed), "--iters", str(iters), "--eval-games", str(eval_games or c["eval_games"])]
     for k in SAME:
         a += ["--" + k.replace("_", "-"), str(c[k])]
     a += ["--" + k.replace("_", "-") for k in FLAGS if c[k]]
     own = list(dict.fromkeys([os.path.dirname(c["out"].replace("\\", "/")), *c["group_own"]]))
-    return a + ["--group-own", *own, "--field", *c["field"], "--pool", *dict.fromkeys([init, *(p.replace("\\", "/") for p in c["pool"])]), "--out", f"data/full/exp/{name}"]
+    return a + ["--group-own", *own, "--field", *c["field"], "--pool", *dict.fromkeys([init, stuck, *(p.replace("\\", "/") for p in c["pool"])]), "--out", f"data/full/exp/{name}"]
 
 
 def missing(cmd):
@@ -55,9 +55,9 @@ def stage_config(d):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["train", "report"]); ap.add_argument("names", nargs="+")
     ap.add_argument("--lr", type=float, default=3e-5); ap.add_argument("--alpha", type=float, default=0.1); ap.add_argument("--seed", type=int, default=1); ap.add_argument("--iters", type=int, default=500)
-    ap.add_argument("--eval-every", type=int); ap.add_argument("--eval-games", type=int); ap.add_argument("--dry", action="store_true"); a = ap.parse_args()
+    ap.add_argument("--start", help="go on from this net instead of the stuck one (the next turn of an arm)"); ap.add_argument("--eval-every", type=int); ap.add_argument("--eval-games", type=int); ap.add_argument("--dry", action="store_true"); a = ap.parse_args()
     if a.what == "train":
-        n = a.names[0]; cmd = argv(stage_config(STUCK), n, a.lr, a.alpha, a.seed, a.iters, a.eval_every, a.eval_games)
+        n = a.names[0]; cmd = argv(stage_config(STUCK), n, a.lr, a.alpha, a.seed, a.iters, a.eval_every, a.eval_games, a.start)
         gone = missing(cmd)
         if gone:
             sys.exit(f"missing nets: {gone}")

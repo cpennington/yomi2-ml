@@ -1404,3 +1404,15 @@ Tags: job 0418qb3-even-looser, jobs 0418qc to 0418qf (new target); investigation
 Three arms from U r1's main as before: 3e-5 with 0.01, seed 2; 3e-5 with 0.003; 3e-5 with no pull. Same games and panel.
 Prediction: seed 2 repeats: at least 0.08 more than the 3e-5/0.1 arms against the four it met, at least 0.02 more against the two it never met, sealed at most 0.01 lower. Below 0.01 little is left: 0.003 and 0 each gain less than 0.015 more against those met, and with no pull the sealed score falls by more than 0.01. A looser arm replaces 0.01 as the candidate only if it gains more against both groups and its sealed score is not lower by more than 0.01.
 Changed before they started: 0418qc and 0418qe now attack the 3e-5/0.01 net (runs eh-u1a001-from-e-s1 and eh-u1a001-from-f-s1). Measure and thresholds as in part 2 of 0418qb-loose-pull.
+Result (2026-12-25): seed 2 repeats (0.536 against the four it met, 0.547 against the two it never met, sealed 0.649). The prediction that little is left below 0.01 failed: 0.003 gives 0.574 / 0.560 / 0.656 and no pull 0.604 / 0.566 / 0.656, with 0.01 at 0.534 / 0.546 in the same games. By the rule above, no pull is the candidate. docs/results/2026-12-25-even-looser.md
+
+## 2026-12-25: no pull over several turns (job 0418qd2-turns-in-a-row)
+Tags: python/unstick.py (--start), jobs 0418qd2-turns-in-a-row, 0418qc to 0418qf (new target); investigation bigger-steps; no change to any island
+
+Over one turn less pull was better at every step. The pull exists for the long run, though: without it self-play can run in circles (beat today's opponents, lose to yesterday's), and one turn of 500 iterations is too short to show that.
+
+### Hypothesis for 0418qd2-turns-in-a-row
+The seed-1 nets with no pull and with 0.01 (rate 3e-5) each go on for three more turns of 500 iterations, each turn from the last one's average net, with U r1's pool. Every turn's net plays the six exploiters and the panel.
+Prediction: both keep gaining against those they met, no pull faster. No pull is unsafe over turns if its fourth turn is more than 0.01 below its best earlier turn against the two it never met or on the sealed score, or its win rate against any one exploiter falls by more than 0.02 from one turn to the next. If that happens and 0.01 does not show it, 0.01 is the candidate.
+Limit: the pool gets no new exploiters here, as it would in the loop, so late turns can level off because nothing is left to learn.
+Changed before they started: 0418qc and 0418qe attack the no-pull net (runs eh-u1a0-from-e-s1, eh-u1a0-from-f-s1). Measure and thresholds as in part 2 of 0418qb-loose-pull.
