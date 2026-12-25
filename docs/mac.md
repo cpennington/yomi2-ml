@@ -33,7 +33,7 @@ If macOS says it cannot check the files (they were not made by a registered Appl
 
 First result (2026-12-25, M4 Max, 12+4 CPU cores, 40 GPU cores, macOS 27.2, PyTorch 2.15): all checks passed, all 400 engine games as on the desktop.
 Alone, play took 3.9 s (16 workers, nearly all of it the hub's networks on the CPU) and the update 3.5 s (bf16; fp32 4.0 s). Side by side an iteration
-took 5.3 s at first and about 8 s after two minutes, probably heat: 24% of the desktop on exploiter runs, so exploiters only.
+took 5.3 s at first and about 8 s after two minutes, heat or a tool scanning the 180 MB each iteration writes to disk (not settled): 24% of the desktop on exploiter runs, so exploiters only.
 
 ## Exploiter jobs
 
