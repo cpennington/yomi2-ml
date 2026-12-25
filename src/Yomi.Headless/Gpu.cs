@@ -231,7 +231,7 @@ public static unsafe class Cuda
 /// fp32 like torch's default (no TF32). Input rows arrive sparse (CSR); output per row is NA logits and the raw
 /// value (before tanh), copied back to the host for masking and sampling.
 /// </summary>
-public sealed unsafe class GpuMlp : IDisposable
+public sealed unsafe class GpuMlp : HubNet
 {
     const string Src = @"
 extern ""C"" __global__ void scatter(const int* rowptr, const int* col, const float* val, float* x, int n, int nf) {
@@ -295,8 +295,6 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     for (int i = threadIdx.x; i < w; i += 256) { float v = (yr[i] - mean) * inv * g[i] + be[i]; yr[i] = v > 0.f ? v : 0.f; }
 }";
     static IntPtr fScatter, fBias, fGather, fAct, fAdMask, fBiasLn, fAddScale;
-    /// <summary>An ensemble (2026-12-17): the other nets whose output logits and value are averaged with this net's (the mean of the logits is the normalized geometric mean of the move probabilities).</summary>
-    public List<GpuMlp> Extra;
     readonly IntPtr stream, blas;
     readonly int nf, na, maxRows;
     readonly List<(IntPtr w, IntPtr b, int inF, int outF)> layers = new();
@@ -314,7 +312,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     IntPtr dX, dH0, dH1, dOut, dRow, dCol, dVal, hOut;
     int capNnz;
 
-    public int Features => nf; public int Actions => na; public int MaxRows => maxRows;
+    public override int Features => nf; public override int Actions => na; public override int MaxRows => maxRows;
 
     public GpuMlp(Dictionary<string, (int[] shape, float[] data)> sd, int maxRows, IntPtr stream, IntPtr blas, string arch)
     {
@@ -370,7 +368,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
 
     /// <summary>(hidden layers, body index stride): a net with LayerNorm (python Net(ln=True)) has body Linear, LayerNorm, ReLU
     /// per layer (stride 3, body.1.weight is a vector), one without Linear, ReLU (stride 2).</summary>
-    static (int layers, int stride) BodyShape(Dictionary<string, (int[] shape, float[] data)> sd)
+    internal static (int layers, int stride) BodyShape(Dictionary<string, (int[] shape, float[] data)> sd)
     {
         int stride = sd.TryGetValue("body.1.weight", out var w1) && w1.shape.Length == 1 ? 3 : 2, L = 0;
         while (sd.ContainsKey($"body.{stride * L}.weight")) L++;
@@ -379,7 +377,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
 
     /// <summary>The LayerNorm group widths of a net's weights: the ln_groups tensor of a widened net (python nets.widen_ln), else
     /// one group of the whole width.</summary>
-    static int[] LnGroups(Dictionary<string, (int[] shape, float[] data)> sd, int hidden)
+    internal static int[] LnGroups(Dictionary<string, (int[] shape, float[] data)> sd, int hidden)
     {
         if (!sd.TryGetValue("ln_groups", out var g)) return [hidden];
         var r = new int[g.data.Length]; for (int k = 0; k < r.Length; k++) r[k] = (int)Math.Round(g.data[k]);
@@ -389,7 +387,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
 
     /// <summary>New weights of the same shapes copied into this net's buffers (so graphs recorded with it stay valid).
     /// False if a shape differs.</summary>
-    public bool TryLoad(Dictionary<string, (int[] shape, float[] data)> sd)
+    public override bool TryLoad(Dictionary<string, (int[] shape, float[] data)> sd)
     {
         var (L, stride) = BodyShape(sd);
         if (L != layers.Count || (stride == 3) != (lns.Count > 0)) return false;
@@ -452,7 +450,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
 
     /// <summary>Forward n rows given in CSR form (rowptr has n + 1 entries). Returns a host span of n x (na + 1):
     /// logits then the raw value per row (valid until the next call).</summary>
-    public float* Forward(int n, int[] rowptr, int[] col, float[] val)
+    public override float* Forward(int n, int[] rowptr, int[] col, float[] val)
     {
         var o = Enqueue(n, rowptr, col, val); Cuda.Sync(stream); return o;
     }
@@ -496,7 +494,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         if (Extra != null)
         {
             long tot = (long)n * (na + 1);
-            foreach (var m in Extra) { IntPtr o = m.EnqueueGather(n, rowptr, col16, val, idx, limit); AddScale(dOut, o, tot, 1f, 1f); }
+            foreach (GpuMlp m in Extra) { IntPtr o = m.EnqueueGather(n, rowptr, col16, val, idx, limit); AddScale(dOut, o, tot, 1f, 1f); }
             AddScale(dOut, dOut, tot, 1f / (Extra.Count + 1), 0f);
         }
         return dOut;
@@ -555,7 +553,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         Cuda.Launch(fBias, (uint)((tot + 255) / 256), 256, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3), (IntPtr)(&a4));
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         if (Extra != null) foreach (var m in Extra) m.Dispose();
         foreach (var (w, b, _, _) in layers) { Cuda.Free(w); Cuda.Free(b); }

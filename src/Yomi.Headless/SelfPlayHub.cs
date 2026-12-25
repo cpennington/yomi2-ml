@@ -18,6 +18,7 @@ namespace Yomi.Headless;
 ///   -> {"results": [[spec, game, seed, winner, turns, c0, c1, g0, g1], ...], "rows": n, "prof": {...}}
 ///   {"cmd": "forward", "weights": "w.bin", "input": "x.bin", "out": "y.bin"}   (test: logits and raw value)
 ///   {"cmd": "quit"}
+/// The networks run on an NVIDIA GPU, or on the CPU (CpuNet.cs) on a Mac or with --backend cpu / YOMI_HUB_BACKEND=cpu.
 /// Weights files: see GpuMlp.ReadWeights. A net is reloaded when its token changes.
 /// Remote workers: with YOMI_HUB_LISTEN (or data/remote-workers.txt) the hub also takes game workers on other PCs
 /// (remote-workers, see docs/remote-workers.md), with local backup copies of their last jobs.
@@ -80,9 +81,9 @@ public static unsafe partial class SelfPlayHub
     /// <summary>A batch in flight: its frames, rows per net, GPU buffers and the event that marks it done.</summary>
     sealed class Slot(HubBatch hb)
     {
-        public readonly HubBatch Hb = hb; public readonly IntPtr Ev = Cuda.Event();
+        public readonly HubBatch Hb = hb; public readonly IntPtr Ev = hb.Cpu ? IntPtr.Zero : Cuda.Event();
         // timing events of a sampled batch (every 16th): before the upload, after it, after the download
-        public readonly IntPtr T0 = Cuda.TimedEvent(), T1 = Cuda.TimedEvent(), T2 = Cuda.TimedEvent(); public bool Timed;
+        public readonly IntPtr T0 = hb.Cpu ? IntPtr.Zero : Cuda.TimedEvent(), T1 = hb.Cpu ? IntPtr.Zero : Cuda.TimedEvent(), T2 = hb.Cpu ? IntPtr.Zero : Cuda.TimedEvent(); public bool Timed;
         public readonly List<(W w, Frame f, Exception e)> Batch = new(); public readonly List<int> FBase = new();
         public List<(int fi, int r)>[] RowsOf; public int[] NetOff; public int NLearn; public readonly List<Rows> Dst = new();
         public void Reset(int nn)
@@ -92,6 +93,7 @@ public static unsafe partial class SelfPlayHub
     }
 
     static int NF, NA;
+    static bool cpu;   // the networks run on the CPU (CpuMlp), not on an NVIDIA GPU
     static readonly ConcurrentQueue<string> workerProfiles = new();
     static readonly List<W> idle = new();
     static string exe;
@@ -100,17 +102,21 @@ public static unsafe partial class SelfPlayHub
     public static int Run(IReadOnlyDictionary<string, string> opts, string repoRoot)
     {
         exe = Environment.ProcessPath;
-        var stdout = Console.Out; Console.SetOut(Console.Error);
-        Cuda.Load(opts.GetValueOrDefault("cuda", Cuda.DefaultDir(repoRoot)));
-        var stream = Cuda.Stream(); var blas = Cuda.Blas(stream);
+        var stdout = replies = Console.Out; Console.SetOut(Console.Error);
+        string backend = opts.GetValueOrDefault("backend", Environment.GetEnvironmentVariable("YOMI_HUB_BACKEND") is { Length: > 0 } be ? be : "auto");
+        if (backend is not ("auto" or "cpu" or "cuda")) throw new ArgumentException("backend " + backend + ": auto, cuda or cpu");
+        cpu = backend == "cpu" || (backend == "auto" && OperatingSystem.IsMacOS());
+        IntPtr stream = IntPtr.Zero, blas = IntPtr.Zero;
+        if (!cpu) { Cuda.Load(opts.GetValueOrDefault("cuda", Cuda.DefaultDir(repoRoot))); stream = Cuda.Stream(); blas = Cuda.Blas(stream); }
         // the NVRTC target: --arch, YOMI_CUDA_ARCH, else from the device (compute_120 on an RTX 50xx, compute_75 on a GTX 16xx)
         string arch = opts.GetValueOrDefault("arch", Environment.GetEnvironmentVariable("YOMI_CUDA_ARCH") ?? "auto");
-        if (arch == "auto") arch = Cuda.DeviceArch();
-        Log($"GPU target {arch}");
-        var nets = new Dictionary<string, (string token, GpuMlp net)>();
+        if (arch == "auto" && !cpu) arch = Cuda.DeviceArch();
+        Log(cpu ? $"networks on the CPU ({CpuBlas.Name})" : $"GPU target {arch}");
+        var nets = new Dictionary<string, (string token, HubNet net)>();
         { var w = Spawn(); NF = w.nf; NA = w.na; idle.Add(w.w); }   // learn the encoder's sizes
         StartListener(repoRoot);
-        var slots = new[] { new Slot(new HubBatch(NA, stream, arch)), new Slot(new HubBatch(NA, stream, arch)) };
+        Slot NewSlot() => new(cpu ? new HubBatch(NA) : new HubBatch(NA, stream, arch));
+        var slots = new[] { NewSlot(), NewSlot() };
         stdout.WriteLine(JsonSerializer.Serialize(new { ready = true, features = NF, actions = NA })); stdout.Flush();
         string line;
         while ((line = Console.In.ReadLine()) != null)
@@ -137,6 +143,7 @@ public static unsafe partial class SelfPlayHub
     static readonly List<W> remoteIdle = new();   // connected and between calls (lock it)
     static int remoteRefused;
 
+    static TextWriter replies;   // stdout, which carries only replies (and rows, with rows_pipe)
     static void Log(string s) => Console.Error.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} selfplay-hub: {s}");
 
     /// <summary>With YOMI_HUB_LISTEN=host:port (e.g. 0.0.0.0:7788), accepts remote workers; YOMI_HUB_TOKEN is their
@@ -270,7 +277,7 @@ public static unsafe partial class SelfPlayHub
         var rowptr = new int[n + 1]; for (int i = 0; i <= n; i++) rowptr[i] = r.ReadInt32();
         var col = new int[rowptr[n]]; for (int i = 0; i < col.Length; i++) col[i] = r.ReadInt32();
         var val = new float[rowptr[n]]; for (int i = 0; i < val.Length; i++) val[i] = r.ReadSingle();
-        using var net = new GpuMlp(sd, n, stream, blas, arch);
+        using var net = NewNet(sd, n, stream, blas, arch);
         var o = net.Forward(n, rowptr, col, val);
         var sw = Stopwatch.StartNew(); for (int i = 0; i < 20; i++) net.Forward(n, rowptr, col, val);
         using var f = File.Create(c.GetProperty("out").GetString());
@@ -344,7 +351,10 @@ public static unsafe partial class SelfPlayHub
         w.In.Write(buf); w.In.Flush();
     }
 
-    static GpuMlp Net(Dictionary<string, (string token, GpuMlp net)> nets, string key, JsonElement spec, int maxRows,
+    static HubNet NewNet(Dictionary<string, (int[] shape, float[] data)> sd, int maxRows, IntPtr stream, IntPtr blas, string arch) =>
+        cpu ? new CpuMlp(sd, maxRows) : new GpuMlp(sd, maxRows, stream, blas, arch);
+
+    static HubNet Net(Dictionary<string, (string token, HubNet net)> nets, string key, JsonElement spec, int maxRows,
                       IntPtr stream, IntPtr blas, string arch)
     {
         string path = spec[0].GetString(), token = spec[1].GetString();
@@ -353,8 +363,8 @@ public static unsafe partial class SelfPlayHub
             if (nets.TryGetValue(key, out var old) && old.token == token && old.net.MaxRows >= maxRows) return old.net;
             if (old.net != null) { DropGraphs(old.net); old.net.Dispose(); }
             var files = path.Substring(4).Split('|');
-            var first = new GpuMlp(GpuMlp.Widen(GpuMlp.ReadWeights(files[0]), NF), maxRows, stream, blas, arch);
-            first.Extra = files.Skip(1).Select(f => new GpuMlp(GpuMlp.Widen(GpuMlp.ReadWeights(f), NF), maxRows, stream, blas, arch)).ToList();
+            var first = NewNet(GpuMlp.Widen(GpuMlp.ReadWeights(files[0]), NF), maxRows, stream, blas, arch);
+            first.Extra = files.Skip(1).Select(f => NewNet(GpuMlp.Widen(GpuMlp.ReadWeights(f), NF), maxRows, stream, blas, arch)).ToList();
             nets[key] = (token, first);
             return first;
         }
@@ -363,7 +373,7 @@ public static unsafe partial class SelfPlayHub
         var sd = GpuMlp.Widen(GpuMlp.ReadWeights(path), NF);
         if (have && e.net.TryLoad(sd)) { nets[key] = (token, e.net); return e.net; }   // same buffers: its graphs still hold
         if (e.net != null) { DropGraphs(e.net); e.net.Dispose(); }
-        var net = new GpuMlp(sd, maxRows, stream, blas, arch);
+        var net = NewNet(sd, maxRows, stream, blas, arch);
         nets[key] = (token, net);
         return net;
     }
@@ -375,7 +385,7 @@ public static unsafe partial class SelfPlayHub
     static readonly Dictionary<string, long> netUsed = new();
     static long netClock;
 
-    static void EvictNets(Dictionary<string, (string token, GpuMlp net)> nets, List<string> use)
+    static void EvictNets(Dictionary<string, (string token, HubNet net)> nets, List<string> use)
     {
         foreach (var key in use) netUsed[key] = ++netClock;
         int keep = KeepNets();
@@ -388,10 +398,10 @@ public static unsafe partial class SelfPlayHub
 
     // Recorded graphs: per net slot, net, padded row count, feature limit and greedy flag, one net's gather, layers,
     // head and sampling. They hold buffer addresses, so they go when a net or the batch buffers are replaced.
-    static readonly Dictionary<(HubBatch hb, GpuMlp net, int ni, int rows, int limit, bool greedy), IntPtr> graphs = new();
+    static readonly Dictionary<(HubBatch hb, HubNet net, int ni, int rows, int limit, bool greedy), IntPtr> graphs = new();
     static readonly Dictionary<HubBatch, int> graphsGen = new();
 
-    static void DropGraphs(GpuMlp net = null, HubBatch hb = null)
+    static void DropGraphs(HubNet net = null, HubBatch hb = null)
     {
         foreach (var k in graphs.Keys.Where(k => (net == null || k.net == net) && (hb == null || k.hb == hb)).ToList())
         { Cuda.GraphExecDestroy(graphs[k]); graphs.Remove(k); }
@@ -422,7 +432,7 @@ public static unsafe partial class SelfPlayHub
         CollectionsMarshal.SetCount(col, n0 + m); CollectionsMarshal.SetCount(val, n0 + m);
     }
 
-    static object Play(JsonElement c, Dictionary<string, (string token, GpuMlp net)> nets, Slot[] slots, IntPtr stream, IntPtr blas, string arch)
+    static object Play(JsonElement c, Dictionary<string, (string token, HubNet net)> nets, Slot[] slots, IntPtr stream, IntPtr blas, string arch)
     {
         var t0 = Stopwatch.StartNew();
         // Datadog APM (YOMI_DDTRACE=1, DdTrace.cs): this call is a span under the Python caller's, each worker job one under it
@@ -774,7 +784,7 @@ public static unsafe partial class SelfPlayHub
         // Batches in flight: with the pipeline on, the next batch is gathered and queued while the GPU works on the
         // last one (its workers wait for their actions; the others go on sending frames).
         int nn = mlp.Length;
-        bool pipe = Environment.GetEnvironmentVariable("YOMI_HUB_PIPE") == "1";   // timed no faster: off unless asked
+        bool pipe = !cpu && Environment.GetEnvironmentVariable("YOMI_HUB_PIPE") == "1";   // timed no faster: off unless asked
         bool useGraphs = Environment.GetEnvironmentVariable("YOMI_HUB_GRAPHS") != "0";
         foreach (var s in slots) s.Reset(nn);
         Slot pend = null; int cur = 0;
@@ -783,6 +793,7 @@ public static unsafe partial class SelfPlayHub
         long tSubmit = 0;
         double tWait = 0, tGpu = 0, tCpu = 0, tBuild = 0, tFill = 0, tUp = 0, tNetQ = 0, tPost = 0; var sw = Stopwatch.StartNew(); double tSetup = t0.Elapsed.TotalSeconds;
 
+        double[] cn0 = [CpuMlp.TFirst, CpuMlp.TLinear, CpuMlp.TRest, HubBatch.TSample];
         void Finish(Slot s)
         {
             var hb = s.Hb; var batch = s.Batch; var fbase = s.FBase;
@@ -928,7 +939,20 @@ public static unsafe partial class SelfPlayHub
             }
             decisions += total;
             s.NLearn = record ? rowsOf[0].Count : 0;
-            tFill += sw.Elapsed.TotalSeconds;
+            double tFill0 = sw.Elapsed.TotalSeconds; tFill += tFill0;
+            if (cpu)   // no GPU: the networks run here, in this thread's time, so nothing is ever in flight
+            {
+                if (total > 0)
+                {
+                    for (int ni = 0; ni < nn; ni++)
+                        if (rowsOf[ni].Count is int n and > 0) hb.CpuRun((CpuMlp)mlp[ni], n, ni, ni == 0 ? limit : 0, greedy);
+                    if (s.NLearn > 0) hb.CpuPack(s.NLearn, 0);
+                }
+                tGpu += sw.Elapsed.TotalSeconds - tFill0; sw.Restart();
+                Finish(s);
+                tPost += sw.Elapsed.TotalSeconds; tCpu += sw.Elapsed.TotalSeconds;
+                continue;
+            }
             s.Timed = total > 0 && batches % 16 == 0;
             if (s.Timed) { Cuda.EventRecord(s.T0, stream); tSubmit = Stopwatch.GetTimestamp(); }
             if (total > 0)
@@ -939,7 +963,7 @@ public static unsafe partial class SelfPlayHub
                 for (int ni = 0; ni < nn; ni++)   // all nets' passes and draws, then one wait
                 {
                     int n = rowsOf[ni].Count; if (n == 0) continue;
-                    int lim = ni == 0 ? limit : 0; var net = mlp[ni];
+                    int lim = ni == 0 ? limit : 0; var net = (GpuMlp)mlp[ni];
                     if (useGraphs)
                     {
                         int b = Bucket(n, Math.Min(net.MaxRows, hb.CapRows));
@@ -1006,7 +1030,16 @@ public static unsafe partial class SelfPlayHub
                 Put(rows.Key); Put(rows.Actor); Put(rows.Act); Put(rows.Lp); Put(rows.V); Put(rows.Nnz); Put(rows.Col); Put(rows.Val); Put(rows.Mask);
                 bw.Flush();
             }
-            if (c.TryGetProperty("rows_shm", out var shm) && shm.GetBoolean())
+            if (c.TryGetProperty("rows_pipe", out var rp) && rp.GetBoolean())
+            {
+                // Same bytes on stdout, ahead of the reply: a line {"rows_pipe": bytes}, then the bytes. Where there is no named shared memory (macOS), this keeps
+                // the 150 MB or more of every iteration off the disk.
+                shmBytes = 12L + 8L * nrows + 4L * nrows * 5 + 2L * rows.Col.Count + 4L * rows.Val.Count + rows.Mask.Count;
+                replies.WriteLine($"{{\"rows_pipe\": {shmBytes}}}"); replies.Flush();
+                using var fs = new BufferedStream(Console.OpenStandardOutput(), 1 << 20);
+                PutAll(fs);
+            }
+            else if (OperatingSystem.IsWindows() && c.TryGetProperty("rows_shm", out var shm) && shm.GetBoolean())   // named shared memory exists only on Windows; elsewhere the rows file
             {
                 // Same bytes as the rows file, in shared memory that hub.py maps by name (kept until the next call).
                 shmBytes = 12L + 8L * nrows + 4L * nrows * 5 + 2L * rows.Col.Count + 4L * rows.Val.Count + rows.Mask.Count;
@@ -1043,7 +1076,7 @@ public static unsafe partial class SelfPlayHub
         return new
         {
             results, model_rows = modelRows, swap_rows = swapRows, thin_rows = thinRows, learner_rows = learnerRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
-            prof = new { total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
+            prof = new { cpu_first = CpuMlp.TFirst - cn0[0], cpu_linear = CpuMlp.TLinear - cn0[1], cpu_rest = CpuMlp.TRest - cn0[2], cpu_sample = HubBatch.TSample - cn0[3], total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
                          worker_cpu = (Cpu() - cpu0).TotalSeconds,
                          gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,
                          gpu_wall_ms = nTimed > 0 ? 1000 * gWall / nTimed : 0, hub_cpu = (me.TotalProcessorTime - hubCpu0).TotalSeconds,

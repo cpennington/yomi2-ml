@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Yomi.Headless;
 
 /// <summary>
@@ -90,8 +92,17 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
         }
     }
 
-    static void Re<T>(ref T* h, ref IntPtr d, long count, long oldCount) where T : unmanaged
+    /// <summary>Buffers of a hub that runs its networks on the CPU (CpuMlp): plain memory, no device copies.</summary>
+    public HubBatch(int na) { this.na = na; mb = (na + 7) / 8; Cpu = true; }
+    public bool Cpu { get; }
+
+    void Re<T>(ref T* h, ref IntPtr d, long count, long oldCount) where T : unmanaged
     {
+        if (Cpu)
+        {
+            if (oldCount > 0) NativeMemory.AlignedFree(h);
+            h = (T*)NativeMemory.AlignedAlloc((nuint)(sizeof(T) * count), 64); return;
+        }
         if (oldCount > 0) { Cuda.FreeHost((IntPtr)h); Cuda.Free(d); }
         h = (T*)Cuda.MallocHost(sizeof(T) * count); d = Cuda.Malloc(sizeof(T) * count);
     }
@@ -160,8 +171,71 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
         if (bitRows > 0) Cuda.D2H((IntPtr)Bits, dBits, (long)bitRows * mb, stream);
     }
 
+    // ---- the same work without a GPU: the network, the draw and the packed masks, on the host buffers
+
+    /// <summary>Net ni's first n rows: the forward pass, then sample's pick, log-probability and value per row.</summary>
+    public void CpuRun(CpuMlp net, int n, int ni, int limit, bool greedy)
+    {
+        int* idx = Idx + (long)ni * capRows; float* o = net.Run(n, Row, Col, Val, idx, limit);
+        ulong seed = Prm[0], ctr = Prm[1 + ni]; long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        CpuBlas.Rows(n, (r0, r1) =>
+        {
+        for (int j = r0; j < r1; j++)
+        {
+            float* lg = o + (long)j * (na + 1); int g = idx[j]; byte* m = Mask + (long)g * na;
+            float mx = float.NegativeInfinity; int arg = -1;
+            for (int a = 0; a < na; a++) if (m[a] != 0 && lg[a] > mx) { mx = lg[a]; arg = a; }
+            V[g] = MathF.Tanh(lg[na]);
+            if (arg < 0) { Pick[g] = 0; Lp[g] = 0; continue; }   // nothing legal maps to an action: the worker picks
+            float z = 0; int pk = arg;
+            for (int a = 0; a < na; a++) if (m[a] != 0) z += MathF.Exp(lg[a] - mx);
+            if (!greedy)
+            {
+                float u = (float)Uniform(seed, ctr + (ulong)j) * z, acc = 0;
+                for (int a = 0; a < na; a++)
+                {
+                    if (m[a] == 0) continue;
+                    float p = MathF.Exp(lg[a] - mx); acc += p;
+                    if (p > 0 && acc >= u) { pk = a; break; }
+                }
+            }
+            Pick[g] = pk; Lp[g] = lg[pk] - mx - MathF.Log(z);
+        }
+        });
+        TSample += CpuMlp.Lap(ref t0);
+    }
+    /// <summary>Seconds since the start spent drawing actions on the CPU.</summary>
+    public static double TSample;
+
+    static double Uniform(ulong seed, ulong ctr)
+    {
+        ulong z = seed * 0x9E3779B97F4A7C15ul + ctr + 0x632BE59BD9B4E019ul;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ul; z = (z ^ (z >> 27)) * 0x94D049BB133111EBul; z ^= z >> 31;
+        return (z >> 11) * (1.0 / 9007199254740992.0);
+    }
+
+    /// <summary>As Pack.</summary>
+    public void CpuPack(int n, int ni)
+    {
+        int* idx = Idx + (long)ni * capRows;
+        for (int j = 0; j < n; j++)
+        {
+            byte* m = Mask + (long)idx[j] * na, o = Bits + (long)j * mb;
+            new Span<byte>(o, mb).Clear();
+            for (int a = 0; a < na; a++) if (m[a] != 0) o[a >> 3] |= (byte)(0x80 >> (a & 7));
+        }
+    }
+
     public void Dispose()
     {
+        if (Cpu)
+        {
+            if (capRows > 0) foreach (var p in new[] { (IntPtr)Row, (IntPtr)Mask, (IntPtr)Idx, (IntPtr)Pick, (IntPtr)Lp, (IntPtr)V, (IntPtr)Prm }) NativeMemory.AlignedFree((void*)p);
+            if (capNnz > 0) { NativeMemory.AlignedFree(Col); NativeMemory.AlignedFree(Val); }
+            if (capBits > 0) NativeMemory.AlignedFree(Bits);
+            capRows = capNnz = capBits = 0;
+            return;
+        }
         if (capRows > 0)
         {
             foreach (var p in new[] { (IntPtr)Row, (IntPtr)Mask, (IntPtr)Idx, (IntPtr)Pick, (IntPtr)Lp, (IntPtr)V, (IntPtr)Prm }) Cuda.FreeHost(p);

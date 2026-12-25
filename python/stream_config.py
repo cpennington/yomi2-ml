@@ -55,6 +55,7 @@ def build_parser():
                     help="decay of an exponential moving average of the weights, updated once per iteration and saved "
                          "as ema.pt beside last.pt (and at every eval); 0 = off. Scored only, never played in training")
     ap.add_argument("--clip", type=float, default=0.2)
+    ap.add_argument("--resume", action="store_true", help="keep <out>/state.pt (weights, optimizers, random state) at every eval and continue from it when it is there; for runs outside the run database (python/mac_run.py)")
     ap.add_argument("--alpha", type=float, default=0.1)
     ap.add_argument("--gae-lambda", type=float, default=1.0,
                     help="below 1: per-move credit by GAE over each player's decisions in a game, bootstrapped from the "

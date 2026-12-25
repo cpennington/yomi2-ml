@@ -1482,3 +1482,15 @@ Limits: one character, one start, one seed. It says nothing yet about whether tr
 
 What it shows about our own nets, at 1,025 combat cards from those games: T r14 and E r23 have the same favorite card in 0.494 of them (se 0.017), and 0.49 of the odds differ. Each is nearly sure of its card (it gives its own choices 0.76 on average), yet a third of what one plays is under 5% for the other. Where T r14 is at least 99% sure, E r23 has another favorite in 29%.
 So one net's low odds are weak evidence that a card is bad. In a replay review the score from the play-outs has to carry that, not the 5% line.
+
+### 2026-12-25: exploiters trained on a Mac
+Tags: exploiters only, nets: exp/mac-d43-from-e (first); no island or league net
+Commits: branch mac-port, up to fd23cb6 (docs/mac.md)
+Change: exploiter runs can also train on an Apple M4 Max. The recipe is that of scripts/exploit_headroom.sh. Different there: the hub's networks run on the CPU
+(Accelerate, fp32) instead of CUDA, the update runs on Metal in bf16 autocast, and full_stream runs with --resume (weights, optimizers and random state saved
+at every eval), so a run can span several sessions. Games and rules are the same: 400 test games ended in the desktop's states.
+Why: Cale's Mac adds exploiter runs beside the desktop, which trains the islands.
+Result: mac-d43-from-e (target D r43, start E r25, seed 1, 600 iterations, in three sessions, the engine updated between them) against the same run on the
+desktop, exp/eh-d-from-e. Mean win rate against the target at iterations 401 to 600: 47.4% on the Mac, 47.5% on the desktop; KL, entropy, belief gain and
+the win rate against Hard AI agree as well. One run each, so small differences would not show. About 4.7 s per iteration in the last session, 44% of the
+desktop.
