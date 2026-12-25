@@ -1415,6 +1415,7 @@ Over one turn less pull was better at every step. The pull exists for the long r
 The seed-1 nets with no pull and with 0.01 (rate 3e-5) each go on for three more turns of 500 iterations, each turn from the last one's average net, with U r1's pool. Every turn's net plays the six exploiters and the panel.
 Prediction: both keep gaining against those they met, no pull faster. No pull is unsafe over turns if its fourth turn is more than 0.01 below its best earlier turn against the two it never met or on the sealed score, or its win rate against any one exploiter falls by more than 0.02 from one turn to the next. If that happens and 0.01 does not show it, 0.01 is the candidate.
 Limit: the pool gets no new exploiters here, as it would in the loop, so late turns can level off because nothing is left to learn.
+Put off (2026-12-25): the first pair of new exploiters (0418qc, 0418qd, from E) wins 0.545 against the no-pull net and 0.496 against the control, so 0418qe and 0418qf, which decide on that, go first. This job is in queue/held; it comes back, or is changed to the 0.01 arm alone, after them.
 Changed before they started: 0418qc and 0418qe attack the no-pull net (runs eh-u1a0-from-e-s1, eh-u1a0-from-f-s1). Measure and thresholds as in part 2 of 0418qb-loose-pull.
 
 ## 2026-12-25: do successive exploiters find the same gaps? (job 0418qc2-successive-exploiters)
