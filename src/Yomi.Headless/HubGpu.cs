@@ -177,8 +177,10 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     public void CpuRun(CpuMlp net, int n, int ni, int limit, bool greedy)
     {
         int* idx = Idx + (long)ni * capRows; float* o = net.Run(n, Row, Col, Val, idx, limit);
-        ulong seed = Prm[0], ctr = Prm[1 + ni];
-        for (int j = 0; j < n; j++)
+        ulong seed = Prm[0], ctr = Prm[1 + ni]; long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        CpuBlas.Rows(n, (r0, r1) =>
+        {
+        for (int j = r0; j < r1; j++)
         {
             float* lg = o + (long)j * (na + 1); int g = idx[j]; byte* m = Mask + (long)g * na;
             float mx = float.NegativeInfinity; int arg = -1;
@@ -199,7 +201,11 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
             }
             Pick[g] = pk; Lp[g] = lg[pk] - mx - MathF.Log(z);
         }
+        });
+        TSample += CpuMlp.Lap(ref t0);
     }
+    /// <summary>Seconds since the start spent drawing actions on the CPU.</summary>
+    public static double TSample;
 
     static double Uniform(ulong seed, ulong ctr)
     {

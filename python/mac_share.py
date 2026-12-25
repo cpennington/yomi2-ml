@@ -18,8 +18,8 @@ def share():
 
 
 def send(root=ROOT, to=None):
-    """Copy every speed test, profile, error report and finished job the share lacks. Never raises: the result is safe here. Returns the names copied."""
-    files = sorted(glob.glob(os.path.join(root, "speedtest-*.json")) + glob.glob(os.path.join(root, "profile-*.json")) + glob.glob(os.path.join(root, "error-*.txt")) + glob.glob(os.path.join(root, "results", "*.zip")))
+    """Copy every speed test, tuning, profile, error report and finished job the share lacks. Never raises: the result is safe here. Returns the names copied."""
+    files = sorted(glob.glob(os.path.join(root, "speedtest-*.json")) + glob.glob(os.path.join(root, "profile-*.json")) + glob.glob(os.path.join(root, "error-*.txt")) + glob.glob(os.path.join(root, "tune-*.json")) + glob.glob(os.path.join(root, "results", "*.zip")))
     to = to or share(); sent = []
     if not to:
         if files and sys.platform == "darwin":

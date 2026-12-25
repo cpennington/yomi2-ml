@@ -793,6 +793,7 @@ public static unsafe partial class SelfPlayHub
         long tSubmit = 0;
         double tWait = 0, tGpu = 0, tCpu = 0, tBuild = 0, tFill = 0, tUp = 0, tNetQ = 0, tPost = 0; var sw = Stopwatch.StartNew(); double tSetup = t0.Elapsed.TotalSeconds;
 
+        double[] cn0 = [CpuMlp.TFirst, CpuMlp.TLinear, CpuMlp.TRest, HubBatch.TSample];
         void Finish(Slot s)
         {
             var hb = s.Hb; var batch = s.Batch; var fbase = s.FBase;
@@ -1075,7 +1076,7 @@ public static unsafe partial class SelfPlayHub
         return new
         {
             results, model_rows = modelRows, swap_rows = swapRows, thin_rows = thinRows, learner_rows = learnerRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
-            prof = new { total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
+            prof = new { cpu_first = CpuMlp.TFirst - cn0[0], cpu_linear = CpuMlp.TLinear - cn0[1], cpu_rest = CpuMlp.TRest - cn0[2], cpu_sample = HubBatch.TSample - cn0[3], total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
                          worker_cpu = (Cpu() - cpu0).TotalSeconds,
                          gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,
                          gpu_wall_ms = nTimed > 0 ? 1000 * gWall / nTimed : 0, hub_cpu = (me.TotalProcessorTime - hubCpu0).TotalSeconds,

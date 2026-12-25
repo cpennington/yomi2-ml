@@ -86,3 +86,13 @@ def test_a_failed_job_sends_the_end_of_its_log(tmp_path):
     finally:
         M.ROOT, M.PAUSE, S.share = old
     sent = list(desk.glob("error-*.txt")); assert len(sent) == 1 and "RuntimeError: boom" in sent[0].read_text()
+
+
+def test_tuning_keeps_the_default_unless_another_setting_is_clearly_faster(tmp_path):
+    import mac_run as M, mac_tune as T
+    s = T.settings(16)
+    assert s[0] == (4, 16) and len(s) == len(set(s)) and all(t >= 1 and w >= 2 for t, w in s + T.settings(8))
+    assert T.best({(4, 16): [5.0, 5.1, 9.0], (8, 16): [5.05, 5.05, 5.05]}) == (4, 16) and T.best({(4, 16): [5.0], (8, 16): [4.0]}) == (8, 16)
+    assert M.tuned(tmp_path) == {}
+    (tmp_path / "tune-1.json").write_text('{"best": {"threads": 8, "workers": 12}}')
+    assert M.tuned(tmp_path) == {"threads": 8, "workers": 12}

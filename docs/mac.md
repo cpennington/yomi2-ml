@@ -40,6 +40,10 @@ the desktop. Heat, not scanning (XProtect used under one core; iterations hardly
 Windows the hub now sends the game rows (146 MB per iteration) through stdout instead of a file (`rows_pipe`; the same bytes as the desktop's shared
 memory, checked with YOMI_ROWS_PIPE=1). Weights and checkpoints still go to disk, about 60 MB per iteration.
 
+The CPU networks' own loops (first layer, adapters) take four inputs per pass since then: on the desktop's CPU 1.1 s where the old ones took 2.8 s, same answers
+as PyTorch with and without AVX. `bash run.sh tune` (python/mac_tune.py) times hub threads and game workers beside an update, three rounds in turns, and
+`train` uses the newest result; the hub's profile now has cpu_first, cpu_linear, cpu_rest and cpu_sample.
+
 ## Exploiter jobs
 
     bash run.sh train --hours 8             # on the Mac, after a passed speed test

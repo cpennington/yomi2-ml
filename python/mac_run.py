@@ -32,6 +32,12 @@ def choose(report):
     return report["result"]["workers"], min(upd, key=upd.get)
 
 
+def tuned(root=ROOT):
+    """{"threads", "workers"} of the newest tuning (python/mac_tune.py), or {}."""
+    fs = sorted(glob.glob(os.path.join(root, "tune-*.json")))
+    return json.load(open(fs[-1], encoding="utf-8"))["best"] if fs else {}
+
+
 def pmset(*a):
     try:
         return subprocess.run(["pmset", "-g", *a], capture_output=True, text=True, timeout=20).stdout
@@ -140,6 +146,9 @@ def main():
     if rep is None and not (a.untested and a.workers):
         raise SystemExit("no full speed test with passed checks in this folder: run  bash run.sh  first")
     w, prec = choose(rep) if rep else (a.workers, "fp32")
+    tune = tuned(); w = tune.get("workers", w)
+    if tune:
+        os.environ.setdefault("YOMI_HUB_CPU_THREADS", str(tune["threads"])); print(f"tuned: {w} workers, {os.environ['YOMI_HUB_CPU_THREADS']} hub threads", flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     set_pause(None)   # left by a run that was cut off
     mac_share.send(ROOT)   # what an earlier run could not copy

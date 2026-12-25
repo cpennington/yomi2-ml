@@ -4,6 +4,7 @@
 #   bash run.sh train --hours 8      the jobs in jobs/; carries on where it stopped; finished ones are in results/
 #   bash run.sh send                 copies results the connected shared folder does not have yet (the two above do it when they finish)
 #   bash run.sh train --profile      the same, and records what slows it for the first 15 minutes
+#   bash run.sh tune                 which settings train fastest here (about three minutes; training uses the result from its next start)
 #   bash run.sh update               only looks for a newer version in the shared folder (every other command does that first; YOMI_NO_UPDATE=1: not)
 # First run: makes a Python environment in this folder and downloads PyTorch and NumPy into it. Everything stays in this folder.
 set -e
@@ -34,5 +35,6 @@ if ! codesign --verify "$EXE" 2>/dev/null; then codesign --force --sign - "$EXE"
 export YOMI_ROOT=$PWD YOMI_EXE=$EXE
 # caffeinate: the Mac does not go to sleep by itself while this runs
 if [ "$1" = send ]; then exec .venv/bin/python python/mac_share.py; fi
+if [ "$1" = tune ]; then shift; exec caffeinate -i .venv/bin/python python/mac_tune.py "$@"; fi
 if [ "$1" = train ]; then shift; exec caffeinate -i .venv/bin/python python/mac_run.py "$@"; fi
 exec caffeinate -i .venv/bin/python python/speedtest.py --net nets/net.pt --refs refs --out "speedtest-$(date +%Y%m%d-%H%M%S).json" "$@"

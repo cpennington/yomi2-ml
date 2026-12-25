@@ -78,6 +78,64 @@ public static unsafe class CpuBlas
         return s;
     }
 
+    /// <summary>r[i] = a[i, n] . x for m rows of a, four at a time (x is read once for them).</summary>
+    public static void Dots(float* a, float* x, int n, int m, float* r)
+    {
+        int j = 0;
+        for (; j + 4 <= m; j += 4, a += 4L * n)
+        {
+            float* a1 = a + n, a2 = a1 + n, a3 = a2 + n; int i = 0; float s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+            if (Vector256.IsHardwareAccelerated)
+            {
+                Vector256<float> v0 = default, v1 = default, v2 = default, v3 = default;
+                for (; i + 8 <= n; i += 8)
+                {
+                    var w = Vector256.Load(x + i);
+                    v0 = Fma256(Vector256.Load(a + i), w, v0); v1 = Fma256(Vector256.Load(a1 + i), w, v1); v2 = Fma256(Vector256.Load(a2 + i), w, v2); v3 = Fma256(Vector256.Load(a3 + i), w, v3);
+                }
+                s0 = Vector256.Sum(v0); s1 = Vector256.Sum(v1); s2 = Vector256.Sum(v2); s3 = Vector256.Sum(v3);
+            }
+            else if (Vector128.IsHardwareAccelerated)
+            {
+                Vector128<float> v0 = default, v1 = default, v2 = default, v3 = default, u0 = default, u1 = default, u2 = default, u3 = default;
+                for (; i + 8 <= n; i += 8)
+                {
+                    var w = Vector128.Load(x + i); var z = Vector128.Load(x + i + 4);
+                    v0 = Fma128(Vector128.Load(a + i), w, v0); v1 = Fma128(Vector128.Load(a1 + i), w, v1); v2 = Fma128(Vector128.Load(a2 + i), w, v2); v3 = Fma128(Vector128.Load(a3 + i), w, v3);
+                    u0 = Fma128(Vector128.Load(a + i + 4), z, u0); u1 = Fma128(Vector128.Load(a1 + i + 4), z, u1); u2 = Fma128(Vector128.Load(a2 + i + 4), z, u2); u3 = Fma128(Vector128.Load(a3 + i + 4), z, u3);
+                }
+                s0 = Vector128.Sum(v0 + u0); s1 = Vector128.Sum(v1 + u1); s2 = Vector128.Sum(v2 + u2); s3 = Vector128.Sum(v3 + u3);
+            }
+            for (; i < n; i++) { s0 += a[i] * x[i]; s1 += a1[i] * x[i]; s2 += a2[i] * x[i]; s3 += a3[i] * x[i]; }
+            r[j] = s0; r[j + 1] = s1; r[j + 2] = s2; r[j + 3] = s3;
+        }
+        for (; j < m; j++, a += n) r[j] = Dot(a, x, n);
+    }
+
+    /// <summary>y += v[0] x[0] + .. + v[m-1] x[m-1], four at a time (y is read and written once for them).</summary>
+    public static void Axpys(int m, float* v, float** x, float* y, int n)
+    {
+        int j = 0;
+        for (; j + 4 <= m; j += 4)
+        {
+            float* x0 = x[j], x1 = x[j + 1], x2 = x[j + 2], x3 = x[j + 3]; int i = 0;
+            if (Vector256.IsHardwareAccelerated)
+            {
+                var a = Vector256.Create(v[j]); var b = Vector256.Create(v[j + 1]); var c = Vector256.Create(v[j + 2]); var d = Vector256.Create(v[j + 3]);
+                for (; i + 8 <= n; i += 8)
+                    Fma256(d, Vector256.Load(x3 + i), Fma256(c, Vector256.Load(x2 + i), Fma256(b, Vector256.Load(x1 + i), Fma256(a, Vector256.Load(x0 + i), Vector256.Load(y + i))))).Store(y + i);
+            }
+            else if (Vector128.IsHardwareAccelerated)
+            {
+                var a = Vector128.Create(v[j]); var b = Vector128.Create(v[j + 1]); var c = Vector128.Create(v[j + 2]); var d = Vector128.Create(v[j + 3]);
+                for (; i + 4 <= n; i += 4)
+                    Fma128(d, Vector128.Load(x3 + i), Fma128(c, Vector128.Load(x2 + i), Fma128(b, Vector128.Load(x1 + i), Fma128(a, Vector128.Load(x0 + i), Vector128.Load(y + i))))).Store(y + i);
+            }
+            for (; i < n; i++) y[i] += v[j] * x0[i] + v[j + 1] * x1[i] + v[j + 2] * x2[i] + v[j + 3] * x3[i];
+        }
+        for (; j < m; j++) Axpy(v[j], x[j], y, n);
+    }
+
     /// <summary>y += v * x.</summary>
     public static void Axpy(float v, float* x, float* y, int n)
     {
@@ -115,6 +173,10 @@ public sealed unsafe class CpuMlp : HubNet
     readonly List<IntPtr> owned = new();
 
     public override int Features => nf; public override int Actions => na; public override int MaxRows => maxRows;
+
+    /// <summary>Seconds since the start in the first layer, the matrix products, and the rest (adapters, LayerNorm), over all nets.</summary>
+    public static double TFirst, TLinear, TRest;
+    internal static double Lap(ref long t) { long now = System.Diagnostics.Stopwatch.GetTimestamp(); double d = (now - t) / (double)System.Diagnostics.Stopwatch.Frequency; t = now; return d; }
 
     float* Alloc(long n) { var p = (float*)NativeMemory.AlignedAlloc((nuint)(4 * Math.Max(1, n)), 64); owned.Add((IntPtr)p); return p; }
     static void Copy(float[] a, float* d) => a.AsSpan().CopyTo(new Span<float>(d, a.Length));
@@ -200,22 +262,31 @@ public sealed unsafe class CpuMlp : HubNet
     {
         if (n > maxRows) throw new ArgumentException("too many rows");
         if (limit <= 0) limit = int.MaxValue;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         CpuBlas.Rows(n, (r0, r1) =>
         {
-            int W = outF[0];
+            int W = outF[0]; float** px = stackalloc float*[64]; float* pv = stackalloc float[64];
             for (int j = r0; j < r1; j++)
             {
                 float* y = h0 + (long)j * W; int g = idx[j];
                 new Span<float>(b[0], W).CopyTo(new Span<float>(y, W));
-                for (int i = rowptr[g]; i < rowptr[g + 1]; i++) if (col[i] < limit) CpuBlas.Axpy(val[i], w[0] + (long)col[i] * W, y, W);
+                int m = 0;
+                for (int i = rowptr[g]; i < rowptr[g + 1]; i++)
+                    if (col[i] < limit)
+                    {
+                        px[m] = w[0] + (long)col[i] * W; pv[m++] = val[i];
+                        if (m == 64) { CpuBlas.Axpys(m, pv, px, y, W); m = 0; }
+                    }
+                CpuBlas.Axpys(m, pv, px, y, W);
                 Activate(y, 0);
             }
         });
+        TFirst += Lap(ref t0);
         float* x = h0;
         for (int l = 1; l < L; l++)
         {
             float* y = x == h0 ? h1 : h0, xl = x; int inW = outF[l - 1], W = outF[l], k = l - adFirst, ll = l;
-            CpuBlas.Linear(x, w[l], y, n, inW, W);
+            CpuBlas.Linear(x, w[l], y, n, inW, W); TLinear += Lap(ref t0);
             CpuBlas.Rows(n, (r0, r1) =>
             {
                 for (int j = r0; j < r1; j++)
@@ -226,16 +297,21 @@ public sealed unsafe class CpuMlp : HubNet
                     Activate(yr, ll);
                 }
             });
-            x = y;
+            x = y; TRest += Lap(ref t0);
         }
         CpuBlas.Linear(x, head, output, n, hidden, na + 1);
         if (actK > 0) CpuBlas.Linear(x, actU, bufU, n, hidden, 4 * actK);
-        for (int j = 0; j < n; j++)
+        TLinear += Lap(ref t0);
+        CpuBlas.Rows(n, (r0, r1) =>
+        {
+        for (int j = r0; j < r1; j++)
         {
             float* o = output + (long)j * (na + 1);
             CpuBlas.Axpy(1, headB, o, na + 1);
             if (actK > 0) ActHead(o, bufU + (long)j * 4 * actK, idx[j], rowptr, col, val, limit);
         }
+        });
+        TRest += Lap(ref t0);
         if (Extra != null)
         {
             int tot = n * (na + 1); float s = 1f / (Extra.Count + 1);
@@ -248,12 +324,18 @@ public sealed unsafe class CpuMlp : HubNet
     /// <summary>y += B ((A x) * mask) over the slots whose key input (a character or gem one-hot column) is on.</summary>
     void Adapt(int k, int g, int* rowptr, ushort* col, float* val, int limit, float* x, float* y, int inW, int W)
     {
-        float* A = (float*)adA[k], B = (float*)adB[k];
+        float* A = (float*)adA[k], B = (float*)adB[k]; float* r = stackalloc float[64]; float** px = stackalloc float*[64];
         for (int i = rowptr[g]; i < rowptr[g + 1]; i++)
         {
             int c = col[i]; if (c >= 2 * (adNc + adNg) || c >= limit) continue;
             int s0 = c < 2 * adNc ? c * adRc : 2 * adNc * adRc + (c - 2 * adNc) * adRg, cnt = c < 2 * adNc ? adRc : adRg;
-            for (int s = s0; s < s0 + cnt; s++) CpuBlas.Axpy(CpuBlas.Dot(A + (long)s * inW, x, inW) * val[i], B + (long)s * W, y, W);
+            for (int s = s0; s < s0 + cnt; s += 64)
+            {
+                int m = Math.Min(64, s0 + cnt - s);
+                CpuBlas.Dots(A + (long)s * inW, x, inW, m, r);
+                for (int t = 0; t < m; t++) { r[t] *= val[i]; px[t] = B + (long)(s + t) * W; }
+                CpuBlas.Axpys(m, r, px, y, W);
+            }
         }
     }
 
