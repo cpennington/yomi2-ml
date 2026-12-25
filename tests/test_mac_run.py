@@ -96,3 +96,12 @@ def test_tuning_keeps_the_default_unless_another_setting_is_clearly_faster(tmp_p
     assert M.tuned(tmp_path) == {}
     (tmp_path / "tune-1.json").write_text('{"best": {"threads": 8, "workers": 12}}')
     assert M.tuned(tmp_path) == {"threads": 8, "workers": 12}
+
+
+def test_jobs_run_in_the_order_they_were_packed(tmp_path):
+    import mac_run as M
+    (tmp_path / "jobs").mkdir(); (tmp_path / "results").mkdir()
+    for n, o in (("a", 12), ("b", 11), ("c", None), ("d", 10)):
+        (tmp_path / "jobs" / (n + ".json")).write_text(json.dumps({"name": n, **({"order": o} if o else {})}))
+    (tmp_path / "results" / "d.zip").write_text("")
+    assert [j["name"] for j in M.waiting(tmp_path)] == ["c", "b", "a"]
