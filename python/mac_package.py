@@ -9,7 +9,7 @@ DLLs, so it stays under data/ (git-ignored) and goes only to a Mac of someone wh
 --send: also puts it in a folder the Mac reads, where run.sh finds what changed (python/mac_update.py). --keep-engine: keep the last package's engine and
 reference games, when only Python files, nets or jobs changed.
 """
-import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
+import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile, time
 
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.environ.get("YOMI_ROOT") or CODE   # where data/ is
@@ -27,7 +27,7 @@ def run(*cmd):
     return r.stdout
 
 
-def job(name, target, start, iters, seed, new):
+def job(order, name, target, start, iters, seed, new):
     """jobs/<name>.json, and its nets at their usual paths, so the logged configuration reads the same on both machines."""
     recipe = run(sys.executable, "python/registry.py", "recipe", "exploiter").split()   # the flags the shell script gets
     nets = [target] + ([start] if start != "-" else [])
@@ -37,7 +37,7 @@ def job(name, target, start, iters, seed, new):
     args = ["--hub", "--hidden", "1024", "--layers", "3", *(["--init", start] if start != "-" else ["--layernorm", "--init-seed", seed]), "--seed", seed,
             "--pool", target, *recipe, "--field", "target=" + target, "--iters", iters, "--games", "2048", "--eval-every", "10",
             "--eval-games", "256", "--field-games", "512", "--cap-loss", "--oracle-from", "2515", "--belief-aux", "0.5"]
-    j = {"name": name, "out": "data/full/exp/" + name, "iters": int(iters), "args": args, "nets": {p: sha(p) for p in nets},
+    j = {"name": name, "order": order, "out": "data/full/exp/" + name, "iters": int(iters), "args": args, "nets": {p: sha(p) for p in nets},
          "env": {"YOMI_SPEED_INPUTS": "1", "YOMI_ORACLE": "1", "YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}}
     os.makedirs(os.path.join(new, "jobs"), exist_ok=True)
     with open(os.path.join(new, "jobs", name + ".json"), "w", encoding="utf-8", newline="\n") as f:
@@ -87,8 +87,9 @@ def main():
     import pinned
     for f in pinned.closure(PY):
         os.makedirs(os.path.dirname(os.path.join(new, "python", f)), exist_ok=True); shutil.copy2(os.path.join(CODE, "python", f), os.path.join(new, "python", f))
-    for j in a.job or [COMPARE]:
-        job(*j, new)
+    now = int(time.time())   # later packages after earlier ones
+    for i, j in enumerate(a.job or [COMPARE]):
+        job(now + i, *j, new)
     shutil.copy2(a.net, os.path.join(new, "nets", "net.pt"))
     # the references come from the same source built for this machine, played now
     if a.keep_engine:

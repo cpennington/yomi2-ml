@@ -38,6 +38,12 @@ def tuned(root=ROOT):
     return json.load(open(fs[-1], encoding="utf-8"))["best"] if fs else {}
 
 
+def waiting(root=ROOT):
+    """The jobs without a result, in the order they were packed (python/mac_package.py --job)."""
+    jobs = [json.load(open(f, encoding="utf-8")) for f in glob.glob(os.path.join(root, "jobs", "*.json"))]
+    return sorted((j for j in jobs if not os.path.exists(os.path.join(root, "results", j["name"] + ".zip"))), key=lambda j: (j.get("order", 0), j["name"]))
+
+
 def pmset(*a):
     try:
         return subprocess.run(["pmset", "-g", *a], capture_output=True, text=True, timeout=20).stdout
@@ -152,8 +158,9 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     set_pause(None)   # left by a run that was cut off
     mac_share.send(ROOT)   # what an earlier run could not copy
-    jobs = [json.load(open(f, encoding="utf-8")) for f in sorted(glob.glob(os.path.join(ROOT, "jobs", "*.json")))]
-    todo = [j for j in jobs if not os.path.exists(os.path.join(ROOT, "results", j["name"] + ".zip"))]
+    todo = waiting()
+    if todo:
+        print(f"{len(todo)} jobs to do: " + ", ".join(j["name"] for j in todo), flush=True)
     if not todo:
         print("nothing to do: every job in jobs/ has its file in results/")
     try:
