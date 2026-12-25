@@ -1506,6 +1506,7 @@ Ten mains of T (rounds 2 to 14) and six of U against thirteen exploiters of T an
 Overshooting predicts: (1) characters that gain 0.05 or more against the exploiters just met lose against those not met (correlation below -0.1); (2) the best mixture's worst exploiter gets at least 0.03 less than the best single main's. The other reading, holes that were always there, predicts a correlation of 0 or more and a mixture no better than the newest main (within 0.01).
 My guess: mostly the second for (1), because T gets stronger against its whole line, and a small gain for the mixture (0.01 to 0.03).
 Limits: exploiters of one line descend from each other, so a gain against one carries over to the next; the mixture is only tested against exploiters that were trained against single mains, and one trained against the mixture would do better. If (2) holds, that is the next test.
+Result (2026-12-25): no overshooting seen. (2) failed: the best mixture's worst exploiter leaves 0.465, the same as U r7 alone. (1): correlation -0.09 with noise as large as the changes, so it cannot tell; on average T's mains change by +0.002 against exploiters not met and only +0.009 against the one just met. U r7 is ahead of T r14 against all fifteen exploiters. docs/results/2026-12-25-do-the-mains-overshoot.md
 
 ## 2026-12-25: exploiters that attack one character, in loop U
 Tags: island U, python/loop_league.py (--char-exploiters), full_stream.py (--own-chars), switch data/full/CHAREXP
@@ -1521,3 +1522,24 @@ The loop runs with single-character exploiters: tiny turns until two mains are d
 After six rounds, a new exploiter that attacks one character (1,000 iterations from E r25; BalBasBeta, and one character that was never named) finds at least 0.05 less against U's main than against T's main of the same number of iterations, and a new general exploiter finds no more than against T's.
 Refuted: under 0.02 less on the named character. If the named character gets better and the other does not, the main only learns the characters it is attacked with, and all 22 need a turn.
 Limits: U already differs from T in its turns, so T is not a clean comparison; U's own round 7 main, before this change, is measured as well.
+
+## 2026-12-25: how large are the last turns of a game? (endgame benchmark, first step)
+Tags: src/Yomi.ReplayReview/EndgameCount.cs (--endgame), by hand on the CPU, no queue job; no change to any island
+
+Why: a solved endgame would measure how far a net is from optimal play without training an exploiter (docs/future-tests/endgame-benchmark.md). First step: count what a solver has to visit.
+What: T r14 against itself, characters and gems dealt; at the first combat with both players at or below 25 life, and again at 12, every legal sequence on copies of the engine, with both hands and the random stream as dealt: to the end of the combat, and to the opener of the next combat. States reached in several ways count once. Limits 100,000 states and 20 s a count.
+Prediction (made after a trial of 3 games, so the first half is not a blind one): to the end of the combat the median is under 1,000 states; to the next combat at least 70% of the positions are counted whole, with a median under 30,000 states.
+Read: a solver needs this tree once for every hand the opponent may hold, and once more for every draw. If the combat tree is small, one combat can be solved exactly with a value at its end, and two combats only if the choices between combats are cut down.
+Result (2026-12-25; 130 games, 49 positions from 39 of them; the other games never had both players that low at a combat): the first half held, the second failed. To the end of the combat: median 103 states, 241 at the third quartile, 1,143 at the 90th percentile, at most 15,850 (long combos: Gwen, Menelker), 0.02 s a count in the middle. To the next combat: 29 of 49 (59%) counted whole, median 67,000 states. A pair of hands has about 30 opener pairs. In 36% of the ends of the combat the game is over.
+Next: solve one combat, over sampled hands of the opponent, with a value for the states after it that are not the end of the game; the choices between combats are too many to solve with it, unless they are left to the net.
+
+## 2026-12-25: is a net that mixes more harder to exploit? (job 0418s-mix-more)
+Tags: python/soften.py, job 0418s-mix-more; no change to any island
+
+Why: in human games T r14 gives its own favorite most of the odds, though cards it gives under 5% often do about as well in its own play-outs. Cale wants a mix that is unexploitable. A net at temperature 1.5 is the crudest way to mix more: every choice, not only the near ties.
+
+### Hypothesis for 0418s-mix-more
+T r8 at temperature 1.25, 1.5 and 2 against T r8, T r14 and four exploiters it knows or not (4,096 games a pair), then a new exploiter from E r25, 3,000 iterations, seed 1, against T r8 at 1.5; the same run against T r8 itself is 0418h (mean win rate of the last 500 iterations 0.524).
+Prediction: at 1.5 it loses to T r8 (0.45 to 0.49), and the new exploiter's mean over the last 500 iterations is at least 0.02 lower than 0.524: predictable picks are part of what exploiters use. Then the main should be trained to mix more (a higher entropy bonus, or a pull toward an average of its past nets).
+Refuted: 0.524 or more. Mixing everywhere then costs more than it hides, and only a mix aimed at the near ties could help.
+Limits: one pair of runs; differences under 0.02 are within what two seeds give.

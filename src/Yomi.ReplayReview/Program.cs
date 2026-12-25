@@ -2,6 +2,7 @@
 //
 //   Yomi.ReplayReview <file.replay> --net data/netbot/T-r8 --player <0|1|name> [--out review.json] [--repeats 48] [--threads 3]
 //   Yomi.ReplayReview <file.replay>... --net data/netbot/T-r8 --odds <file.jsonl>   only the odds, for both players of every game (OddsOnly.cs)
+//   Yomi.ReplayReview --net data/netbot/T-r14 --endgame <file.jsonl> [--games 60] [--lives 40,25,12]   how many legal sequences the last turns have (EndgameCount.cs)
 //   Yomi.ReplayReview <file.replay>... --moves [--diff]      only check how many steps the move search explains
 //
 // The output is derived from the game and from a player's match: keep it out of the repository.
@@ -18,6 +19,14 @@ while (!File.Exists(Path.Combine(root, "yomi2.sln"))) root = Path.GetDirectoryNa
 string netDir = Opt("--net", null);
 var bot = netDir != null ? new NetBot(netDir) : null;   // before the encoder's static switches are read
 Engine.Init(Path.Combine(root, "dumps"));
+
+if (args.Contains("--endgame"))   // how large the last turns of a game are (EndgameCount.cs)
+{
+    using var o = new StreamWriter(Opt("--endgame", null));
+    new EndgameCount(bot, int.Parse(Opt("--states", "200000")), double.Parse(Opt("--seconds", "60"), System.Globalization.CultureInfo.InvariantCulture))
+        .Run(o, int.Parse(Opt("--games", "60")), Opt("--lives", "40,25,12").Split(',').Select(int.Parse).ToArray(), int.Parse(Opt("--threads", "3")), double.Parse(Opt("--minutes", "20"), System.Globalization.CultureInfo.InvariantCulture));
+    return;
+}
 
 using var oddsOut = args.Contains("--odds") ? new StreamWriter(Opt("--odds", null)) : null;   // the odds alone, for both players
 foreach (var f in args.Where(a => a.EndsWith(".replay")))

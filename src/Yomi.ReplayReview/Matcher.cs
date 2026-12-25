@@ -18,9 +18,11 @@ static class Matcher
     static readonly Regex Clock = new(@"-\d{8}\|Z0([^|]*)", RegexOptions.Compiled);
 
     /// <summary>The state as text without the clocks and with each hand in rank order (a card is two characters).</summary>
-    internal static string Key(YRulesGame g)
+    internal static string Key(YRulesGame g) => Clockless(g.Serialize());
+
+    internal static string Clockless(string state)
     {
-        return Clock.Replace(g.Serialize(), m => "|Z0" + string.Concat(Pairs(m.Groups[1].Value).OrderBy(x => x, StringComparer.Ordinal)));   // also in the earlier states a combo keeps for undo
+        return Clock.Replace(state, m => "|Z0" + string.Concat(Pairs(m.Groups[1].Value).OrderBy(x => x, StringComparer.Ordinal)));   // also in the earlier states a combo keeps for undo
     }
 
     static readonly Regex Rest = new(@"\|E[^|]*\|C.*$", RegexOptions.Compiled);

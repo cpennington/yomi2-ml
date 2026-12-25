@@ -13,6 +13,10 @@ net and search targets (solved endgame policies) for distillation or for checkin
 **First step:** count the legal move sequences per late-game combat turn (openers, responses, combo and ability
 choices) on sampled positions, to see how deep an exact solve can go (about 1 h).
 
+**First step done (2026-12-25, research log):** one combat from a late opener has a median of about 100 states (at most 16,000), so it can be solved
+for many sampled hands; up to the next combat it is a median of 67,000 and four in ten are over 100,000, too many. So: one combat, with a value for
+the states after it. Command: `Yomi.ReplayReview --net <dir> --endgame <file.jsonl>`.
+
 **Caveats:** near-exact only (sampled hands, not the full belief); combos and abilities make the branching large, which
 limits the depth to one or two turns; it measures local, not global, exploitability (the position is reached by the
 net's own play, and mistakes that lead into bad endgames are not counted).
