@@ -1,7 +1,7 @@
 # A Mac as a second trainer
 
 Goal: a MacBook Pro runs exploiters against frozen nets while the desktop trains the islands. Cale runs it by hand (2026-12-24): no agent, hub or
-remote control on the Mac, so everything is one folder, two commands and one file to carry back. Nothing here has run on a Mac yet.
+remote control on the Mac, so everything is one folder, two commands and one file to carry back.
 
 ## What runs where
 
@@ -30,6 +30,10 @@ network is most of play.
 
 If macOS says it cannot check the files (they were not made by a registered Apple developer), run
 `xattr -dr com.apple.quarantine .` inside the package folder, and nowhere else. On a managed Mac, ask its administrator instead.
+
+First result (2026-12-25, M4 Max, 12+4 CPU cores, 40 GPU cores, macOS 27.2, PyTorch 2.15): all checks passed, all 400 engine games as on the desktop.
+Alone, play took 3.9 s (16 workers, nearly all of it the hub's networks on the CPU) and the update 3.5 s (bf16; fp32 4.0 s). Side by side an iteration
+took 5.3 s at first and about 8 s after two minutes, probably heat: 24% of the desktop on exploiter runs, so exploiters only.
 
 ## Exploiter jobs
 
