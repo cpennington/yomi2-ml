@@ -1393,3 +1393,14 @@ Three arms from U r1's main as in 0418qa, 500 iterations, seed 1: 1e-4 with 0.01
 Added before the start, after 0418qb: a fourth arm, 3e-5 with 0.01, because the rate turned out not to matter at 0.03. Prediction: it does as well as 1e-4/0.01 against those it met.
 Prediction: the pull is what held the net back, so 1e-4/0.01 gains at least 0.01 more than 1e-4/0.03 against the four exploiters it met; 3e-4 is too fast at any pull and gains less than 1e-4 at the same pull. An arm is unsafe if its sealed score is more than 0.01 lower than the 1e-4/0.03 arm's, or it does more than 0.01 worse against the two it never met. If no arm gains 0.01 more, 1e-4/0.03 stays the candidate.
 Next: the best safe setting and the old one each go on for several turns in a row, each turn from the last one's average net, to see whether the gain adds up or is lost again. An arm that wins here also needs its own new exploiters (as 0418qc to 0418qf) before it is proposed for island U.
+Result (2026-12-24): held, and more. Against the four it met / the two it never met / sealed: 3e-5/0.01 0.538 / 0.552 / 0.656; 1e-4/0.01 0.542 / 0.544 / 0.641; 3e-4/0.03 0.465 / 0.511 / 0.633; 3e-4/0.01 0.527 / 0.509 / 0.598; for comparison 3e-5/0.1 0.428 / 0.518 / 0.653 and 1e-4/0.03 0.482 / 0.525 / 0.651. 3e-5 with 0.01 wins half or more against every exploiter it met, gains 0.035 against the two it never met and loses nothing on the sealed score. A higher rate costs sealed score. docs/results/2026-12-24-looser-and-faster.md
+
+## 2026-12-24: the pull at a tenth and below (job 0418qb3-even-looser)
+Tags: job 0418qb3-even-looser, jobs 0418qc to 0418qf (new target); investigation bigger-steps; no change to any island
+
+3e-5 with a pull of 0.01 is the best arm so far on every measure, on one seed, and each loosening helped, so the end of the trend has not been seen.
+
+### Hypothesis for 0418qb3-even-looser
+Three arms from U r1's main as before: 3e-5 with 0.01, seed 2; 3e-5 with 0.003; 3e-5 with no pull. Same games and panel.
+Prediction: seed 2 repeats: at least 0.08 more than the 3e-5/0.1 arms against the four it met, at least 0.02 more against the two it never met, sealed at most 0.01 lower. Below 0.01 little is left: 0.003 and 0 each gain less than 0.015 more against those met, and with no pull the sealed score falls by more than 0.01. A looser arm replaces 0.01 as the candidate only if it gains more against both groups and its sealed score is not lower by more than 0.01.
+Changed before they started: 0418qc and 0418qe now attack the 3e-5/0.01 net (runs eh-u1a001-from-e-s1 and eh-u1a001-from-f-s1). Measure and thresholds as in part 2 of 0418qb-loose-pull.
