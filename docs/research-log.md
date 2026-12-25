@@ -1429,3 +1429,13 @@ New: `--compare` correlates every two pairs, on where the winner gains (by the l
 Predictions: (1) Same gaps: exploiters of different starts agree in (b) at 0.5 or more on both profiles, and by at least 0.1 more with each other than with E r25 and F r27. Agreement no higher than with those two means they show what any strong net does differently, not a gap that exploiters keep finding. (2) The gaps stay open: the old exploiter in the later main keeps at least half of its first gain, on the same characters (0.6 or more with its first profile). Less than half for those the main has met, but not for D r51's, means that meeting an exploiter closes its gap, and the next one must have found another.
 Limits: the starts differ along with the rounds, one exploiter each; T r3's and D r51's, and T r10's and U's second, share a past, so those two couples do not count for (1).
 Result (2026-12-25): (1) failed as written: the eight agree at 0.33 (characters) and 0.40 (cards), with the two other nets at 0.17 and 0.34; only the five that gain 0.10 or more agree clearly (0.42 and 0.57 against 0.11 and 0.28, a split made afterwards). (2) refuted: mains that met an exploiter for long enough take back 80% or more of its gain (T r3's in T r12: 0.227 to 0.031; U's second in U r4: 0.193 to 0.038), D, which never met D r51's, 6% (0.214 to 0.200). The characters stay weak to the next exploiter. docs/results/2026-12-25-successive-exploiters.md
+
+## 2026-12-25: does each new exploiter find less against the loop? (job 0419b-loop-late-main)
+Tags: job 0419b-loop-late-main; investigation loop-late-main; no change to any island
+
+0418qc2 showed that the loop closes the gaps of the exploiters it meets, while the same characters stay open to the next one. For optimal play the question is whether a NEW exploiter finds less than before.
+
+### Hypothesis for 0419b-loop-late-main
+The same new exploiter (3,000 iterations, seed 1, from E r25 and from F r25) against island U's newest main at the time the job starts, held fixed. The early net is T r8, U's start, whose two runs exist (0418h, 0418j): 0.523 from E and 0.476 from F, mean 0.500 (win rate over the last 500 iterations). The runs are named after U's round.
+Prediction: the mean of the two is at least 0.02 lower than against T r8, so the loop makes the net harder to exploit in general. Within 0.02: so far it learned answers to the exploiters it met and little more. At least 0.02 higher: it got easier to exploit.
+Limits: one seed; both exploiters are weak ones (0418qc2: they gain little on T r8), so a gap that only a stronger exploiter finds does not show. If U's settings change before the job starts, the result is about the loop with both settings.
