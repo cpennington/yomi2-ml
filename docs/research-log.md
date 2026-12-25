@@ -1442,6 +1442,7 @@ Tags: job 0419b-loop-late-main; investigation loop-late-main; no change to any i
 The same new exploiter (3,000 iterations, seed 1, from E r25 and from F r25) against island U's newest main at the time the job starts, held fixed. The early net is T r8, U's start, whose two runs exist (0418h, 0418j): 0.523 from E and 0.476 from F, mean 0.500 (win rate over the last 500 iterations). The runs are named after U's round.
 Prediction: the mean of the two is at least 0.02 lower than against T r8, so the loop makes the net harder to exploit in general. Within 0.02: so far it learned answers to the exploiters it met and little more. At least 0.02 higher: it got easier to exploit.
 Limits: one seed; both exploiters are weak ones (0418qc2: they gain little on T r8), so a gap that only a stronger exploiter finds does not show. If U's settings change before the job starts, the result is about the loop with both settings.
+Change of 2026-12-25, before any run: the runs go to Cale's Mac instead of the desktop (its first exploiter matched the desktop's, 0.474 against 0.475), with U r7 as the target (eh-u07-from-e/f-s1), and a second seed for both targets (eh-t8-from-e/f-s2, eh-u07-from-e/f-s2). The prediction stays, on the mean of all runs there are.
 
 ## 2026-12-25: BalBasBeta position by position (job 0418qg-bbb-same-spot)
 Tags: python/same_spot.py, job 0418qg-bbb-same-spot; investigation bbb-same-spot; no change to any island
