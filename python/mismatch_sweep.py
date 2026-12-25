@@ -2,6 +2,7 @@
 
   python python/mismatch_sweep.py --out NAME winner=path>loser=path ...     # runs swap_test.py (arms and --map) and card_habits.py for each pair, then the report
   python python/mismatch_sweep.py --out NAME --report                       # the report only, from the stored blobs
+  python python/mismatch_sweep.py --out NAME --compare                      # do the winners find the same gaps? Every pair against every other (Cale, 2026-12-25: successive exploiters)
 
 Report: per pair the loser's most and least exploited characters, the part of the gain that comes from combat cards, and the clearest changes of the winner's card mix; then the loser's
 characters averaged over the pairs (is one weak everywhere?) and the habits found in most pairs. Env as python/swap_test.py. A pair that fails is named at the end and leaves the others alone."""
@@ -31,10 +32,36 @@ def habits(H, least=0.05):
     return sorted(out, key=lambda x: (-x[3], -abs(x[2])))
 
 
-def report(name, pairs):
+def agreement(V, E):
+    """V: {pair: vector}, E: {pair: its standard errors} -> (pairs, correlation matrix, reliability of each pair). Reliability is the share of a vector's spread that is not sampling noise:
+    two pairs with the same true profile correlate by about the root of the product of theirs. Pure."""
+    P = list(V); r = [max(0.0, 1 - float(np.mean(np.square(E[p])) / np.var(V[p]))) for p in P]
+    return P, np.corrcoef([V[p] for p in P]), r
+
+
+def blobs(name):
     from yomi.db import get_blob
     def blob(kind, p):
         b = get_blob(f"data/full/exp/{name}-{kind}-{p}.json"); return json.loads(b) if isinstance(b, str) else b
+    return blob
+
+
+def compare(name, pairs):
+    blob = blobs(name); G, GE, H, HE = {}, {}, {}, {}
+    for p in pairs:
+        m, h = blob("map", p), blob("habits", p)
+        if not (m and h):
+            print(f"{p}: incomplete"); continue
+        v = m["map"]["against character"]; C = sorted(v); a = np.array([v[c][2] for c in C]); G[p] = a - a.mean(); GE[p] = np.array([v[c][3] for c in C])
+        H[p] = np.concatenate([h["chars"][c]["change"] for c in C]); HE[p] = np.concatenate([h["chars"][c]["change_se"] for c in C])
+    for title, V, E in (("where they gain (the loser's character, above the pair's average)", G, GE), ("what they play instead (change of the card mix, by the loser's character)", H, HE)):
+        P, K, r = agreement(V, E); print(f"{title}: correlation of every two pairs; last column: reliability")
+        for i, p in enumerate(P):
+            print(f"  {i:2} {p:15}" + "".join(f"{x:6.2f}" for x in K[i]) + f"  | {r[i]:.2f}")
+
+
+def report(name, pairs):
+    blob = blobs(name)
     G, H = {}, {}
     print("pair             gain   card  between combo  other | loser's most exploited characters                          | least")
     for p in pairs:
@@ -56,11 +83,11 @@ def report(name, pairs):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("pairs", nargs="*"); ap.add_argument("--out", required=True); ap.add_argument("--report", action="store_true"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("pairs", nargs="*"); ap.add_argument("--out", required=True); ap.add_argument("--report", action="store_true"); ap.add_argument("--compare", action="store_true"); a = ap.parse_args()
     from yomi.db import get_blob, put_blob
     LIST = f"data/full/exp/{a.out}-pairs.json"
-    if a.report:
-        return report(a.out, get_blob(LIST))
+    if a.report or a.compare:
+        return (compare if a.compare else report)(a.out, get_blob(LIST))
     names, bad = [], []
     for x in a.pairs:
         w, l = x.split(">"); names.append(f"{w.split('=')[0]}-{l.split('=')[0]}")
@@ -74,7 +101,7 @@ def main():
             if r.returncode:
                 bad.append(f"{p} {kind}"); print(f"{p} {kind} failed:\n" + (r.stdout + r.stderr)[-800:], flush=True)
         print(f"{p} done", flush=True)
-    report(a.out, names)
+    report(a.out, names); compare(a.out, names)
     if bad:
         raise SystemExit("failed: " + ", ".join(bad))
 
