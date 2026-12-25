@@ -177,10 +177,10 @@ def test_the_character_attacked_next_is_the_weakest_that_was_not_attacked_lately
 def test_single_character_exploiters(tmp_path, monkeypatch=None):
     old = LL.char_names, LL.weakest; LL.char_names = lambda: ["Aa", "Bb", "Cc", "Dd"]; LL.weakest = lambda t, nets, chars, seed: [(c, 0.1 * c) for c in sorted(chars, reverse=True)]
     try:
-        wins = {"r01-reader-exploiter": 0.45, "r01-league-exploiter2": 0.60}
+        gen = {"win": 0.4}; wins = {"r01-reader-exploiter": 0.45, "r01-league-exploiter2": 0.60}
         def beat(p, t, c=None):
             f = p.replace("\\", "/").split("/")[1]
-            if c is None: return 0.4
+            if c is None: return gen["win"]
             if "r01-reader-main" in t: return 0.3 + 0.01 * c
             return wins.get(f, 0.4 + 0.01 * c)
         lo = Loop(tmp_path, beat, ["--char-exploiters", "Bb", "Dd"]); oc = lambda a: a[a.index("--opp-char") + 1]
@@ -189,8 +189,14 @@ def test_single_character_exploiters(tmp_path, monkeypatch=None):
         n3, a3 = lo.turn(1); assert n3 == "r01-reader-main" and "--opp-char" not in a3
         i = a3.index("--own-chars"); assert a3[i + 1].replace("\\", "/") == "isl/r01-league-exploiter2/snapshot.pt=1" and a3[i + 2] == "--pool"
         assert abs(lo.logged[-1]["loop_win_after"] - 0.31) < 1e-9, "measured against that character"
-        n4, a4 = lo.turn(2); assert n4 == "r02-reader-exploiter" and oc(a4) == "3", "then the other one"
-        lo.extra = []; n5, a5 = lo.turn(2); assert "exploiter" in n5 and "--opp-char" not in a5, "switched off again"
+        n4, a4 = lo.turn(2); assert n4 == "r02-reader-exploiter" and "--opp-char" not in a4, "then the whole main"
+        assert "--opp-char" not in a4 and lo.state["isl/loop-chars"]["hist"] == [1, -1] and lo.state["isl/loop-chars"]["cont"].replace("\\", "/") == "isl/r02-reader-exploiter/last.pt"
+        gen["win"] = 0.6; n5, a5 = lo.turn(2); assert "exploiter" in n5 and "--opp-char" not in a5, "the run goes on against the whole main"
+        gen["win"] = 0.4; assert lo.turn(2)[0] == "r02-reader-main"
+        n6, a6 = lo.turn(3); assert n6 == "r03-reader-exploiter" and oc(a6) == "3", "then the character not attacked yet"
+        n7, a7 = lo.turn(3); assert "exploiter" in n7 and oc(a7) == "3"; lo.state["isl/loop-turns"]["round"] = 0
+        n8, a8 = lo.turn(4); assert "--opp-char" not in a8 and "/r02-" in a8[1].replace("\\", "/"), "the exploiter of the whole main goes on where it stopped"
+        lo.extra = []; n9, a9 = lo.turn(4); assert "exploiter" in n9 and "--opp-char" not in a9, "switched off again"
     finally:
         LL.char_names, LL.weakest = old
 
