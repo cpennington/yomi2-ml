@@ -73,13 +73,22 @@ def folder(p):
 
 
 def weakest(target, nets, chars, seed):
-    """[(character, mean win rate of the nets against the target playing it)], the weakest character first."""
-    r = {c: win_rates(target, nets, CHAR_GAMES, seed, {p: c for p in nets}) for c in chars}
-    return sorted(((c, sum(x.values()) / len(x)) for c, x in r.items()), key=lambda x: -x[1])
+    """[(character, how much more the nets win against the target playing it than the target itself does)], the largest first. The target against itself shows how strong the character is,
+    the rest is the target's own weakness with it (2026-12-25, Cale: "Is there a way to figure out if weakness is from the net or the overall character?")."""
+    import hub_eval
+    ev = hub_eval.HubEval(); m = [(c, p, s) for c in chars for p in [target, *nets] for s in (0, 1)]
+    try:
+        res = ev.play((target, 0), [((p, 0), s, CHAR_GAMES // 2 * (len(nets) if p == target else 1), seed, f"--c{s} {c}") for c, p, s in m])
+    finally:
+        ev.close()
+    w = {}
+    for (c, p, s), rows in zip(m, res):
+        q = w.setdefault((c, p == target), [0, 0]); q[0] += sum(r["winner"] == 1 - s for r in rows); q[1] += len(rows)
+    return sorted(((c, w[c, False][0] / w[c, False][1] - w[c, True][0] / w[c, True][1]) for c in chars), key=lambda x: -x[1])
 
 
 def pick_char(rates, last):
-    """The weakest character that is not among the half of them attacked last. rates: as weakest() gives them; last: the characters attacked, newest last. Pure."""
+    """The character the target is weakest with that is not among the half of them attacked last. rates: as weakest() gives them; last: the characters attacked, newest last. Pure."""
     recent = list(dict.fromkeys(reversed(last)))[:len(rates) // 2]
     return next(c for c, _ in rates if c not in recent)
 
@@ -109,7 +118,7 @@ def parse(argv=None):
     ap.add_argument("--games", type=int, default=2048); ap.add_argument("--eval-every", type=int, default=10); ap.add_argument("--eval-games", type=int, default=512)
     ap.add_argument("--lr", type=float, default=3e-5, help="the main's learning rate")
     ap.add_argument("--ema", type=float, default=0.99)
-    ap.add_argument("--char-exploiters", nargs="*", default=[], help="character names: exploiters attack one of these at a time; none: the whole main")
+    ap.add_argument("--char-exploiters", nargs="*", default=[], help="character names, or all: exploiters attack one of these at a time; none: the whole main")
     ap.add_argument("--trainer", nargs=argparse.REMAINDER, default=[], help="everything after this goes to every stage (--hub, --workers, --precision, --oracle-from ...)")
     ap.add_argument("--out", required=True)
     return ap.parse_args(argv)
@@ -154,7 +163,7 @@ def main(argv=None):
     if not st:
         cur, win = first_exploiter(a, r); hist = [win] if cur else []
     ckey = yomidb.exploit_key(a.out, "loop-chars"); cs = yomidb.load_exploit(ckey); char_of, attacked = {k: int(v) for k, v in (cs.get("snaps") or {}).items()}, [int(x) for x in cs.get("hist") or []]
-    names = char_names() if a.char_exploiters else []; chars = [names.index(c) for c in a.char_exploiters]
+    names = char_names() if a.char_exploiters else []; chars = list(range(len(names))) if a.char_exploiters == ["all"] else [names.index(c) for c in a.char_exploiters]
     joined = [p for p in (os.path.join(stage(ex_name(k)), "snapshot.pt") for k in range(1, turns + 1)) if os.path.exists(p)]
     save = lambda **k: yomidb.save_exploit(key, {"cont": cur, "win_rate": win, "hist": hist[-12:], "gen": gen, "chunks": turns, "round": r, "snaps": used, **k})
 
@@ -173,9 +182,9 @@ def main(argv=None):
         char = char_of.get(folder(cur)) if cur and who != "new" else None
         if chars and (who == "new" or turns == 0 or char is None):   # a run starts here: the exploiter is new, or the main has trained since its last turn
             own = sorted((q for q in a.pool if is_exploiter(q) and folder(q).startswith(folder(a.out + "/x") + "/")), reverse=True)   # this island's own exploiters, newest first
-            seen = [p for p in dict.fromkeys([cur, *own, *reversed([q for q in a.pool if is_exploiter(q)])]) if p][:4] or [a.init]
-            rates = weakest(a.init, seen, chars, 74_000_000 + r * 10_000 + turns); char = pick_char(rates, attacked); attacked.append(char); hist = []
-            print(f"round {r}: the exploiter attacks {names[char]}; {len(seen)} exploiters win against each: " + ", ".join(f"{names[c]} {v:.3f}" for c, v in rates), flush=True)
+            seen = [p for p in dict.fromkeys([cur, *own, *reversed([q for q in a.pool if is_exploiter(q)])]) if p][:4]
+            rates = weakest(a.init, seen, chars, 74_000_000 + r * 10_000 + turns) if seen else [(c, 0.0) for c in chars]; char = pick_char(rates, attacked); attacked.append(char); hist = []
+            print(f"round {r}: the exploiter attacks {names[char]}; what {len(seen)} exploiters win against each beyond the main itself: " + ", ".join(f"{names[c]} {v:+.3f}" for c, v in rates), flush=True)
         elif not chars and char is not None:   # switched off again: the exploiter goes on against the whole main
             char, hist = None, []
         L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), *(["--opp-char", str(char)] if char is not None else []), "--field", f"target={a.init}", "--iters", str(a.turn_iters),

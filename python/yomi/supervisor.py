@@ -272,7 +272,7 @@ class Supervisor:
         pool = registry.pool_for(I, n, record=not self.dry)
         if registry.ISLANDS[I].get("loop"):   # 2026-12-24 (Cale): the alternating loop; its stages end when they have trained enough
             par = registry.history_dirs(I)
-            try:   # 2026-12-25: data/full/CHAREXP names the island and the characters its exploiters attack one at a time ("U BalBasBeta Troq ..."); without the file they attack the whole main
+            try:   # 2026-12-25: data/full/CHAREXP names the island and the characters its exploiters attack one at a time ("U all", or "U BalBasBeta Troq ..."); without the file they attack the whole main
                 ce = open(f"{F}/CHAREXP").read().split()
             except OSError:
                 ce = []

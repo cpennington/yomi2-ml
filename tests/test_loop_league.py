@@ -175,7 +175,7 @@ def test_the_character_attacked_next_is_the_weakest_that_was_not_attacked_lately
 
 
 def test_single_character_exploiters(tmp_path, monkeypatch=None):
-    old = LL.char_names; LL.char_names = lambda: ["Aa", "Bb", "Cc", "Dd"]
+    old = LL.char_names, LL.weakest; LL.char_names = lambda: ["Aa", "Bb", "Cc", "Dd"]; LL.weakest = lambda t, nets, chars, seed: [(c, 0.1 * c) for c in sorted(chars, reverse=True)]
     try:
         wins = {"r01-reader-exploiter": 0.45, "r01-league-exploiter2": 0.60}
         def beat(p, t, c=None):
@@ -184,12 +184,28 @@ def test_single_character_exploiters(tmp_path, monkeypatch=None):
             if "r01-reader-main" in t: return 0.3 + 0.01 * c
             return wins.get(f, 0.4 + 0.01 * c)
         lo = Loop(tmp_path, beat, ["--char-exploiters", "Bb", "Dd"]); oc = lambda a: a[a.index("--opp-char") + 1]
-        n1, a1 = lo.turn(1); assert n1 == "r01-reader-exploiter" and oc(a1) == "3", "the weakest of the named ones"
-        n2, a2 = lo.turn(1); assert n2 == "r01-league-exploiter2" and oc(a2) == "3", "it goes on with the same character until the main trains"
+        n1, a1 = lo.turn(1); assert n1 == "r01-reader-exploiter" and oc(a1) == "1", "no exploiter to judge by yet: the first named"
+        n2, a2 = lo.turn(1); assert n2 == "r01-league-exploiter2" and oc(a2) == "1", "it goes on with the same character until the main trains"
         n3, a3 = lo.turn(1); assert n3 == "r01-reader-main" and "--opp-char" not in a3
-        i = a3.index("--own-chars"); assert a3[i + 1].replace("\\", "/") == "isl/r01-league-exploiter2/snapshot.pt=3" and a3[i + 2] == "--pool"
-        assert abs(lo.logged[-1]["loop_win_after"] - 0.33) < 1e-9, "measured against that character"
-        n4, a4 = lo.turn(2); assert n4 == "r02-reader-exploiter" and oc(a4) == "1", "then the other one"
+        i = a3.index("--own-chars"); assert a3[i + 1].replace("\\", "/") == "isl/r01-league-exploiter2/snapshot.pt=1" and a3[i + 2] == "--pool"
+        assert abs(lo.logged[-1]["loop_win_after"] - 0.31) < 1e-9, "measured against that character"
+        n4, a4 = lo.turn(2); assert n4 == "r02-reader-exploiter" and oc(a4) == "3", "then the other one"
         lo.extra = []; n5, a5 = lo.turn(2); assert "exploiter" in n5 and "--opp-char" not in a5, "switched off again"
     finally:
-        LL.char_names = old
+        LL.char_names, LL.weakest = old
+
+
+def test_a_weak_character_is_not_the_nets_weakness():
+    """Character 1 loses more often, but it does so against the target itself too; character 0 loses more to the exploiter than the target's own play explains."""
+    import types
+    win = {(0, "t"): 0.4, (0, "x"): 0.6, (1, "t"): 0.7, (1, "x"): 0.75}
+    class Hub:
+        def play(self, me, matches):
+            return [[dict(winner=1 - s if k < win[int(f.split()[1]), p[0]] * n else s) for k in range(n)] for p, s, n, _, f in matches]
+        def close(self): pass
+    old = sys.modules.get("hub_eval"); sys.modules["hub_eval"] = types.SimpleNamespace(HubEval=Hub)
+    try:
+        r = LL.weakest("t", ["x"], [0, 1], 1); assert [c for c, _ in r] == [0, 1] and abs(r[0][1] - 0.2) < 0.01 and abs(r[1][1] - 0.05) < 0.01
+    finally:
+        if old: sys.modules["hub_eval"] = old
+        else: del sys.modules["hub_eval"]

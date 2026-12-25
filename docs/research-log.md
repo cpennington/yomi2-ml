@@ -1512,14 +1512,14 @@ Result (2026-12-25): no overshooting seen. (2) failed: the best mixture's worst 
 Tags: island U, python/loop_league.py (--char-exploiters), full_stream.py (--own-chars), switch data/full/CHAREXP
 
 Why: 0418qj: an exploiter that attacks only BalBasBeta reaches 0.670 there where a general one with the same training reaches 0.463.
-What: with data/full/CHAREXP ("U BalBasBeta Troq River Argagarg Onimaru") an exploiter that starts a run in loop U attacks one of these characters: the one the latest exploiters do best against (up to four exploiters, 512 games each a character), leaving out the half attacked last. It goes on with that character until the main trains. Whose turn it is goes by its win rate against that character. When it wins half, it joins the pool, and the main always plays that character in the games with it; the main's other games stay as they were. T is unchanged. Without the file U's exploiters attack the whole main again.
+What: with data/full/CHAREXP ("U all", or names of characters) an exploiter that starts a run in loop U attacks one character of the main: the one the main is weakest with, leaving out the half attacked last. Weakest: the latest exploiters (up to four, 512 games each a character) win the most against it beyond what the main itself wins against it. A character that loses to equal play is weak itself; what an exploiter wins beyond that is the net's weakness. (First version: five named characters by plain win rate; T's gaps against five exploiters are 0.19 for BalBasBeta and River but only 0.11 to 0.13 for Troq, Argagarg and Onimaru, the average being 0.12.) It goes on with that character until the main trains. Whose turn it is goes by its win rate against that character. When it wins half, it joins the pool, and the main always plays that character in the games with it; the main's other games stay as they were. T is unchanged. Without the file U's exploiters attack the whole main again.
 Cale approved it on 2026-12-25. On from: the first round of U after the smoke test passes; the round is added here.
 
 ### Hypothesis for 0418r-char-loop-smoke
 The loop runs with single-character exploiters: tiny turns until two mains are done, with --opp-char in the exploiter's log and --own-chars in the second main's. A crash, or an exploiter without its character, refutes it.
 
 ### Hypothesis for loop U with single-character exploiters
-After six rounds, a new exploiter that attacks one character (1,000 iterations from E r25; BalBasBeta, and one character that was never named) finds at least 0.05 less against U's main than against T's main of the same number of iterations, and a new general exploiter finds no more than against T's.
+After six rounds, a new exploiter that attacks one character (1,000 iterations from E r25; BalBasBeta, and one character that was never attacked) finds at least 0.05 less against U's main than against T's main of the same number of iterations, and a new general exploiter finds no more than against T's.
 Refuted: under 0.02 less on the named character. If the named character gets better and the other does not, the main only learns the characters it is attacked with, and all 22 need a turn.
 Limits: U already differs from T in its turns, so T is not a clean comparison; U's own round 7 main, before this change, is measured as well.
 
