@@ -1439,3 +1439,13 @@ Tags: job 0419b-loop-late-main; investigation loop-late-main; no change to any i
 The same new exploiter (3,000 iterations, seed 1, from E r25 and from F r25) against island U's newest main at the time the job starts, held fixed. The early net is T r8, U's start, whose two runs exist (0418h, 0418j): 0.523 from E and 0.476 from F, mean 0.500 (win rate over the last 500 iterations). The runs are named after U's round.
 Prediction: the mean of the two is at least 0.02 lower than against T r8, so the loop makes the net harder to exploit in general. Within 0.02: so far it learned answers to the exploiters it met and little more. At least 0.02 higher: it got easier to exploit.
 Limits: one seed; both exploiters are weak ones (0418qc2: they gain little on T r8), so a gap that only a stronger exploiter finds does not show. If U's settings change before the job starts, the result is about the loop with both settings.
+
+## 2026-12-25: BalBasBeta position by position (job 0418qg-bbb-same-spot)
+Tags: python/same_spot.py, job 0418qg-bbb-same-spot; investigation bbb-same-spot; no change to any island
+
+Cale asked how the round 10 exploiter plays differently from the round 3 one against BalBasBeta, and then for a comparison position by position. Overall mixes differ little (0418qc2, against T r12: high block 0.25 and 0.20, low block 0.11 and 0.15, dodge 0.20 and 0.17, attacks alike), yet T3x gains -0.007 on T r12's BalBasBeta and T10x +0.200.
+
+### Hypothesis for 0418qg-bbb-same-spot
+T3x (old) and T10x (new) against T r12 as BalBasBeta in every game. Both nets' odds are read at the same card decisions (4,096 games a seat and exploiter); then T3x plays with T10x making only its combat cards, or only those of one situation (16,384 games an arm on the same deals), and with a fifth of its high blocks or dodges taken away. The same for T's own seat, r12 against r2, against T3x.
+Predictions: (1) It is where, not how often: at the same position the two exploiters move at least 0.4 of the odds, while their overall mixes differ by under 0.1, and taking a fifth of T3x's high blocks or dodges away gains under 0.03. (2) T10x's cards alone bring at least 70% of the difference between the two. (3) No single situation stands out: no part of a split has more than 1.5 times the gain its share of the card decisions would give. (4) T closed the gap the same way: r12's cards alone bring back at least 70% of what r12 has over r2 against T3x, with its overall mix changed by under 0.1.
+Limits: the actual card BalBasBeta played is not in the records, so this shows which positions, not whether an exploiter reads the coming card; kinds hide differences between cards of one kind; one character, one pair of exploiters.
