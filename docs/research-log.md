@@ -1512,7 +1512,7 @@ Tags: island U, python/loop_league.py (--char-exploiters), full_stream.py (--own
 
 Why: 0418qj: an exploiter that attacks only BalBasBeta reaches 0.670 there where a general one with the same training reaches 0.463.
 What: with data/full/CHAREXP ("U BalBasBeta Troq River Argagarg Onimaru") an exploiter that starts a run in loop U attacks one of these characters: the one the latest exploiters do best against (up to four exploiters, 512 games each a character), leaving out the half attacked last. It goes on with that character until the main trains. Whose turn it is goes by its win rate against that character. When it wins half, it joins the pool, and the main always plays that character in the games with it; the main's other games stay as they were. T is unchanged. Without the file U's exploiters attack the whole main again.
-On from: the first round of U after the smoke test passes; the round is added here.
+Cale approved it on 2026-12-25. On from: the first round of U after the smoke test passes; the round is added here.
 
 ### Hypothesis for 0418r-char-loop-smoke
 The loop runs with single-character exploiters: tiny turns until two mains are done, with --opp-char in the exploiter's log and --own-chars in the second main's. A crash, or an exploiter without its character, refutes it.
