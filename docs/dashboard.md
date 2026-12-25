@@ -88,6 +88,10 @@ The parsed logs are saved in `data/dashboard-cache.pkl` (about 60 MB, rewritten 
 and loaded at start, so a restart reads only what changed (7 seconds instead of over 2 minutes). Editing `dashboard.py`
 invalidates it.
 
+The page polls `/api/delta?since=<version>`, which answers with only the runs, batches, islands and other sections that
+changed since the version it has (`python/dashdelta.py`), and it does not poll while its tab is hidden. Before
+2026-12-25 it took everything again every 5 s, 11 MB or 70 MB on the Game data tab, and the browser was slow to free it.
+
 `/api/data` is gzipped and carries an ETag, so a poll while nothing changed is an empty 304 (the page shows
 the time of the last check itself). To stay light on a phone it sends full points only for live runs and the
 runs named in `?full=id,id` (the page asks for its ticked runs and the open tab's latest), every other run's

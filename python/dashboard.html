@@ -310,7 +310,7 @@ const $ = id => document.getElementById(id);
 const store = JSON.parse(localStorage.getItem("yomiDash") || "{}");
 store.sel ??= {}; store.color ??= {}; store.metric ??= "both"; store.x ??= "step";
 const save = () => localStorage.setItem("yomiDash", JSON.stringify(store));
-let data = null, lastText = "";
+let data = null;
 
 const fmt = v => v == null ? "–" : v >= 0.1 ? v.toFixed(3) : v >= 0.001 ? v.toFixed(4) : v.toExponential(2);
 const pct = v => v == null ? "" : (100 * v / 2).toFixed(v / 2 < 0.001 ? 3 : 2) + "%";
@@ -327,20 +327,29 @@ function wanted() {
   return {full: [...ids].sort().join(","), games: v === GAMES ? 1 : 0, mx: store.mxN === "99" ? 99 : 5};
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (data) render(); });   // charts that bake the theme's colors (the matchup cells' text) redraw when it changes
-let polling = false, asked = "";
+// Each poll brings only what changed since the version this page has (python/dashdelta.py): taking the whole 11 to 70 MB every 5 s left the browser with gigabytes to clean up.
+function applyDelta(old, m) {
+  const d = m.base == null ? {} : {...old};
+  for (const [name, s] of Object.entries(m.sections)) {
+    if (!s.order && "" in s.rows) { d[name] = s.rows[""]; continue; }
+    const have = new Map(s.list ? (d[name] || []).map(x => [String(x.id), x]) : Object.entries(d[name] || {})), order = s.order || [...have.keys()];
+    for (const [k, v] of Object.entries(s.rows)) have.set(k, v);
+    d[name] = s.list ? order.map(k => have.get(k)) : Object.fromEntries(order.map(k => [k, have.get(k)]));
+  }
+  return d;
+}
+let polling = false, asked = "", tag = "";
 async function poll() {
   if (polling) return; polling = true;
   try {
     const w = wanted(); asked = w.full + "|" + w.games + "|" + w.mx;
-    var r = await fetch(`/api/data?full=${encodeURIComponent(w.full)}&games=${w.games}&mx=${w.mx}`, {cache: "no-cache"});  // revalidates by ETag: unchanged data is a 304
-    var text = await r.text();
+    var m = await (await fetch(`/api/delta?full=${encodeURIComponent(w.full)}&games=${w.games}&mx=${w.mx}&since=${tag}`, {cache: "no-store"})).json();
   } catch (e) { $("status").textContent = "server not reachable: is python/dashboard.py running?"; polling = false; return; }
   polling = false;
   try {
-    const key = text.replace(/"now": [0-9.e+]+/, "");  // the timestamp alone changes every poll
-    if (key !== lastText) { lastText = key; data = JSON.parse(text); data.now ??= Date.now() / 1000; steady(render); }
-    else if (data) data.now = Date.now() / 1000;
-    else updateStatus();
+    if (m.tag !== tag) { data = applyDelta(data, m); tag = m.tag; }
+    data.now = Date.now() / 1000;
+    if (m.base !== m.tag) steady(render); else updateStatus();
   } catch (e) { $("status").textContent = "dashboard error: " + e.message; console.error(e); }
   refetchIfNeeded();
   if (store.variant === ISD) isdLoad();
@@ -351,7 +360,9 @@ function refetchIfNeeded() {
   const w = wanted();
   if (w.full + "|" + w.games + "|" + w.mx !== asked) setTimeout(poll, 0);
 }
-setInterval(() => { if ($("auto").checked) poll(); }, REFRESH_MS);
+// A page nobody looks at does not poll; it catches up when it is shown again.
+setInterval(() => { if ($("auto").checked && !document.hidden) poll(); }, REFRESH_MS);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("auto").checked) { poll(); pollCtl(); } });
 // League controls (python/trainctl.py through the server's /api/control)
 function showCtl(s) {
   let st = s.league_running ? (s.stopping ? "stopping after this round" : "running") : "stopped";
@@ -378,7 +389,7 @@ document.querySelectorAll("#ctlCard button").forEach(b => b.onclick = async () =
     $("ctlMsg").textContent = r.message; if (r.status) showCtl(r.status);
   } catch (e) { $("ctlMsg").textContent = "failed: " + e.message; }
 });
-pollCtl(); setInterval(pollCtl, 10000);
+pollCtl(); setInterval(() => document.hidden || pollCtl(), 10000);
 $("auto").onchange = () => $("auto").checked && poll();
 $("showPre").onchange = () => { store.pre = $("showPre").checked; save(); renderSearch(); };
 addEventListener("resize", () => data && render());
@@ -588,7 +599,7 @@ function pgRender() {
   }
   $("pgChart").innerHTML = s + `</svg><div class="sub">x: each island's own round number; y: win rate in percent. Same-generation points are directly comparable${m === "field" ? " only within a round (this score includes rotating opponents)" : ""}.</div>`;
 }
-let ggData = null;
+let ggData = null, ggText = "";
 const GG_SELF = "__selfplay";
 function ggOrder(C) {   // the same character order as the matchup chart above (renderGames keeps it in ggNames), else by name
   const have = new Set(C.chars), order = (window.ggNames || []).filter(n => have.has(n));
@@ -653,7 +664,9 @@ async function ggLoad(net) {
   try {
     const isl = store.isle && store.isle.startsWith("isl:") ? store.isle.slice(4) : "";
     const q = [net ? "net=" + encodeURIComponent(net) : "", isl ? "isl=" + encodeURIComponent(isl) : ""].filter(Boolean).join("&");
-    ggData = await (await fetch("/api/gemgrid" + (q ? "?" + q : ""), {cache: "no-cache"})).json();
+    const text = await (await fetch("/api/gemgrid" + (q ? "?" + q : ""), {cache: "no-cache"})).text();
+    if (text === ggText) { ggDraw(); return; }   // unchanged: only the order of the characters can differ
+    ggData = JSON.parse(text); ggText = text;
     if (ggData.error) { $("ggChart").innerHTML = '<div class="sub">' + esc(ggData.error) + "</div>"; return; }
     const sel = $("ggNet"); sel.innerHTML = (ggData.nets || []).map(n => "<option value=\"" + esc(n) + "\"" + (n === ggData.net ? " selected" : "") + ">" + esc(n === GG_SELF ? "self-play record (live)" : "grid: " + n) + "</option>").join("");
     ggDraw();
@@ -2042,7 +2055,7 @@ function renderMeta(t, names, ch) {
         `<td class="num">${pctf(r.vsMeta, 1)}</td><td class="num">${pctf(r.vsField, 1)}</td><td>${esc(gemTxt)}</td><td>${esc(r.counter)} <span class="sub">(${pctf(r.counterVal, 0)})</span></td></tr>`; }).join("") + `</tbody></table>`;
 }
 
-ggLoad(); $("ggMode").onchange = ggDraw; $("ggUnc").onchange = ggDraw; $("ggNet").onchange = e => ggLoad(e.target.value); setInterval(() => ggLoad($("ggNet").value), 60000);
+ggLoad(); $("ggMode").onchange = ggDraw; $("ggUnc").onchange = ggDraw; $("ggNet").onchange = e => ggLoad(e.target.value); setInterval(() => document.hidden || ggLoad($("ggNet").value), 60000);
 poll();
 </script>
 <script type="module" src="/web/app.js"></script>   <!-- the Svelte pieces (web/, npm run build; npm run dev serves them with hot reload) -->

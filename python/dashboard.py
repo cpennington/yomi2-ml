@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # trainctl, for
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from runlog import tally_gems   # shared with the trainers' logged games
 import ddspan   # Datadog APM spans, off unless data/full/DDTRACE exists
+import dashdelta
+from dashdelta import finite
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKIP_DIRS = {"dataset", "replays", "__pycache__", ".git"}
@@ -490,17 +492,6 @@ def islands_view(runs):
         return islands_of(runs), island_matchups(runs)
 
 
-def finite(o):
-    """JSON has no NaN or Infinity (a trainer can log them); send null instead."""
-    if isinstance(o, float):
-        return o if o == o and o not in (float("inf"), float("-inf")) else None
-    if isinstance(o, dict):
-        return {k: finite(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [finite(v) for v in o]
-    return o
-
-
 _curve_st = {}   # stage dir -> status in the database (running / done / broken)
 def _dbk(rel, known):
     """The database's name for a stage folder: stages.dir is relative to data/full ("league/r09-m1-main"), while the scan's paths are relative to
@@ -848,7 +839,9 @@ def _shard_batches():
 
 
 _scan_lock, _scan_last = threading.Lock(), [0.0, None]
+_first_lock = threading.Lock()
 _scan_busy = [False]
+_cuts, _cut_lock = {}, threading.Lock()   # (scan, query) -> (tag, parts, scan): /api/delta
 _bodies = {}   # (scan, query) -> (json, etag, gzipped json) of the latest scan
 
 
@@ -873,12 +866,12 @@ def scan_shared(root):
                 _scan_busy[0] = True
                 threading.Thread(target=_scan_bg, args=(root,), daemon=True).start()
             return have
-        _scan_busy[0] = True
-    v = scan(root)
-    with _scan_lock:
-        _scan_last[:] = [time.time(), v]
-        _scan_busy[0] = False
-    return v
+    with _first_lock:   # the first scan takes minutes: requests that come meanwhile wait for it instead of each starting their own
+        if _scan_last[1] is None:
+            v = scan(root)
+            with _scan_lock:
+                _scan_last[:] = [time.time(), v]
+        return _scan_last[1]
 
 
 _gg = {}   # blob name -> (stored at, chart JSON)
@@ -1027,7 +1020,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/control"):
             import trainctl
             self._json(trainctl.status()); return
-        if self.path.startswith("/api/data"):
+        if self.path.startswith("/api/delta"):   # what the page polls: only what changed since the version it has (python/dashdelta.py)
+            q = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            sc = scan_shared(self.root)
+            key = (id(sc), (q.get("full") or [""])[0], (q.get("games") or ["0"])[0], int((q.get("mx") or ["5"])[0]), tuple(archived_islands()))
+            with _cut_lock:   # one page at a time cuts; the others then find it done
+                hit = _cuts.get(key)
+                if hit is None:
+                    for k in [k for k in _cuts if k[0] != key[0]] + list(_cuts)[:-2]:   # older scans, and at most three views of this one
+                        _cuts.pop(k, None)
+                    hit = _cuts[key] = (*dashdelta.cut(slim(sc, set(key[1].split(",")) - {""}, key[2] == "1", key[3])), sc)   # holding sc keeps its id from being reused
+                body = dashdelta.since(hit[0], hit[1], (q.get("since") or [""])[0])
+            ctype = "application/json"
+        elif self.path.startswith("/api/data"):
             q = parse_qs(urlparse(self.path).query)
             sc = scan_shared(self.root)
             mx = int((q.get("mx") or ["5"])[0])
