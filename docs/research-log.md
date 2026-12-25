@@ -1462,6 +1462,7 @@ No pull made the net 0.045 easier to exploit than the pull of 0.1. The other dir
 U r1's main for 500 iterations at 3e-5 with a pull of 0.3, seed 1, then a new exploiter against it from E r25 (0418qh) and from F r25 (0418qi), 3,000 iterations each, as in 0418qd and 0418qf. Measure: the win rate over the last 500 iterations, mean of the two; 0.475 against the net with 0.1.
 Prediction: no better. With 0.3 the net hardly moves in 500 iterations and stays near U r1, so the new exploiter wins within 0.02 of 0.475 or more. At least 0.02 less would make 0.3 the candidate for island U, after a second seed.
 Limits: one seed; U r1's main itself was not attacked, so a likeness to it is not measured.
+Put off (2026-12-25): the prediction itself is that 0.3 does not help, so the two jobs wait in queue/held behind 0418qj, 0419a and 0419b.
 
 ## 2026-12-25: a single-character exploiter (job 0418qj-bbb-only-exploiter)
 Tags: python/full_stream.py --opp-char, scripts/exploit_headroom.sh (OPP_CHAR), python/char_read.py, job 0418qj-bbb-only-exploiter; investigation one-character-exploiters; no change to any island (the option is off by default)
