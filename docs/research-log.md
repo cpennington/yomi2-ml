@@ -1475,6 +1475,7 @@ Cale: "Would it be reasonable to think about doing single-character exploiters?"
 A new exploiter from E r25, 3,000 iterations, seed 1, against T r8 that always plays BalBasBeta. Compared with the general one of 0418h (same start, length, seed and target) and with T r10's exploiter, the best known against T r8, on 16,384 games each with T r8 as BalBasBeta (standard error about 0.005), and on as many games with every character.
 Prediction: its win rate against T r8's BalBasBeta is at least 0.05 higher than the general one's; then such exploiters are tried in the loop for the weakest characters. Under 0.02 refutes it: the general exploiter is not short of games with BalBasBeta. It gets most of its gain in the first 1,000 iterations, and against the other characters it is no better than the general one.
 If it also beats T r10's exploiter there (+0.28 over T r8's own play in 0418qc2), a general exploiter's win rate understates how exploitable a character is.
+Result (2026-12-25): held. 0.670 against 0.463 for the general one (T r8 itself 0.455), most of it in the first 1,000 iterations, and worse against the other characters (0.452 against 0.526 over all). It does not beat T10x there (0.759). docs/results/2026-12-25-one-character-exploiter.md
 Limits: one character, one start, one seed. It says nothing yet about whether training against it helps the main; that needs a new general exploiter afterwards.
 
 ## 2026-12-25: what our nets say about people's choices, and about each other's
