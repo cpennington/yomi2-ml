@@ -53,10 +53,8 @@ def read(path):
     return job, rows, z
 
 
-def main():
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    job, rows, z = read(sys.argv[1]); out = os.path.join(ROOT, *job["out"].split("/"))
+def bring(path):
+    job, rows, z = read(path); out = os.path.join(ROOT, *job["out"].split("/"))
     if os.path.exists(out):
         sys.exit(f"{out} exists already")
     from yomi.db import StageWriter
@@ -79,6 +77,12 @@ def main():
         raise
     last = [r for r in rows if "vs_target" in r][-1]
     print(f"imported {job['out']}: {rows[-1]['step']} iterations, {last['vs_target']:.1%} against the target at iteration {last['step']}")
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    bring(sys.argv[1])
 
 
 if __name__ == "__main__":
