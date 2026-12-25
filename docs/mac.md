@@ -53,13 +53,20 @@ Its last session, with the faster networks, took 4.7 s per iteration (44% of the
 
 ## Exploiter jobs
 
-    bash run.sh train --hours 8             # on the Mac, after a passed speed test
-    python python/mac_import.py NAME.zip    # on the desktop: results/NAME.zip from the Mac
+    python python/mac_queue.py add NAME TARGET START ITERS SEED    # on the desktop (START `-`: a random start; --first: before the others)
+    bash run.sh watch                                              # on the Mac, after a passed speed test: takes jobs as they come
+    python python/mac_queue.py list                                # on the desktop: the queue and what the Mac is doing
+    python python/mac_queue.py collect                             # on the desktop: finished runs into data/full/exp/ and the run database
+
+The queue is `queue/` in the desktop's shared folder: `<name>.json`, written last, and `nets/<hash>.pt`. The Mac looks there once a minute when idle and
+between jobs, checks each net's hash, and keeps a copy in `jobs/`, so it goes on without the connection. `remove NAME` takes a job out; one the Mac has
+begun still finishes. A failed job sends its log and is not tried again until the next start; the others go on. Only a running job keeps the Mac awake.
+`bash run.sh train --hours 8` runs the same queue and stops when it is empty or the time is up.
 
 Results copy themselves to the desktop's shared folder when it is connected in Finder (`/Volumes/mac-results`, python/mac_share.py: it opens no
 connection itself); `bash run.sh send` copies what is missing later. On the desktop that folder is `mac-results`, outside the repo.
 
-`python/mac_run.py` runs the jobs in `jobs/` in order with the workers and precision the speed test found fastest. It stops after `--hours`, right after
+`python/mac_run.py` runs the jobs in the queue's order with the workers and precision the speed test found fastest. It stops after `--hours`, right after
 a checkpoint, and the same command goes on from there (`full_stream.py --resume`: weights, optimizers and random state, so the next update is
 bit for bit the one an uninterrupted run would make). It waits while the Mac is on battery (`--on-battery` turns that off) or `pmset -g therm`
 reports heat; how that report looks on an Apple chip is untested. `--workers` below the tested number leaves the Mac cooler.
@@ -69,13 +76,9 @@ reports heat; how that report looks on an Apple chip is untested. `--workers` be
 
 Every command first updates the package from `update/` in the shared folder (python/mac_update.py: hashes checked, all files or none, results untouched).
 To publish: `python python/mac_package.py --zip --send D:/mac-results/update`, with `--keep-engine` when no C# changed, and `YOMI_NETS` naming the main checkout.
-New jobs reach the Mac the same way.
+`watch` looks for a new version between jobs and restarts itself with it.
 
 `python/mac_import.py` checks the file (contents, job name, the hashes of the nets it trained against, all iterations there), puts it in
 `data/full/exp/NAME` and writes its rows to the run database, so `exploit_curve.py` and the dashboard read it like a run made here.
-
-`python python/mac_package.py --job NAME TARGET START ITERS SEED --zip` packs other jobs (paths from the repo root, START `-` for a random start; `--job`
-can repeat). Only `jobs/*.json` and the nets change, so an existing folder on the Mac takes new jobs by copying its `jobs/` and `data/full/` in.
-Without `--job` it packs `mac-d43-from-e`: the first 600 iterations of `exp/eh-d-from-e`, which the desktop ran, to compare the curves.
 
 Runs there use other arithmetic (Metal, perhaps fp32), so the first use of a Mac-trained net needs an entry in docs/research-log.md.

@@ -1,0 +1,111 @@
+"""The Mac's job queue, on the desktop's side: exploiter runs dropped into the shared folder, which `bash run.sh watch` on the Mac picks up (docs/mac.md).
+
+  python python/mac_queue.py add NAME TARGET START ITERS SEED [--first]    as scripts/exploit_headroom.sh runs it (START "-": a random LayerNorm start)
+  python python/mac_queue.py list                                          the queue in order, and what the Mac last said
+  python python/mac_queue.py remove NAME                                   takes a job out; one the Mac has begun still finishes there
+  python python/mac_queue.py collect                                       finished jobs into data/full/exp/ and the run database (python/mac_import.py)
+
+Nets are paths from the repo root (YOMI_ROOT). The shared folder is D:/mac-results unless YOMI_SHARE names another: queue/<name>.json, written last, and
+queue/nets/<hash>.pt. Nothing is sent to the Mac; it looks here itself when it is awake.
+"""
+import glob, hashlib, json, os, re, shutil, subprocess, sys, time
+
+CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.environ.get("YOMI_ROOT") or CODE
+SHARE = os.environ.get("YOMI_SHARE") or "D:/mac-results"
+
+
+def sha(p):
+    with open(p, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def make(order, name, target, start, iters, seed, recipe, root):
+    """The job file's contents; the nets keep their usual paths, so the logged configuration reads the same on both machines."""
+    nets = [target] + ([start] if start != "-" else [])
+    args = ["--hub", "--hidden", "1024", "--layers", "3", *(["--init", start] if start != "-" else ["--layernorm", "--init-seed", seed]), "--seed", seed,
+            "--pool", target, *recipe, "--field", "target=" + target, "--iters", iters, "--games", "2048", "--eval-every", "10",
+            "--eval-games", "256", "--field-games", "512", "--cap-loss", "--oracle-from", "2515", "--belief-aux", "0.5"]
+    return {"name": name, "order": order, "out": "data/full/exp/" + name, "iters": int(iters), "args": args, "nets": {p: sha(os.path.join(root, p)) for p in nets},
+            "env": {"YOMI_SPEED_INPUTS": "1", "YOMI_ORACLE": "1", "YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}}
+
+
+def queued(share):
+    jobs = [json.load(open(f, encoding="utf-8")) for f in glob.glob(os.path.join(share, "queue", "*.json"))]
+    return sorted(jobs, key=lambda j: (j["order"], j["name"]))
+
+
+def add(name, target, start, iters, seed, first=False, root=ROOT, share=SHARE, recipe=None):
+    q = os.path.join(share, "queue"); dest = os.path.join(q, name + ".json")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", name) or not (iters.isdigit() and seed.isdigit()):
+        raise SystemExit("a name is letters, digits and '-'; iterations and seed are numbers")
+    for p in [target] + ([start] if start != "-" else []):
+        if not re.fullmatch(r"data/full/[\w./-]+\.pt", p) or ".." in p or not os.path.exists(os.path.join(root, p)):
+            raise SystemExit(f"no such net: {p} (a path from the repo root, data/full/...)")
+    if os.path.exists(dest) or os.path.exists(os.path.join(root, "data", "full", "exp", name)) or os.path.exists(os.path.join(share, name + ".zip")):
+        raise SystemExit(f"{name} is queued or done already")
+    if recipe is None:   # the flags the shell script gets
+        recipe = subprocess.run([sys.executable, "python/registry.py", "recipe", "exploiter"], cwd=CODE, capture_output=True, text=True, check=True).stdout.split()
+    orders = [j["order"] for j in queued(share)]
+    j = make(min(orders, default=1) - 1 if first else max(orders, default=0) + 1, name, target, start, iters, seed, recipe, root)
+    os.makedirs(os.path.join(q, "nets"), exist_ok=True)
+    for p, h in j["nets"].items():
+        f = os.path.join(q, "nets", h + ".pt")
+        if not os.path.exists(f):
+            shutil.copyfile(os.path.join(root, p), f + ".part"); os.replace(f + ".part", f)
+    with open(dest + ".part", "w", encoding="utf-8", newline="\n") as f:
+        json.dump(j, f, indent=1)
+    os.replace(dest + ".part", dest)
+
+
+def remove(name, share=SHARE):
+    f = os.path.join(share, "queue", name + ".json")
+    if not os.path.exists(f):
+        raise SystemExit(f"{name} is not in the queue")
+    os.remove(f); need = {h for j in queued(share) for h in j["nets"].values()}
+    for n in glob.glob(os.path.join(share, "queue", "nets", "*.pt")):
+        if os.path.basename(n)[:-3] not in need:
+            os.remove(n)
+
+
+def collect(share=SHARE):
+    import mac_import
+    n = 0
+    for j in queued(share):
+        z = os.path.join(share, j["name"] + ".zip")
+        if os.path.exists(z):
+            try:
+                mac_import.bring(z); remove(j["name"], share); n += 1
+            except (SystemExit, Exception) as e:
+                print(f"{j['name']}: not imported, still queued: {e}")
+    print(f"{n} jobs collected")
+
+
+def show(share=SHARE):
+    for j in queued(share):
+        nets = list(j["nets"]); done = os.path.exists(os.path.join(share, j["name"] + ".zip"))
+        print(f"{j['name']}: {j['iters']} iterations against {nets[0]} from {nets[1] if len(nets) > 1 else 'a random start'}{', done: collect it' if done else ''}")
+    s = os.path.join(share, "mac-status.json")
+    if os.path.exists(s):
+        print(f"the Mac, {(time.time() - os.path.getmtime(s)) / 60:.0f} minutes ago: {json.load(open(s, encoding='utf-8'))['text']}")
+    else:
+        print("the Mac has not reported yet")
+
+
+def main(a):
+    if not os.path.isdir(SHARE):
+        raise SystemExit(f"no shared folder at {SHARE}")
+    first = "--first" in a; a = [x for x in a if x != "--first"]
+    if len(a) == 6 and a[0] == "add":
+        add(*a[1:], first=first)
+    elif len(a) == 2 and a[0] == "remove":
+        remove(a[1])
+    elif a == ["collect"]:
+        collect(); return
+    elif a != ["list"]:
+        raise SystemExit(__doc__)
+    show()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

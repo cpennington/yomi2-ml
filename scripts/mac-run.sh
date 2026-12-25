@@ -1,7 +1,8 @@
 #!/bin/bash
 # The speed test and the exploiter jobs on a Mac: run in the folder python/mac_package.py made (docs/mac.md). Keep it plugged in, lid open.
 #   bash run.sh                      the speed test, first (about ten minutes; --quick: only whether it runs)
-#   bash run.sh train --hours 8      the jobs in jobs/; carries on where it stopped; finished ones are in results/
+#   bash run.sh watch                stays on and runs the jobs the desktop puts in the queue, as they come; Ctrl-C stops it, --hours N ends it
+#   bash run.sh train --hours 8      the jobs queued now, then stops; both carry on where they stopped; finished ones are in results/
 #   bash run.sh send                 copies results the connected shared folder does not have yet (the two above do it when they finish)
 #   bash run.sh train --profile      the same, and records what slows it for the first 15 minutes
 #   bash run.sh tune                 which settings train fastest here (about three minutes; training uses the result from its next start)
@@ -36,5 +37,6 @@ export YOMI_ROOT=$PWD YOMI_EXE=$EXE
 # caffeinate: the Mac does not go to sleep by itself while this runs
 if [ "$1" = send ]; then exec .venv/bin/python python/mac_share.py; fi
 if [ "$1" = tune ]; then shift; exec caffeinate -i .venv/bin/python python/mac_tune.py "$@"; fi
-if [ "$1" = train ]; then shift; exec caffeinate -i .venv/bin/python python/mac_run.py "$@"; fi
+if [ "$1" = train ]; then shift; exec .venv/bin/python python/mac_run.py "$@"; fi   # keeps the Mac awake itself, while a job runs
+if [ "$1" = watch ]; then shift; exec .venv/bin/python python/mac_run.py --watch "$@"; fi
 exec caffeinate -i .venv/bin/python python/speedtest.py --net nets/net.pt --refs refs --out "speedtest-$(date +%Y%m%d-%H%M%S).json" "$@"

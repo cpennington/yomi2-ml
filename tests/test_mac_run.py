@@ -80,7 +80,7 @@ def test_a_failed_job_sends_the_end_of_its_log(tmp_path):
     old = M.ROOT, M.PAUSE, S.share
     M.ROOT, M.PAUSE, S.share = str(root), str(root / "PAUSE"), lambda: str(desk)
     try:
-        M.run_job({"name": "j", "out": "data/full/exp/j", "args": [], "env": {}}, 1, "fp32", time.time() + 60, argparse.Namespace(poll=0.2, on_battery=True, profile=False, profile_minutes=1), None); assert False
+        M.run_job({"name": "j", "iters": 1, "out": "data/full/exp/j", "args": [], "env": {}}, 1, "fp32", time.time() + 60, argparse.Namespace(poll=0.2, on_battery=True, profile=False, profile_minutes=1), None); assert False
     except SystemExit as e:
         assert "boom" in str(e)
     finally:
@@ -105,3 +105,68 @@ def test_jobs_run_in_the_order_they_were_packed(tmp_path):
         (tmp_path / "jobs" / (n + ".json")).write_text(json.dumps({"name": n, **({"order": o} if o else {})}))
     (tmp_path / "results" / "d.zip").write_text("")
     assert [j["name"] for j in M.waiting(tmp_path)] == ["c", "b", "a"]
+
+
+def test_the_queue_reaches_the_mac_whole_and_in_order(tmp_path):
+    import mac_queue as Q, mac_run as M
+    desk, share, mac = (str(tmp_path / x) for x in ("desk", "share", "mac")); os.makedirs(share); os.makedirs(mac)
+    for n in ("t", "s"):
+        os.makedirs(f"{desk}/data/full/{n}"); open(f"{desk}/data/full/{n}/best.pt", "w").write("net " + n)
+    t, s = "data/full/t/best.pt", "data/full/s/best.pt"; kw = dict(root=desk, share=share, recipe=["--pool-only"])
+    Q.add("one", t, s, "20", "1", **kw); Q.add("two", t, "-", "20", "2", **kw); Q.add("zero", s, "-", "20", "3", first=True, **kw)
+    for bad in (("one", t, s, "20", "1"), ("x/../y", t, s, "20", "1"), ("y", "data/full/none.pt", "-", "20", "1"), ("y", "../t.pt", "-", "20", "1")):
+        try:
+            Q.add(*bad, **kw); assert False, bad
+        except SystemExit:
+            pass
+    M.sync(mac, share); jobs = M.waiting(mac)
+    assert [j["name"] for j in jobs] == ["zero", "one", "two"] and all(M.fetch(j, mac, share) for j in jobs)
+    open(f"{mac}/{t}", "w").write("another net"); assert not M.fetch(jobs[1], mac, None) and M.fetch(jobs[1], mac, share) and open(f"{mac}/{t}").read() == "net t"
+    Q.remove("zero", share); M.sync(mac, None); assert len(M.waiting(mac)) == 3, "without the connection the copy stays"
+    M.sync(mac, str(tmp_path / "gone")); assert len(M.waiting(mac)) == 3
+    M.sync(mac, share); assert [j["name"] for j in M.waiting(mac)] == ["one", "two"]
+    evil = dict(jobs[1], name="evil", out="../../x"); json.dump(evil, open(f"{share}/queue/evil.json", "w"))
+    M.sync(mac, share); assert [j["name"] for j in M.waiting(mac)] == ["one", "two"]
+
+
+def test_watching_takes_a_job_that_comes_later_and_survives_a_failed_one(tmp_path):
+    import argparse, threading, time, mac_queue as Q, mac_run as M, mac_share as S
+    desk, share, mac = (str(tmp_path / x) for x in ("desk", "share", "mac")); os.makedirs(share); os.makedirs(f"{mac}/python"); os.makedirs(f"{desk}/data/full/t")
+    t = "data/full/t/best.pt"; open(f"{desk}/{t}", "w").write("net"); kw = dict(root=desk, share=share)
+    open(f"{mac}/python/full_stream.py", "w").write("import sys\nif 'fail' in sys.argv: raise RuntimeError('boom')\nopen(sys.argv[sys.argv.index('--out') + 1] + '/last.pt', 'w').write('x')\n")
+    Q.add("bad", t, "-", "20", "1", recipe=["fail"], **kw)
+    old = M.ROOT, M.PAUSE, S.share
+    M.ROOT, M.PAUSE, S.share = mac, f"{mac}/PAUSE", lambda: share
+    a = argparse.Namespace(watch=True, poll=0.1, idle=0.2, on_battery=True, profile=False, profile_minutes=1)
+    w = threading.Thread(target=M.work, args=(a, 1, "fp32", time.time() + 6, None)); w.start()
+    try:
+        time.sleep(1.5); Q.add("good", t, "-", "20", "1", recipe=[], **kw); w.join(20)
+    finally:
+        M.ROOT, M.PAUSE, S.share = old
+    assert not w.is_alive() and os.path.exists(f"{share}/good.zip") and not os.path.exists(f"{share}/bad.zip")
+    assert len([f for f in os.listdir(share) if f.startswith("error-")]) == 1, "a failed job is not tried over and over"
+    assert "no jobs" in json.load(open(f"{share}/mac-status.json"))["text"]
+
+
+def test_watching_restarts_for_a_new_version_and_keeps_its_end_time(tmp_path):
+    import argparse, time, mac_run as M, mac_share as S
+    share, mac = str(tmp_path / "share"), str(tmp_path / "mac"); os.makedirs(f"{share}/update"); os.makedirs(f"{share}/queue"); os.makedirs(mac)
+    index = f"{share}/update/files.json"; open(index, "w").write("1"); got = []
+
+    class Restarted(Exception):
+        pass
+
+    def execvpe(f, args, env):
+        got.append((args, env)); raise Restarted
+    old = M.ROOT, M.PAUSE, S.share, os.execvpe, time.sleep, sys.argv
+    M.ROOT, M.PAUSE, S.share, os.execvpe, sys.argv = mac, f"{mac}/PAUSE", lambda: share, execvpe, ["mac_run.py", "--watch", "--profile", "--hours", "9"]
+    time.sleep = lambda s: open(index, "w").write("2")   # the new version arrives during the first wait
+    os.environ["YOMI_NO_UPDATE"] = "1"; end = time.time() + 60
+    try:
+        M.work(argparse.Namespace(watch=True, poll=1, idle=1, on_battery=True), 1, "fp32", end, None); assert False
+    except Restarted:
+        pass
+    finally:
+        M.ROOT, M.PAUSE, S.share, os.execvpe, time.sleep, sys.argv = old; del os.environ["YOMI_NO_UPDATE"]
+    (args, env), = got
+    assert args[2:] == ["watch", "--hours", "9"] and "YOMI_NO_UPDATE" not in env and float(env["YOMI_UNTIL"]) == end
