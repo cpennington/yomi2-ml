@@ -1544,3 +1544,15 @@ T r8 at temperature 1.25, 1.5 and 2 against T r8, T r14 and four exploiters it k
 Prediction: at 1.5 it loses to T r8 (0.45 to 0.49), and the new exploiter's mean over the last 500 iterations is at least 0.02 lower than 0.524: predictable picks are part of what exploiters use. Then the main should be trained to mix more (a higher entropy bonus, or a pull toward an average of its past nets).
 Refuted: 0.524 or more. Mixing everywhere then costs more than it hides, and only a mix aimed at the near ties could help.
 Limits: one pair of runs; differences under 0.02 are within what two seeds give.
+
+## 2026-12-25: do card attributes carry learning over to characters never trained on? (job 1224-attr-transfer)
+Tags: python/attr_transfer.py, python/act_head.py (exists since 2026-12-05, in no island), job 1224-attr-transfer; no change to any island
+
+Cale: "I wonder if it would be possible to generalize more by learning attributes, rather than cards (so, attack/block/throw/Dodge, desired speed, desired kd, etc...). The idea would be to generalize learning more across characters."
+Now a net scores a slot (normal A, special X, throw, dodge ...). Throws, dodges and blocks mean the same for every character, normals and specials do not. The attribute head adds, for each card, how well its kind, speed, damage, knockdown, safety and so on fit what the net wants in the position; the slots stay. Its only run so far was 300 iterations on a finished net (exp/movefeat: no gain).
+
+### Hypothesis for 1224-attr-transfer
+New nets copy T r14's odds from 150 blocks of 2,048 of its own games, two seeds, three arms on the same number of rows: plain and attr never see a position with Grave, Setsuki, Rook or Valerie; all sees every character. Copying a strong net instead of learning from play takes minutes instead of days and asks the same question: does what is learned on 18 characters fit the other four?
+Prediction: on the held-out characters the attr arm's KL to the teacher is at least 15% below the plain arm's in both seeds and closes at least a quarter of the gap to the all arm, most of it on combat cards; playing them it wins at least 0.03 more against the teacher. On trained characters the two are within 5% of each other.
+Refuted: under 5% less KL on the held-out characters. In between, or a better copy that does not win more: too weak for an island.
+If it holds: the same head in a net that learns from play, from a random start. Limits: copying is not learning from play; the teacher learned with slots, so its odds may hold habits of single characters that no attribute explains; all characters are in training in the real league, where the gain can only be faster or steadier learning.
