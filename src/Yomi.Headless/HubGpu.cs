@@ -145,11 +145,11 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
 
     /// <summary>Pick, log-probability and value for n rows of net ni's output (its row j is batch row Idx[ni * CapRows
     /// + j]); the results go to that batch row. Draws use Prm: the seed and the net's running row count.</summary>
-    public void Sample(IntPtr dOut, int n, int ni, bool greedy)
+    public void Sample(IntPtr dOut, int n, int ni, bool greedy, IntPtr on = default)
     {
         IntPtr a0 = dOut, a3 = DIdx(ni), a4 = dMask, a6 = dPrm, a8 = dPick, a9 = dLp, a10 = dV;
         int a1 = na, a2 = n, a5 = greedy ? 1 : 0, a7 = ni;
-        Cuda.Launch(fSample, (uint)((32L * n + 127) / 128), 128, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3),
+        Cuda.Launch(fSample, (uint)((32L * n + 127) / 128), 128, on == IntPtr.Zero ? stream : on, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3),
                     (IntPtr)(&a4), (IntPtr)(&a5), (IntPtr)(&a6), (IntPtr)(&a7), (IntPtr)(&a8), (IntPtr)(&a9), (IntPtr)(&a10));
     }
 

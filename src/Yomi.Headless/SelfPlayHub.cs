@@ -398,8 +398,19 @@ public static unsafe partial class SelfPlayHub
 
     // Recorded graphs: per net slot, net, padded row count, feature limit and greedy flag, one net's gather, layers,
     // head and sampling. They hold buffer addresses, so they go when a net or the batch buffers are replaced.
-    static readonly Dictionary<(HubBatch hb, HubNet net, int ni, int rows, int limit, bool greedy), IntPtr> graphs = new();
+    static readonly Dictionary<(HubBatch hb, HubNet net, int ni, int rows, int limit, bool greedy, int lanes), IntPtr> graphs = new();   // lanes: a graph records its lane's cuBLAS workspace
     static readonly Dictionary<HubBatch, int> graphsGen = new();
+    // the lanes (Play): their streams, cuBLAS handles (each with its own workspace), and the fork and join events
+    static IntPtr[] laneStream = [], laneBlas = [], laneJoin = []; static IntPtr laneFork;
+    static void EnsureLanes(int n)
+    {
+        if (laneFork == IntPtr.Zero) laneFork = Cuda.Event();
+        while (laneStream.Length < n)
+        {
+            var s = Cuda.Stream();
+            laneStream = [.. laneStream, s]; laneBlas = [.. laneBlas, Cuda.Blas(s)]; laneJoin = [.. laneJoin, Cuda.Event()];
+        }
+    }
 
     static void DropGraphs(HubNet net = null, HubBatch hb = null)
     {
@@ -786,6 +797,14 @@ public static unsafe partial class SelfPlayHub
         int nn = mlp.Length;
         bool pipe = !cpu && Environment.GetEnvironmentVariable("YOMI_HUB_PIPE") == "1";   // timed no faster: off unless asked
         bool useGraphs = Environment.GetEnvironmentVariable("YOMI_HUB_GRAPHS") != "0";
+        // Lanes (2026-12-26, speed): the nets of a batch run side by side on YOMI_HUB_LANES streams (default 4; 1, as
+        // before: one after another on the hub's stream). An opponent net has a handful of rows, so its GEMMs leave most
+        // of the GPU idle; side by side they overlap. Each lane has its own cuBLAS handle and workspace. Every net has its
+        // own buffers and writes only its own rows' results, so the order makes no difference to the numbers. A net
+        // that is in a batch twice, or an ensemble (whose members may be nets of the batch), keeps one lane.
+        int nLanes = cpu ? 1 : Math.Max(1, int.TryParse(Environment.GetEnvironmentVariable("YOMI_HUB_LANES"), out var nl) ? nl : 4);
+        if (mlp.Distinct().Count() < nn || mlp.Any(m => m.Extra != null)) nLanes = 1;
+        if (nLanes > 1) EnsureLanes(nLanes);
         foreach (var s in slots) s.Reset(nn);
         Slot pend = null; int cur = 0;
         int batches = 0, decisions = 0;
@@ -960,24 +979,35 @@ public static unsafe partial class SelfPlayHub
                 hb.Upload(total, nnz, nn);
                 if (s.Timed) Cuda.EventRecord(s.T1, stream);
                 tUp += sw.Elapsed.TotalSeconds;
+                if (nLanes > 1) Cuda.EventRecord(laneFork, stream);
+                bool[] laneUsed = new bool[nLanes];
                 for (int ni = 0; ni < nn; ni++)   // all nets' passes and draws, then one wait
                 {
                     int n = rowsOf[ni].Count; if (n == 0) continue;
                     int lim = ni == 0 ? limit : 0; var net = (GpuMlp)mlp[ni];
+                    int lane = ni % nLanes; IntPtr ls = nLanes > 1 ? laneStream[lane] : stream;
+                    if (nLanes > 1)
+                    {
+                        if (!laneUsed[lane]) { Cuda.StreamWaitEvent(ls, laneFork); laneUsed[lane] = true; }
+                        net.Use(ls, laneBlas[lane]);
+                    }
                     if (useGraphs)
                     {
                         int b = Bucket(n, Math.Min(net.MaxRows, hb.CapRows));
-                        var key = (hb, net, ni, b, lim, greedy);
+                        var key = (hb, net, ni, b, lim, greedy, nLanes);
                         if (!graphs.TryGetValue(key, out var exec))
                         {
-                            Cuda.BeginCapture(stream);
-                            hb.Sample(net.EnqueueGather(b, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), b, ni, greedy);
-                            graphs[key] = exec = Cuda.EndCapture(stream);
+                            Cuda.BeginCapture(ls);
+                            hb.Sample(net.EnqueueGather(b, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), b, ni, greedy, ls);
+                            graphs[key] = exec = Cuda.EndCapture(ls);
                         }
-                        Cuda.GraphLaunch(exec, stream);
+                        Cuda.GraphLaunch(exec, ls);
                     }
-                    else hb.Sample(net.EnqueueGather(n, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), n, ni, greedy);
+                    else hb.Sample(net.EnqueueGather(n, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), n, ni, greedy, ls);
+                    if (nLanes > 1) net.Use(stream, blas);
                 }
+                for (int l = 0; l < nLanes; l++)
+                    if (laneUsed[l]) { Cuda.EventRecord(laneJoin[l], laneStream[l]); Cuda.StreamWaitEvent(stream, laneJoin[l]); }
                 tNetQ += sw.Elapsed.TotalSeconds;
                 if (s.NLearn > 0) hb.Pack(s.NLearn, 0);
                 hb.Download(total, s.NLearn);
