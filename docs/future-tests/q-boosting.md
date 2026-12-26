@@ -10,6 +10,6 @@
 
 **Depends on:** minigame-testbed. Paper: https://www.mit.edu/~gfarina/2026/neurips26_gae/neurips26_gae.pdf. It predicts our null oracle-critic result: an exact V critic cannot remove action-sampling variance in simultaneous moves.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)
 
 **Result (2026-12-08, data/mini/ceilings-v1, v1, 3 seeds):** perfect Q all-actions advantages did worse than the league's GAE (last 0.136 vs 0.103, avg 0.065 vs 0.057; lr 1e-4 no better); a perfect V critic matched GAE. Noise-free gradients overshoot. Dropped as a lever unless paired with much smaller steps.

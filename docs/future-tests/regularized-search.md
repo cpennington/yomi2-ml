@@ -10,4 +10,4 @@
 
 **Depends on:** None, but a better value net makes it stronger. Prior unregularized search lost (0.778 to 0.681 vs opp), as Ataraxos reports for search without the KL term.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)

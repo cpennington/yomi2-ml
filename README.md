@@ -58,6 +58,7 @@ commit guard) fails while they disagree.
 - `docs/api-map.md` - notes on the rules engine's API, in our own words.
 - `docs/env-vars.md` - every environment switch, with its default.
 - `docs/checks.md` - `bash scripts/check.sh`: the equivalence checks every change must pass before it is merged.
+- `docs/design/` - dated design and research write-ups.
 - `docs/research-log.md` - the reproducibility log. Every change to how networks are trained must add a dated
   entry there in the same commit; see its "How to add an entry".
 

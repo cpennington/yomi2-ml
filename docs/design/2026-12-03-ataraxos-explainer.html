@@ -1,0 +1,159 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Ataraxos for Yomi 2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a short technical explainer for one engineer
+   IDEA an engineering datasheet: title strip, one block diagram, then numbered spec panels
+   PICTURE the two-lane pipeline (train once / each decision) with the Yomi changes marked
+   COLOUR white ground, near-black ink, cobalt strip and lines, pale cobalt zones, orange for "Yomi change"
+   TYPE Space Grotesk 600 for heads, Inter for text
+   LAYOUT title strip, then the diagram full width; text below in two columns where it fits, one on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#11131a,#e8ebf5);--mut:light-dark(#4b5163,#a4abbf);--co:light-dark(#1240e0,#5b7cff);--zone:light-dark(#eef2ff,#141b33);--line:light-dark(#c9d3f5,#2a3560);--hot:light-dark(#c2410c,#ff8a4c);--hotz:light-dark(#fff1e8,#2a1a10)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1120px;margin:0 auto}
+.strip{background:var(--co);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 32px)}
+.strip h1{font-size:clamp(32px,5vw,48px)}
+.strip p{max-width:760px;margin:12px 0 0;font-size:17px;color:#e6ebff}
+.lanes{display:grid;gap:14px}
+.lane{border:1px solid var(--line);background:var(--zone);border-radius:6px;padding:14px}
+.lane h3{font-size:15px;color:var(--co);margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+.st{flex:1 1 150px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:10px 12px;font-size:14px;line-height:1.4}
+.st b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:15px;margin-bottom:3px}
+.st.y{border-color:var(--hot);background:var(--hotz)}
+.st.y b{color:var(--hot)}
+.ar{align-self:center;color:var(--co);font-weight:600;font-size:20px}
+.key{font-size:13px;color:var(--mut);margin-top:10px}
+.key span{color:var(--hot);font-weight:600}
+h2{font-size:clamp(24px,3vw,30px);margin-bottom:6px}
+.sub{color:var(--mut);margin:0 0 18px;max-width:760px}
+.cols{display:grid;gap:18px}
+@media(min-width:760px){.cols{grid-template-columns:repeat(3,minmax(0,1fr))}.cols.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{border-top:3px solid var(--co);padding-top:10px}
+.card.y{border-top-color:var(--hot)}
+.card h3{font-size:19px;margin-bottom:6px}
+.card p{margin:0 0 10px}
+.card ul{margin:0;padding-left:18px}
+.card li{margin-bottom:6px}
+.fact{font-size:14px;color:var(--mut)}
+.alt{background:var(--zone)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;color:var(--co)}
+td:first-child{font-weight:600;white-space:nowrap}
+.scroll{overflow-x:auto}
+.math{font-family:ui-monospace,Menlo,monospace;font-size:14px;background:var(--zone);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+.note{border-left:3px solid var(--hot);padding:8px 14px;background:var(--hotz);margin:14px 0 0;max-width:860px}
+.src{font-size:14px;color:var(--mut)}
+.src a{color:var(--co)}
+@media(max-width:600px){.ar{transform:rotate(90deg);width:100%;text-align:center;line-height:1}.st{flex-basis:100%}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:4px 0;white-space:normal}.stack td::before{content:attr(data-l);display:block;font-size:13px;color:var(--mut);font-weight:400}}
+</style>
+
+<header class="band strip"><div class="wrap">
+  <h1>Ataraxos for Yomi 2</h1>
+  <p>Ataraxos is three parts: a blueprint policy trained by damped self-play, a model that samples the opponent's hidden pieces, and a quick search at play time that uses those samples. We keep all three for Yomi. The main change is at play time, where a combat turn becomes a small matrix game we solve instead of a single nudge to the blueprint.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <div class="lanes">
+    <div class="lane">
+      <h3>Train once (offline, GPU self-play)</h3>
+      <div class="row">
+        <div class="st"><b>Self-play games</b>Blueprint plays both seats, millions of games</div>
+        <div class="ar">→</div>
+        <div class="st"><b>Damped policy update</b>PPO-style step, pulled toward a fixed simple "magnet" policy and toward the previous policy</div>
+        <div class="ar">→</div>
+        <div class="st"><b>Blueprint</b>Policy + value network, used everywhere below</div>
+        <div class="ar">→</div>
+        <div class="st"><b>Belief model</b>Trained on those games to predict the hidden pieces the opponent really had</div>
+      </div>
+    </div>
+    <div class="lane">
+      <h3>Each decision (at play time)</h3>
+      <div class="row">
+        <div class="st"><b>What I can see</b>Public history + my own private info</div>
+        <div class="ar">→</div>
+        <div class="st"><b>Sample worlds</b>Belief model draws many full guesses of the opponent's hidden state</div>
+        <div class="ar">→</div>
+        <div class="st"><b>Rollouts</b>For each candidate move, blueprint plays both sides a few turns; value net scores the end</div>
+        <div class="ar">→</div>
+        <div class="st"><b>Improve the move</b>One mirror-descent step on the blueprint's move probabilities</div>
+        <div class="st y"><b>Yomi: solve the turn</b>Fill the opener × defence payoff matrix from the rollouts and solve it for a mixed strategy</div>
+      </div>
+    </div>
+  </div>
+  <p class="key"><span>Orange</span> marks what we change for Yomi. Everything else carries over as is.</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>How Ataraxos works</h2>
+  <p class="sub">Stratego AI from MIT, CMU, NYU and Stanford (Sokota, Farina et al., Nature 2026). It beat top player Pim Niemeijer 15 wins, 1 loss, 4 draws, trained for a few thousand dollars, about 1/500 of DeepNash's compute.</p>
+  <div class="cols">
+    <div class="card">
+      <h3>1. Blueprint by damped self-play</h3>
+      <p>Naive self-play in a hidden-information game chases its own tail: A beats B, C beats A, B beats C. Ataraxos stops the cycling by adding a reverse-KL penalty that pulls the policy toward a fixed "magnet" (for moves: pick a movable piece at random, then a legal move at random) and a second penalty that keeps each update close to the last policy.</p>
+      <p>The magnet's pull starts strong and is annealed down on a power-law schedule, so the policy settles near an equilibrium of the regularised game and then drifts toward the real one. The authors call this Dynamically Damped Self-Play.</p>
+      <p class="fact">Transformers, move net about 15M parameters. 16 H100s for one week, 163M games.</p>
+    </div>
+    <div class="card">
+      <h3>2. Generative belief model</h3>
+      <p>A separate transformer reads everything the player knows and writes out the opponent's hidden piece identities one at a time, each conditioned on the ones before it, like a language model writing a sentence. Every sample is a whole, consistent guess of the board.</p>
+      <p>It is trained by plain maximum likelihood on positions from the self-play games, where the true pieces are known. So it learns how the blueprint actually behaves with each kind of setup, which beats counting pieces.</p>
+      <p class="fact">4 H100s for 4 days. Dropout added so it holds up against human opponents.</p>
+    </div>
+    <div class="card">
+      <h3>3. Planning from sampled states</h3>
+      <p>On each move: sample hidden states from the belief model, and for every legal move run short rollouts (40 plies) with the blueprint playing both sides, then average the value net's scores into an estimate Q for each move.</p>
+      <p>Then take one step of magnetic mirror descent, the same update used in training: <span class="math">π ∝ (e^Q · magnet^α · blueprint^β)^(1/(α+β))</span>. It shifts probability toward moves that scored well while staying close to the blueprint.</p>
+      <p class="fact">1,000 rollouts, about 1.3 s per move on one H100. Setups get no search.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>How each piece maps onto Yomi 2</h2>
+  <p class="sub">Yomi is a much smaller game per decision (about 30 to 60 decisions a game versus about 1,300 in Stratego), but it has one feature Stratego doesn't: a blind, simultaneous choice every turn.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Yomi feature</th><th>What we do</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Yomi feature">Simultaneous moves</td><td data-l="What we do">The blueprint learns mixed strategies through damped self-play, as in Ataraxos. At play time, each combat turn's roughly 12 × 12 opener-versus-defence matrix is filled from belief samples and rollouts, then solved as a matrix game.</td><td data-l="Why">Stratego is turn-based, so one improvement step per move is enough there. In Yomi the mix is the whole point, and an explicit solve gives the frequencies and per-option EVs we want to show.</td></tr>
+      <tr><td data-l="Yomi feature">Hidden hands</td><td data-l="What we do">The belief model writes out the opponent's hand card by card, masked to the unseen cards of their known deck. Deck order is chance and is sampled uniformly from what is left.</td><td data-l="Why">An 8-card hand from about 30 unseen cards has millions of possibilities, too many to enumerate. Sampling whole hands is what Ataraxos does well, and discards and deck lists keep the problem small.</td></tr>
+      <tr><td data-l="Yomi feature">Combos</td><td data-l="What we do">After a combat win, the combo is a one-player sequence. We enumerate legal combos, keep the Pareto set, and let the blueprint choose, with rollouts plus one improvement step if it's worth it.</td><td data-l="Why">There's no blind opposing choice inside a combo, so the plain Ataraxos step fits as is.</td></tr>
+      <tr><td data-l="Yomi feature">Character matchups</td><td data-l="What we do">One blueprint and one belief model, both conditioned on the two characters. Matchups that are learned more slowly get sampled more. Ratings come from frozen agents in head-to-head play, bracketed by best-responders.</td><td data-l="Why">Shared structure keeps the cost close to linear in the number of characters. Self-play win rates logged during training measure the learning curve, not the matchup.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note"><b>Where we are:</b> the real rules DLL runs headless in .NET. A cut-down mini-game has an exact CFR solution that serves as the answer key, and magnet-regularised self-play on it reaches about 1.35% exploitability so far. For the full game, simulation and search stay in .NET, with network calls batched onto the RTX 5070.</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>What's simplified, and what we give up</h2>
+  <div class="cols two">
+    <div class="card y">
+      <h3>Versus Student of Games</h3>
+      <ul>
+        <li><b>No safety guarantee.</b> SoG re-solves each turn with gadget constraints over public belief states, so in theory its play stays unexploitable. Our search just improves on the blueprint. If the blueprint or the beliefs are off, nothing inside the agent bounds the damage, so the mini-game answer key and the trained best-responders are our only checks.</li>
+        <li><b>We don't reason about what our move reveals.</b> SoG tracks both players' ranges. Our sampled-state search scores moves against guesses of the opponent's hand, but it doesn't model how our choice shifts their beliefs about our hand. Rollouts use the blueprint on each side's real information, which avoids the worst determinisation errors but not this one.</li>
+        <li><b>What we gain:</b> training is plain batched self-play on one GPU rather than searching every self-play move, beliefs over whole hands come for free, and there's open reference code.</li>
+      </ul>
+    </div>
+    <div class="card y">
+      <h3>Open questions</h3>
+      <ul>
+        <li><b>Hand-blind matrix.</b> If we average the payoff matrix over sampled opponent hands, the solve treats the opponent as choosing one mix whatever they hold. That's wrong: a player holding a Joker defends differently. A hand-aware version gives the opponent a separate mix for each sampled hand. It's still a small LP. The mini-game will show whether the simple version is good enough.</li>
+        <li><b>One step or full solve.</b> Ataraxos deliberately takes only one regularised step at play time. A full matrix solve is greedier and can amplify errors in the rollout values. We'll measure both on the mini-game and keep whichever is less exploitable.</li>
+        <li><b>Beliefs trained on the bot.</b> The belief model learns how the blueprint plays. Against people who keep different hands, it may be miscalibrated. Calibration needs checking on held-out games, and on human replays if we can get them.</li>
+        <li><b>Desktop scale is an estimate.</b> "Days per matchup, weeks for all" comes from scaling Stratego's numbers, not from measurements.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="src">Sources: <a href="https://arxiv.org/abs/2511.07312">arXiv 2511.07312</a> (preprint; the Nature version may differ, and MIT reports 39-2 at the World Championship demo where the preprint says 38-2), <a href="https://news.mit.edu/2026/game-playing-ai-stratego-new-champ-0930">MIT News</a>, and the project's <a href="2026-12-03-training-design.md">training design doc</a>. The exact annealing constants weren't checked against the full paper text.</p>
+</div></section>
+
+</body></html>

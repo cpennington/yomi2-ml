@@ -10,4 +10,4 @@
 
 **Depends on:** None. Plasticine, Reset & Distill, Lyle et al.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)

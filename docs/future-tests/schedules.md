@@ -10,6 +10,6 @@
 
 **Depends on:** minigame-testbed. Ataraxos ablations found each schedule mattered across 3 seeds; VRPO's best clip was 0.02.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)
 
 **Status (2026-12-07):** clip 0.02 is in the 0125 mini sweep.

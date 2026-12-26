@@ -10,4 +10,4 @@
 
 **Depends on:** None. SimBa, Stop Regressing (HL-Gauss), Lyle et al. on LayerNorm and plasticity.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)

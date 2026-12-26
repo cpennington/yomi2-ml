@@ -10,7 +10,7 @@
 
 **Depends on:** None. Caveat: the mini-game is far smaller than the full game, so a yes is necessary but not sufficient.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)
 
 **Status (2026-12-07):** first sweep queued as data/full/queue/0125-mini-sweep.sh (base, clip 0.02, magnet every 200; 3 seeds; v1). Results in data/mini/sweep/.
 

@@ -7,9 +7,9 @@ islands and rounds it covers.
 
 It was first written on 2026-12-13 from the git history, `docs/`, the queue jobs and results in `data/full/queue/done/`,
 the run database `data/full/yomi.db` (table `stages`, column `config`), the project notes and three design docs:
-[training design](https://claude.ai/artifact/Pw13XtCpdbzq8GRKPfgGVd),
-[plateau review](https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy) and
-[in-context opponent plan](https://claude.ai/artifact/G1jiLZowXagfNg1AipK2UU).
+[training design](design/2026-12-03-training-design.md),
+[plateau review](design/2026-12-07-plateau-literature-review.md) and
+[in-context opponent plan](design/2026-12-11-in-context-opponent-plan.md).
 Where the notes and the stored stage configs disagreed, this log follows the configs and says so.
 
 ## How to add an entry

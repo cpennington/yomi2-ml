@@ -10,4 +10,4 @@
 
 **Depends on:** Replay support in the engine. Paper: DAGS, https://arxiv.org/html/2605.14379v1
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)

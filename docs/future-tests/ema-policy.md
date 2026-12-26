@@ -10,6 +10,6 @@
 
 **Depends on:** None. Mini-game evidence: the linear average reached 0.018 exploitability vs 0.037 for the last iterate (docs/mini-game.md, Stage 4c). Ataraxos and VRPO both play an EMA.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)
 
 **Status (2026-12-07):** built. full_stream --ema 0.99 (default) saves ema.pt and ema-<iter>.pt; arm.sh scores exp-<name>-ema on the panel. First readings: queue jobs 0106/0107 (slow magnet), 0120 (base-s2), 0150 (long stage, EMA at every 500).

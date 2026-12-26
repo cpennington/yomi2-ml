@@ -10,6 +10,6 @@
 
 **Depends on:** None.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)
 
 **Status (2026-12-07):** exploiter scoring built: arm.sh EXPLOIT=1 (150 iterations vs last.pt and ema.pt, results in data/full/exp/exploit.log); on for 0106, 0107, 0120, 0150.

@@ -33,7 +33,7 @@ Already queued or run (for reference, not here): specialist tests with and witho
 frozen-base variant, the slow-magnet and long-stage arms, the revert A/B arms, bf16 (adopted for league stages). Results
 are in data/full/exp and data/full/panel.log (tags `exp-...`).
 
-Ideas from the 2026-12-07 literature review (ema-policy through augmented-starts) are ranked in https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy.
+Ideas from the 2026-12-07 literature review (ema-policy through augmented-starts) are ranked in [plateau literature review](../design/2026-12-07-plateau-literature-review.md).
 
 ## Where each one stands (gone through 2026-12-22)
 

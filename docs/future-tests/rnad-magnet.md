@@ -10,6 +10,6 @@
 
 **Depends on:** minigame-testbed. sp2 (refresh every 20, drifted) and sp3 (fixed, pulled back) bracket the right rate.
 
-Source: literature review 2026-12-07, https://claude.ai/artifact/XvaNzEYRbkvjVBY4xcbKmy
+Source: [plateau literature review](../design/2026-12-07-plateau-literature-review.md)
 
 **Status (2026-12-07):** magnet every 200 is in the 0125 mini sweep; the full-game slow-magnet arms (0106/0107) are the matching test.
