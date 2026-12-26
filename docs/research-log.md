@@ -1607,3 +1607,8 @@ Limits: hands are redrawn evenly, not weighted by what the player would have kep
 (0419c stopped at the start: the supervisor sets the hidden-hand inputs, which the packaged nets do not have; 0419c2 is the same job without them.)
 Over 300 positions the best reply wins at least 3 points more against T r14 than against the solved mix, and the nets rank as new exploiters rank them so far: more against D r39 than against T r8, and no more against U r7 than against T r8.
 Refuted as a yardstick: D r39 and T r8 differ by less than one standard error, or in the other direction. If every net, also the even mix, stands at about the same distance, the measure says how far the nets are from a solved combat but cannot replace new exploiters.
+Result (2026-12-25): held. 6.6 points more against T r14 than against the solved mix; D r39 0.20 above T r8 (se 0.15), U r7 0.31 below it (se 0.10). On five nets the order is that of the new exploiters (correlation 0.96), and a further net takes under a minute (--odds-only, combat_gap.py --more). docs/results/2026-12-25-one-combat-solved.md
+
+### Hypothesis for 1225-combat-gap-d56
+The same measure on other positions, with D r56 playing the games and the combos and pricing the states after the combat. If the order of the nets does not come from T r14's own opinions, U r7 stays below T r8, T r8 below D r56, and the U r1 net trained without pull above the one with pull, the last by at least two standard errors.
+Refuted if D r56 now comes out as the hardest to exploit, or if two of the three differences turn round: then the measure mostly says how much a net agrees with the one that prices the table.

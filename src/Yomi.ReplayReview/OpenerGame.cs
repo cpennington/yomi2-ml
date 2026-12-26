@@ -10,9 +10,9 @@ namespace Yomi.ReplayReview;
 /// other player cannot rule out; the decks are separate, so every hand of one player goes with every hand of the other. For every pair of hands and every pair of cards the combat is played out on a
 /// copy, the first net making the combo and defence choices, up to the first choice after the combat that is no combo choice; that state is worth what the first net expects from it (the result, if
 /// the game is over), from -1 to 1 for the mover. One pair of hands has one random stream for all pairs of cards. The nets under test only give their odds for the opening card, so all of them are
-/// measured on the same table.
+/// measured on the same table; oddsOnly gives further nets' odds for a table that exists (same first net, games, hands and seed).
 /// </summary>
-sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, int seed)
+sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, int seed, bool oddsOnly = false)
 {
     const int MaxCombat = 8, MaxMoves = 200;
     readonly NetBot.NetBot judge = nets[0].bot;
@@ -56,7 +56,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
         var mine = Enumerable.Range(0, n).Select(i => OpenerSearch.Determinize(g, 1 - mover, new Random(unchecked(s * 1009 + i * 7919 + 1)))).ToArray();
         var theirs = Enumerable.Range(0, n).Select(j => OpenerSearch.Determinize(g, mover, new Random(unchecked(s * 1013 + j * 104729 + 2)))).ToArray();
         for (int i = 0; i < n; i++)
-            for (int j = 0; j < n; j++)
+            for (int j = 0; j < (oddsOnly && i > 0 ? 1 : n); j++)
             {
                 var c = mine[i].Clone(); var from = theirs[j].Clone().players[1 - mover]; var to = c.players[1 - mover];
                 to.Hand.Clear(); to.Hand.AddRange(from.Hand); to.Deck.Clear(); to.Deck.AddRange(from.Deck); c.UpdateCachedLegalCards(); deals[i, j] = c;
@@ -69,7 +69,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
             Read(side[1], j, c, NoBackOut(d));
         }
         var u = new double?[n][][][];
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < n && !oddsOnly; i++)
         {
             u[i] = new double?[n][][];
             for (int j = 0; j < n; j++)
@@ -79,7 +79,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
         {
             game = s, combat, mover, turn = g.turnNumber, nets = nets.Select(x => x.name), characters = g.players.Select(p => p.character.ToString()), gems = g.players.Select(p => p.gemColor.ToString()),
             life = g.players.Select(p => p.life), hand = g.players.Select(p => p.Hand.Count), known = g.players.Select(p => p.revealedHandCards.Count),
-            moves = side.Select(x => x.Moves), odds = side.Select(x => x.Odds), value = u,
+            moves = side.Select(x => x.Moves), odds = side.Select(x => x.Odds), value = oddsOnly ? null : u,
         });
     }
 

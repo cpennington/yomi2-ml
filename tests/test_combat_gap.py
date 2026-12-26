@@ -1,9 +1,9 @@
 """python/combat_gap.py on small made-up combats: rock, paper, scissors with one kind of hand."""
-import os, sys
+import json, os, sys, tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "python"))
-from combat_gap import measure, replies, solve, solved_replies
+from combat_gap import load, measure, replies, solve, solved_replies
 
 RPS = np.array([[0, -1, 1], [1, 0, -1], [-1, 1, 0]], float)
 
@@ -50,6 +50,16 @@ def test_seat_advantage_cancels_and_missing_cards_stay_out():
 def test_measure_names_every_net():
     d = table(RPS); d.update(nets=["x", "y"], p=[same([1 / 3] * 3), same([0, 1, 0])])
     r = measure(d); assert set(r) == {"x", "y", "even", "favorite", "solved"}; assert abs(np.mean(r["y"][:2]) - 0.5) < 1e-9 and abs(r["y"][2]) < 1e-9
+
+
+def test_nets_added_to_a_table_that_exists():
+    base = dict(game=7, nets=["x"], moves=[[["a", "b"]] * 2] * 2, odds=[[[[0.5, 0.5]] * 2]] * 2, value=[[[[0, 1], [1, 0]]] * 2] * 2)
+    add = dict(base, nets=["x", "y"], odds=[[[[0.5, 0.5]] * 2, [[1, 0]] * 2]] * 2, value=None)
+    with tempfile.TemporaryDirectory() as t:
+        for n, d in (("t", base), ("m", add)):
+            with open(f"{t}/{n}.jsonl", "w") as f: f.write(json.dumps(d) + "\n")
+        d, = load(f"{t}/t.jsonl", [f"{t}/m.jsonl"])
+    assert d["nets"] == ["x", "y"] and len(d["p"]) == 2 and d["p"][1][0].tolist() == [[1, 0]] * 2 and d["u"].shape == (2, 2, 2, 2)
 
 
 if __name__ == "__main__":

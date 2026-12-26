@@ -6,18 +6,32 @@ For every net:
           opponent's hands is scored on the other half (and the other way round), so a lucky table does not count as a gain. The replier knows the net's odds and not its hand.
   solved  the same for the equilibrium of the table, attacked by hands it was not solved for: what a net could reach here, and the noise of the measure.
 
-  python python/combat_gap.py data/combat-game/t.jsonl [--store combat-gap/name]
+  python python/combat_gap.py data/combat-game/t.jsonl [--more data/combat-game/t-more.jsonl] [--store combat-gap/name]
 """
 import argparse, json
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 
-def load(path):
+def more(lines, path):
+    """The same tables with the nets of an --odds-only file added (same first net, games, hands and seed)."""
+    extra = {d["game"]: d for d in map(json.loads, open(path, encoding="utf-8"))}; out = []
+    for d in lines:
+        x = extra[d["game"]]
+        assert x["moves"] == d["moves"], f"game {d['game']}: other hands"
+        new = [k for k, n in enumerate(x["nets"]) if n not in d["nets"]]
+        d["nets"] = d["nets"] + [x["nets"][k] for k in new]
+        for s in (0, 1): d["odds"][s] = d["odds"][s] + [x["odds"][s][k] for k in new]
+        out.append(d)
+    return out
+
+
+def load(path, extra=()):
     """Positions as dicts with u[i, j, a, b] (NaN where a card is not in that hand), odds[net][seat] [hand, card] and the card names of each seat."""
     out = []
-    for line in open(path, encoding="utf-8"):
-        d = json.loads(line)
+    lines = [json.loads(line) for line in open(path, encoding="utf-8")]
+    for p in extra: lines = more(lines, p)
+    for d in lines:
         names = [sorted({m for h in s for m in h}) for s in d["moves"]]
         at = [{m: k for k, m in enumerate(n)} for n in names]
         nh = len(d["moves"][0])
@@ -117,9 +131,9 @@ def measure(d):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("file"); ap.add_argument("--store"); ap.add_argument("--workers", type=int, default=4)
+    ap = argparse.ArgumentParser(); ap.add_argument("file"); ap.add_argument("--more", action="append", default=[], help="an --odds-only file with further nets"); ap.add_argument("--store"); ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
-    pos = load(a.file); nets = pos[0]["nets"]; root = lambda x: x.std(ddof=1) / len(x) ** .5
+    pos = load(a.file, a.more); nets = pos[0]["nets"]; root = lambda x: x.std(ddof=1) / len(x) ** .5
     lost = float(np.mean([np.isnan(d["u"])[np.einsum("ia,jb->ijab", *d["legal"])].mean() for d in pos]))
     with ProcessPoolExecutor(a.workers) as ex: rows = list(ex.map(measure, pos))
     out = {"positions": len(pos), "hands": pos[0]["u"].shape[0], "cells_lost": round(lost, 5), "nets": {}, "rows": []}
