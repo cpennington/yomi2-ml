@@ -1620,6 +1620,16 @@ Refuted: under 0.676. Then U's gain comes from its turns (each side trains until
 In between: V goes on to round 10.
 Limits: one run; U also faces its single-character exploiters with that character only, which V does not have. T r22 is a stronger start than T r8, so there may be less left to gain.
 
+## 2026-12-26: does training against single-character exploiters protect the character? (jobs 1228a to 1228d)
+Tags: scripts/exploit_headroom.sh (OPP_CHAR); investigation one-character-exploiters; no change to any island
+
+Loop U has had two exploiters that attack one character: Rook (r12) and Onimaru (r19). T never had one. New exploiters from E r25, 1,000 iterations (0418qj made most of its gain by then), seed 1, attack one character of U r22 and of T r22 (six-gem copies: the 6 gem columns of the first layer cut off): Rook and Onimaru, and two that were never attacked alone, Persephone and BalBasBeta (both among the weaker ones on U's lists of r12 and r19). Measure: mean win rate against the target over the last 500 iterations.
+The jobs wait until V has reached r6, so that they do not delay it.
+
+### Hypothesis for 1228a-one-char-rook to 1228d-one-char-balbasbeta
+The gap U r22 minus T r22 is at least 0.04 lower (better for U) on the two attacked characters than on the other two, on average: training against such an exploiter protects its character, and the turns are worth their time. Refuted if the difference is under 0.015; between: a second seed. If U is lower than T by about the same on all four, U's gain is general (its opponent mix or its general exploiters) and single-character turns are not needed for it.
+Limits: one seed per run (new exploiters with other seeds differed by 0.00 to 0.01 on whole nets, probably more on one character), one start net.
+
 ## 2026-12-26: a strong-net group that does not shrink (python/elite.py --per-island, registry elite_per; no island uses it yet)
 Tags: elite set; investigation wider-elite; Cale: "Why is the strong-net group shrinking? Strong nets are strong nets"
 
