@@ -4,7 +4,7 @@ roots in a temp folder, found through YOMI_ROOT), the way a league stage runs it
 import json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REL = "exp/zz-direct-test"
+REL = f"exp/zz-direct-test-{os.getpid()}"   # a name of its own: the tests of two trees may run at the same time, on the same database
 DATA_ROOT = os.path.abspath(os.environ.get("YOMI_ROOT") or ROOT)   # the tree with data/: another one when a worktree or clone is checked
 OUT = os.path.join(DATA_ROOT, "data", "full", *REL.split("/"))
 
@@ -25,8 +25,7 @@ def clean():
     from yomi import db
     c = db.connect()
     for (sid,) in c.execute("SELECT id FROM stages WHERE dir=?", (REL,)).fetchall():
-        for t in ("iters", "stage_matchups", "league_play", "iter_league", "stage_curve"):
-            c.execute(f"DELETE FROM {t} WHERE stage_id=?", (sid,))
+        db.clear_stage(c, sid)
         c.execute("DELETE FROM stages WHERE id=?", (sid,))
     c.commit(); shutil.rmtree(OUT, ignore_errors=True)
 
