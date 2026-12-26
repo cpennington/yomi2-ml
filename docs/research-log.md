@@ -1601,6 +1601,13 @@ The check after six rounds with eight gems, for loop U (r11 to r16, about 2,400 
 As written on 2026-12-25: from U r9 to U r16, the mean of Orange and Diamond gains at least 0.03 more against U r9 than the mean of the six old gems. If not, the quarter of games is too few or the inputs are too weak. New here: the six old gems lose nothing (their mean against U r9 at least that of U r9 itself, less 0.01); if they do, the new gems are paid for with the old ones.
 Result (2026-12-26): not held, the new gems gained 0.021 more than the old (se at most 0.007), under the 0.03 asked for; the old gems lost nothing (+0.078 against U r9, sealed score no lower). docs/results/2026-12-26-eight-gems-loop-u.md
 
+## 2026-12-26: does the one-combat measure see it when a loop stops getting harder to exploit?
+Tags: python/mac_queue.py, runs eh-u16-from-e-s1 and eh-u16-from-f-s1 on the Mac; no change to any island
+
+### Hypothesis for eh-u16
+On the one-combat measure U has been flat since round 7 (U r16 against U r7 -0.02, se 0.08), while U r16 beats U r9 about 60% of the time in eight-gem games. New exploiters decide which is right about exploitability: 3,000 iterations from E r25 and from F r25 against U r16, six-gem games, as for U r7 and T r8. U r16 is played from a copy without the six columns of Orange and Diamond, which are zero in these games (data/full/cut6/U-r16.pt).
+Expected: the mean win rate of the last 500 iterations over the two starts is within 0.015 of the one against U r7 (seed 1: 0.490 and 0.450; two seeds of the same pair differ by up to 0.006 against T r8). Refuted if it is 0.03 or more lower: then the later rounds did make the net harder to exploit and the one-combat measure misses it. In between is undecided and gets a second seed.
+
 ## 2026-12-25: one combat solved as a game of its own (endgame benchmark, second step)
 Tags: src/Yomi.ReplayReview/OpenerGame.cs (--combat), python/combat_gap.py, tests/test_combat_gap.py, job 0419c-combat-gap; no change to any island
 
