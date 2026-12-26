@@ -1621,6 +1621,14 @@ Refuted: under 0.676. Then U's gain comes from its turns (each side trains until
 In between: V goes on to round 10.
 Limits: one run; U also faces its single-character exploiters with that character only, which V does not have. T r22 is a stronger start than T r8, so there may be less left to gain.
 
+## 2026-12-26: full_stream.py split into modules: same numbers, same speed? (job 1227g-trainer-tidy-speed)
+Tags: branch tidy/trainer-modules (Cale: beauty and legibility without losing training efficiency); python/full_stream.py, match_plan.py, game_pause.py, plasticity.py, aux_losses.py; not merged yet
+
+The trainer's code is rearranged, with nothing changed in what it does: 21 of 21 runs with a stand-in for the hub gave the same numbers. Here the same league stage runs on the real hub, 40 iterations, old, new, new, old, seed 1.
+
+### Hypothesis for 1227g-trainer-tidy-speed
+The new code's median seconds an iteration differ from the old code's by no more than the two old runs differ from each other, or by under 2 %, and iteration 1 has the same number of decisions in all four. Slower by more: the branch is not merged until the cause is found.
+
 ## 2026-12-26: three loops of different families that train with each other (islands W and X beside U; built, not switched on)
 Tags: registry.py peers, W, X; supervisor.py; investigation three-loops; Cale: "it might be useful to have 2 or 3 islands each doing the training loop, to give more variety in opponents"
 
@@ -1714,3 +1722,10 @@ Result (2026-12-25): held. 6.6 points more against T r14 than against the solved
 The same measure on other positions, with D r56 playing the games and the combos and pricing the states after the combat. If the order of the nets does not come from T r14's own opinions, U r7 stays below T r8, T r8 below D r56, and the U r1 net trained without pull above the one with pull, the last by at least two standard errors.
 Refuted if D r56 now comes out as the hardest to exploit, or if two of the three differences turn round: then the measure mostly says how much a net agrees with the one that prices the table.
 Result (2026-12-26): in between. U r7 below T r8 (0.34, se 0.11) and no pull above pull (0.32, se 0.12) came back; T r8 below D r56 turned round (0.09, se 0.09). Nets are measured on both tables from now on. docs/results/2026-12-26-one-combat-other-judge.md
+
+## 2026-12-26: speed: the hub computes the adapters on each row's active slots only (src/Yomi.Headless/Gpu.cs)
+Tags: every stage whose nets have character adapters, from the engine published after this commit; same games up to rounding
+
+Change: the hub ran each adapted layer as two GEMMs over all 800 adapter slots, with the slots of characters and gems not in the position masked to zero. A new kernel (ad_sparse) adds the same sum over the 48 slots of the row's own characters and gems only, in fp32 in place of TF32. The result is the same up to rounding: python/nets_check.py, all cases ok, largest logit difference from torch 6.1e-05 against 6.1e-05 for the masked GEMMs. YOMI_HUB_AD_DENSE=1 goes back to the old path, and a net with more than 1,024 active slots per row uses it. The update is unchanged.
+Why: the adapters doubled the cost of the network. The hub's GPU time per call is 1.3 s on U and V's mains against 0.55-0.75 s for mains without adapters, and play is the longer half of their iterations (2.6 s against an update of 2.3 s).
+Measured: python/updbench.py play alone on U r27 with the league running beside it, two pairs: 3.62 to 3.04 s and 2.29 to 1.99 s per iteration, with hub GPU per call 0.46-0.47 to 0.36-0.39 s. Live, with the update sharing the GPU, the gain should be larger than the GPU-busy share alone suggests. Watch the main stages' play_seconds and wait_seconds in iter_run after the engine is published.

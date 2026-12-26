@@ -260,6 +260,40 @@ extern ""C"" __global__ void act_add(const float* x, float* out, const float* u,
         out[(long long)r * (na + 1) + a] += s;
     }
 }
+// the adapters on a row's active slots only (python/char_adapter.py; 2026-12-26, speed): the slots of the key columns
+// (my and the opponent's character, my and the opponent's gem) that are nonzero in the row's features, at most 1024
+// (a net with more active slots per row, 2 rc + 2 rg > 1024, runs the masked GEMMs).
+// y[r] += sum over active s of x[key(s)] (A[s] . h[r]) Bt[s], one block per row: the same sum as the masked GEMMs
+// (ad_mask), with the 752 or so zero slots of an 800-slot layer left out (fp32, not TF32: equal up to rounding).
+extern ""C"" __global__ void ad_sparse(const float* h, const float* A, const float* Bt, const float* x, float* y,
+                                      int n, int in, int out, int nf, int nc, int rc, int ng, int rg) {
+    int r = blockIdx.x; if (r >= n) return;
+    __shared__ int slot[1024]; __shared__ float wgt[1024]; __shared__ float t[1024]; __shared__ int ns;
+    const float* xr = x + (long long)r * nf; const float* hr = h + (long long)r * in;
+    if (threadIdx.x == 0) {
+        int c = 0;
+        for (int k = 0; k < 2 * nc + 2 * ng; k++) {
+            float w = xr[k]; if (w == 0.f) continue;
+            int s0 = k < 2 * nc ? k * rc : 2 * nc * rc + (k - 2 * nc) * rg, len = k < 2 * nc ? rc : rg;
+            for (int j = 0; j < len && c < 1024; j++) { slot[c] = s0 + j; wgt[c] = w; c++; }
+        }
+        ns = c;
+    }
+    __syncthreads();
+    int lane = threadIdx.x & 31, wid = threadIdx.x >> 5, nw = blockDim.x >> 5;
+    for (int q = wid; q < ns; q += nw) {
+        const float* a = A + (long long)slot[q] * in; float acc = 0.f;
+        for (int i = lane; i < in; i += 32) acc += a[i] * hr[i];
+        for (int o = 16; o > 0; o >>= 1) acc += __shfl_xor_sync(0xffffffffu, acc, o);
+        if (lane == 0) t[q] = acc * wgt[q];
+    }
+    __syncthreads();
+    for (int o = threadIdx.x; o < out; o += blockDim.x) {
+        float acc = 0.f;
+        for (int q = 0; q < ns; q++) acc += t[q] * Bt[(long long)slot[q] * out + o];
+        y[(long long)r * out + o] += acc;
+    }
+}
 extern ""C"" __global__ void ad_mask(float* z, const float* x, int n, int S, int nf, int nc, int rc, int rg) {
     long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (i >= (long long)n * S) return;
     int r = (int)(i / S), s = (int)(i % S);
@@ -294,7 +328,9 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     float inv = rsqrtf(red[0] / w + 1e-5f);
     for (int i = threadIdx.x; i < w; i += 256) { float v = (yr[i] - mean) * inv * g[i] + be[i]; yr[i] = v > 0.f ? v : 0.f; }
 }";
-    static IntPtr fScatter, fBias, fGather, fAct, fAdMask, fBiasLn, fAddScale;
+    static IntPtr fScatter, fBias, fGather, fAct, fAdMask, fBiasLn, fAddScale, fAdSparse;
+    /// <summary>YOMI_HUB_AD_DENSE=1: the adapters as the two masked GEMMs over all slots (the hub before 2026-12-26).</summary>
+    static readonly bool AdDense = Environment.GetEnvironmentVariable("YOMI_HUB_AD_DENSE") == "1";
     readonly IntPtr stream, blas;
     readonly int nf, na, maxRows;
     readonly List<(IntPtr w, IntPtr b, int inF, int outF)> layers = new();
@@ -308,7 +344,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     readonly IntPtr actU, actUB, actG, dU; readonly int actK, actNc, actNg, actNr;
     // character and gem adapters (python/char_adapter.py): for layers adFirst.., before the ReLU,
     // y += B ((A x) * mask(input one-hots)), S = 2 nc rc + 2 ng rg slots
-    readonly List<(IntPtr a, IntPtr b)> ad = new(); readonly int adS, adNc, adRc, adRg, adFirst; readonly IntPtr dZ;
+    readonly List<(IntPtr a, IntPtr b, IntPtr bt)> ad = new(); readonly int adS, adNc, adNg, adRc, adRg, adFirst; readonly IntPtr dZ;   // bt: B transposed [S, out]
     IntPtr dX, dH0, dH1, dOut, dRow, dCol, dVal, hOut;
     int capNnz;
 
@@ -321,7 +357,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         {
             var mod = Cuda.Module(Src, arch);
             fScatter = Cuda.Function(mod, "scatter"); fBias = Cuda.Function(mod, "bias_act"); fGather = Cuda.Function(mod, "gather");
-            fAct = Cuda.Function(mod, "act_add"); fAdMask = Cuda.Function(mod, "ad_mask"); fBiasLn = Cuda.Function(mod, "bias_ln_relu"); fAddScale = Cuda.Function(mod, "addscale");
+            fAct = Cuda.Function(mod, "act_add"); fAdMask = Cuda.Function(mod, "ad_mask"); fBiasLn = Cuda.Function(mod, "bias_ln_relu"); fAddScale = Cuda.Function(mod, "addscale"); fAdSparse = Cuda.Function(mod, "ad_sparse");
         }
         var (L, stride) = BodyShape(sd);
         for (int i = 0; i < L; i++)
@@ -349,12 +385,14 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         }
         if (sd.TryGetValue("ad.dims", out var ad0))
         {
-            (adNc, adRc, adRg, adFirst) = ((int)ad0.data[0], (int)ad0.data[2], (int)ad0.data[3], (int)ad0.data[4]);
+            (adNc, adNg, adRc, adRg, adFirst) = ((int)ad0.data[0], (int)ad0.data[1], (int)ad0.data[2], (int)ad0.data[3], (int)ad0.data[4]);
             for (int k = 0; sd.ContainsKey($"ad.A.{k}"); k++)
             {
                 adS = sd[$"ad.A.{k}"].shape[0];
-                ad.Add((Upload(sd[$"ad.A.{k}"].data), Upload(sd[$"ad.B.{k}"].data)));
+                var (bs, bd) = sd[$"ad.B.{k}"];
+                ad.Add((Upload(sd[$"ad.A.{k}"].data), Upload(bd), Upload(Transpose(bd, bs[0], bs[1]))));
             }
+            if (adS != 2 * adNc * adRc + 2 * adNg * adRg) throw new InvalidDataException($"adapter slots {adS} != 2*{adNc}*{adRc} + 2*{adNg}*{adRg}");
             dZ = Cuda.Malloc(4L * maxRows * adS);
         }
         int wmax = Math.Max(hidden, layers.Max(l => l.outF));
@@ -407,7 +445,11 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         {
             if (!sd.TryGetValue($"ad.A.{k}", out var aa) || aa.shape[0] != adS) return false;
         }
-        for (int k = 0; k < ad.Count; k++) { Copy(ad[k].a, sd[$"ad.A.{k}"].data); Copy(ad[k].b, sd[$"ad.B.{k}"].data); }
+        for (int k = 0; k < ad.Count; k++)
+        {
+            Copy(ad[k].a, sd[$"ad.A.{k}"].data); var (bs, bd) = sd[$"ad.B.{k}"];
+            Copy(ad[k].b, bd); Copy(ad[k].bt, Transpose(bd, bs[0], bs[1]));
+        }
         for (int i = 0; i < L; i++)
         {
             Copy(layers[i].w, sd[$"body.{stride * i}.weight"].data); Copy(layers[i].b, sd[$"body.{stride * i}.bias"].data);
@@ -415,6 +457,13 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         }
         Copy(head, [.. pw, .. sd["v.weight"].data]); Copy(headB, [.. sd["pi.bias"].data, .. sd["v.bias"].data]);
         return true;
+    }
+
+    static float[] Transpose(float[] m, int rows, int cols)
+    {
+        var t = new float[m.Length];
+        for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) t[(long)c * rows + r] = m[(long)r * cols + c];
+        return t;
     }
 
     void Copy(IntPtr d, float[] a)
@@ -515,7 +564,14 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
             Cuda.Linear(blas, x, w, y, n, inF, outF);
             if (adS > 0 && i >= adFirst && i - adFirst < ad.Count)
             {
-                var (aw, bw) = ad[i - adFirst];
+                var (aw, bw, bt) = ad[i - adFirst];
+                if (!AdDense && 2 * adRc + 2 * adRg <= 1024)
+                {
+                    IntPtr p0 = x, p1 = aw, p2 = bt, p3 = dX, p4 = y; int q0 = n, q1 = inF, q2 = outF, q3 = nf, q4 = adNc, q5 = adRc, q6 = adNg, q7 = adRg;
+                    Cuda.Launch(fAdSparse, (uint)n, 256, stream, (IntPtr)(&p0), (IntPtr)(&p1), (IntPtr)(&p2), (IntPtr)(&p3), (IntPtr)(&p4),
+                                (IntPtr)(&q0), (IntPtr)(&q1), (IntPtr)(&q2), (IntPtr)(&q3), (IntPtr)(&q4), (IntPtr)(&q5), (IntPtr)(&q6), (IntPtr)(&q7));
+                    goto adDone;
+                }
                 Cuda.Linear(blas, x, aw, dZ, n, inF, adS);
                 long tot = (long)n * adS;
                 IntPtr a0 = dZ, a1 = dX; int a2 = n, a3 = adS, a4 = nf, a5 = adNc, a6 = adRc, a7 = adRg;
@@ -523,6 +579,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
                             (IntPtr)(&a3), (IntPtr)(&a4), (IntPtr)(&a5), (IntPtr)(&a6), (IntPtr)(&a7));
                 Cuda.Linear(blas, dZ, bw, y, n, adS, outF, accumulate: true);
             }
+            adDone:
             if (lns.Count > 0) BiasLn(y, b, lns[i].g, lns[i].b, n, outF); else BiasAct(y, b, n, outF, 1);
             x = y; y = y == dH0 ? dH1 : dH0; i++;
         }
@@ -561,7 +618,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         if (dGoff != IntPtr.Zero) Cuda.Free(dGoff);
         foreach (var p in new[] { head, headB, dX, dH0, dH1, dOut, dRow, dCol, dVal }) Cuda.Free(p);
         if (actK > 0) foreach (var p in new[] { actU, actUB, actG, dU }) Cuda.Free(p);
-        foreach (var (aw, bw) in ad) { Cuda.Free(aw); Cuda.Free(bw); }
+        foreach (var (aw, bw, bt) in ad) { Cuda.Free(aw); Cuda.Free(bw); Cuda.Free(bt); }
         if (adS > 0) Cuda.Free(dZ);
         Cuda.FreeHost(hOut);
     }
