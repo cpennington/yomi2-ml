@@ -113,7 +113,7 @@ def main(argv):
     keep, gone, freed = {}, [], 0
     for path in sorted(glob.glob(os.path.join(F, "**", "metrics.jsonl"), recursive=True)):
         rel = os.path.relpath(os.path.dirname(path), F).replace("\\", "/")
-        if rel in yomidb._ISLAND_DIRS():
+        if rel in yomidb.island_rels():
             letter = yomidb._letters().get(rel)
             why = check_island(db, letter, os.path.dirname(path)) if letter else "island not known"
         elif rel.startswith(("queue", "smoke")):
