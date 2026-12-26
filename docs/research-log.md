@@ -1627,7 +1627,7 @@ Tags: branch tidy/trainer-modules (Cale: beauty and legibility without losing tr
 The trainer's code is rearranged, with nothing changed in what it does: 21 of 21 runs with a stand-in for the hub gave the same numbers. Here the same league stage runs on the real hub, 40 iterations, old, new, new, old, seed 1.
 
 ### Hypothesis for 1227g-trainer-tidy-speed
-The new code's median seconds an iteration differ from the old code's by no more than the two old runs differ from each other, or by under 2 %, and iteration 1 has the same number of decisions in all four. Slower by more: the branch is not merged until the cause is found.
+The new code's median seconds an iteration differ from the old code's by no more than the two old runs differ from each other, or by under 2 %, and iteration 1's decisions and kl differ no more between old and new than between the two old runs (corrected before the job ran: the order of rows in a batch varies with timing, so even the same code does not repeat a seed bit for bit). Slower by more: the branch is not merged until the cause is found.
 
 ## 2026-12-26: three loops of different families that train with each other (islands W and X beside U; built, not switched on)
 Tags: registry.py peers, W, X; supervisor.py; investigation three-loops; Cale: "it might be useful to have 2 or 3 islands each doing the training loop, to give more variety in opponents"
