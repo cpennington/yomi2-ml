@@ -1605,6 +1605,7 @@ Result (2026-12-26): not held, the new gems gained 0.021 more than the old (se a
 The same check, 4,096 games a seat against U r9 and Hard AI, for U r22 (six rounds after r16) and for T r15 and r22 (T trains on eight gems from round 17, a fixed 500 iterations a round, so about 3,000).
 T: the mean of Orange and Diamond gains at least 0.02 more against U r9 than the mean of the six old gems, as U did (0.021), and the old gems lose nothing (at most 0.01).
 U: the gap between the old and the new gems (0.077 at r16, 0.097 at r9) closes by at least another 0.01. If it stays within 0.01 of r16's, the rest of the gap is more likely the gems themselves than something the net has yet to learn.
+Result (2026-12-26): T not held (0.013 more, old gems lost nothing); U's gap closed by only 0.004, so the rest, about 0.08 in both lines, is more likely the gems. docs/results/2026-12-26-eight-gems-both.md
 
 ## 2026-12-26: does training on solved combats carry over to combats never seen?
 Tags: python/opener_train.py, OpenerGame.cs --train, tests/test_opener_train.py; jobs 1227a-combat-tables-u16, 1227b-opener-train; no change to any island
