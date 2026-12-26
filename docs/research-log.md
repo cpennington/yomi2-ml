@@ -1596,6 +1596,10 @@ Result (2026-12-25): the smoke test passed (two mains in nine turns, runs agains
 
 So Orange costs about 0.14 and Diamond about 0.06 against an equal net, 0.06 to 0.07 and 0.02 to 0.04 against Hard AI. How much of that is the gem and how much the net not knowing it, the check after six rounds will tell.
 
+### Hypothesis for 1226-gems8-after-u
+The check after six rounds with eight gems, for loop U (r11 to r16, about 2,400 iterations of the main; T gets its own after round 22): U r9 and U r16 with each gem against U r9 and Hard AI, 4,096 games a seat (se 0.006 a cell).
+As written on 2026-12-25: from U r9 to U r16, the mean of Orange and Diamond gains at least 0.03 more against U r9 than the mean of the six old gems. If not, the quarter of games is too few or the inputs are too weak. New here: the six old gems lose nothing (their mean against U r9 at least that of U r9 itself, less 0.01); if they do, the new gems are paid for with the old ones.
+
 ## 2026-12-25: one combat solved as a game of its own (endgame benchmark, second step)
 Tags: src/Yomi.ReplayReview/OpenerGame.cs (--combat), python/combat_gap.py, tests/test_combat_gap.py, job 0419c-combat-gap; no change to any island
 
