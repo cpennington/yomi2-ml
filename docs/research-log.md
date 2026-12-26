@@ -1621,6 +1621,24 @@ Refuted: under 0.676. Then U's gain comes from its turns (each side trains until
 In between: V goes on to round 10.
 Limits: one run; U also faces its single-character exploiters with that character only, which V does not have. T r22 is a stronger start than T r8, so there may be less left to gain.
 
+## 2026-12-26: does U learn in its adapters or in the shared net? (job 1227f-adapter-swap)
+Tags: character and gem adapters, investigation adapters-exploitability; no change to any island
+
+Cale: are the adapters and the main net trained at the same time, and where is the movement? They train together. On 397 combats from U r16's games (4,764 hands, six-gem copies) the opening-card odds were compared between saved mains, and with only one part taken from the newer one (half the summed difference of the odds, in percent):
+
+| from, to | both | only the shared net new | only the adapters new |
+|---|---|---|---|
+| T r8, U r7 | 15.6 | 11.7 | 10.2 |
+| U r7, U r16 | 15.8 | 11.5 | 10.5 |
+| U r16, U r25 | 14.1 | 9.8 | 9.0 |
+| T r8, U r26 | 33.6 | 23.4 | 21.9 |
+
+Switching the adapters off moves 28.7 % of the odds at T r8 and 32.8 % at U r26. So the parts move the odds about equally. That is movement, not strength.
+
+### Hypothesis for 1227f-adapter-swap
+Six-gem copies: U r26, T r8, U r26's shared net with T r8's adapters, and T r8's shared net with U r26's adapters. All pairs, 8,192 games each (se 0.0055), also against E r25 and R r16 and against Hard AI (4,096 games).
+Expected: both mixed nets land between T r8 and U r26 against T r8, within 0.02 of each other: the gain is spread over both parts, as the movement is. One of them ahead by more than 0.03: that part holds most of the gain. Both below T r8: the parts are tuned to each other, and swapping says nothing about where the gain sits.
+
 ## 2026-12-26: does training against single-character exploiters protect the character? (jobs 1228a to 1228d)
 Tags: scripts/exploit_headroom.sh (OPP_CHAR); investigation one-character-exploiters; no change to any island
 
