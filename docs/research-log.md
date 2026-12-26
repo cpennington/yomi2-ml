@@ -1599,6 +1599,7 @@ So Orange costs about 0.14 and Diamond about 0.06 against an equal net, 0.06 to 
 ### Hypothesis for 1226-gems8-after-u
 The check after six rounds with eight gems, for loop U (r11 to r16, about 2,400 iterations of the main; T gets its own after round 22): U r9 and U r16 with each gem against U r9 and Hard AI, 4,096 games a seat (se 0.006 a cell).
 As written on 2026-12-25: from U r9 to U r16, the mean of Orange and Diamond gains at least 0.03 more against U r9 than the mean of the six old gems. If not, the quarter of games is too few or the inputs are too weak. New here: the six old gems lose nothing (their mean against U r9 at least that of U r9 itself, less 0.01); if they do, the new gems are paid for with the old ones.
+Result (2026-12-26): not held, the new gems gained 0.021 more than the old (se at most 0.007), under the 0.03 asked for; the old gems lost nothing (+0.078 against U r9, sealed score no lower). docs/results/2026-12-26-eight-gems-loop-u.md
 
 ## 2026-12-25: one combat solved as a game of its own (endgame benchmark, second step)
 Tags: src/Yomi.ReplayReview/OpenerGame.cs (--combat), python/combat_gap.py, tests/test_combat_gap.py, job 0419c-combat-gap; no change to any island
