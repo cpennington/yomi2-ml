@@ -5,7 +5,8 @@ import json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REL = "exp/zz-direct-test"
-OUT = os.path.join(ROOT, "data", "full", *REL.split("/"))
+DATA_ROOT = os.path.abspath(os.environ.get("YOMI_ROOT") or ROOT)   # the tree with data/: another one when a worktree or clone is checked
+OUT = os.path.join(DATA_ROOT, "data", "full", *REL.split("/"))
 
 CHILD = r'''
 import os, sys
@@ -42,7 +43,7 @@ def test_pinned_copy_writes_rows_to_the_database_only():
             shutil.copy(os.path.join(ROOT, "python", f), os.path.join(tmp, f))
         os.makedirs(OUT, exist_ok=True)
         open(os.path.join(tmp, "child.py"), "w").write(CHILD)
-        env = dict(os.environ, YOMI_ROOT=ROOT)
+        env = dict(os.environ, YOMI_ROOT=DATA_ROOT)
         r = subprocess.run([sys.executable, os.path.join(tmp, "child.py"), tmp, OUT], env=env, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
         assert not os.path.exists(os.path.join(OUT, "metrics.jsonl")), "the rows should be in the database, not a file"

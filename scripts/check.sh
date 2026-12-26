@@ -28,10 +28,10 @@ if [ -n "$YOMI_ROOT" ]; then DATA=$(cd "$YOMI_ROOT" && pwd); elif [ -d $CODE/dat
 PY=$DATA/.venv/Scripts/python.exe
 T=$(mktemp -d); TM=$(cygpath -m $T 2>/dev/null || echo $T)
 export YOMI_ROOT=$(cd $DATA && pwd -W 2>/dev/null || pwd) YOMI_HUB_LISTEN=off
-REPLAY=$(ls data/replays/2026-12-03\ -\ 02_02\ SingleMatchVsCpu\ *.replay 2>/dev/null | head -1)   # the reference replay (git-ignored data)
 REPLAY_MIN=102
 NET=data/full/twopop2/r30-reader-main/best.pt
 cd $DATA
+REPLAY=$(ls data/replays/2026-12-03\ -\ 02_02\ SingleMatchVsCpu\ *.replay 2>/dev/null | head -1)   # the reference replay (git-ignored data)
 fails=0; t0=$SECONDS
 step() { echo "== $*"; }
 ok() { echo "   ok: $*"; }

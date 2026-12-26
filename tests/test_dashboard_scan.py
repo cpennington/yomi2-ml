@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(ROOT, "python"))
 
 def test_scan_runs_on_the_real_data():
     import dashboard
-    r = dashboard.scan(os.path.join(ROOT, "data"))
+    r = dashboard.scan(os.path.join(os.environ.get("YOMI_ROOT") or ROOT, "data"))
     assert isinstance(r, dict) and r
 
 
