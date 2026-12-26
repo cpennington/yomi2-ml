@@ -17,6 +17,7 @@ Review.LevelSeed = int.Parse(Opt("--seed", "0"));
 bool diff = args.Contains("--diff");
 string root = AppContext.BaseDirectory;
 while (!File.Exists(Path.Combine(root, "yomi2.sln"))) root = Path.GetDirectoryName(root)!;
+OpenerGame.Clock.Pause = Path.Combine(root, "data", "full", "PAUSE");
 string netDir = Opt("--net", null);
 var bot = netDir != null ? new NetBot(netDir) : null;   // before the encoder's static switches are read
 Engine.Init(Path.Combine(root, "dumps"));

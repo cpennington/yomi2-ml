@@ -106,6 +106,7 @@ def main():
     ap.add_argument("--sizes", type=int, nargs="+", default=[500, 1000, 2000, 4000]); ap.add_argument("--losses", nargs="+", default=["reply", "copy"]); ap.add_argument("--seeds", type=int, nargs="+", default=[1, 2])
     ap.add_argument("--steps", type=int, default=1500); ap.add_argument("--batch", type=int, default=48, help="positions a step"); ap.add_argument("--lr", type=float, default=1e-4); ap.add_argument("--anchor", type=float, default=1.0)
     ap.add_argument("--blocks", type=int, default=4, help="of 2,048 of the net's own games, for staying near it"); ap.add_argument("--play", type=int, default=4096, help="games a seat and opponent"); ap.add_argument("--workers", type=int, default=6); a = ap.parse_args()
+    from engine import hold_for_pause
     from hub import Hub, densify
     from hub_eval import HubEval
     from interp_probes import split
@@ -118,6 +119,7 @@ def main():
     try:
         start = load_net(a.net, hub.F, hub.A, dev); rows = []; nf, na = hub.F, hub.A; off = OFF_ZONES + 15 * NR
         for b in range(a.blocks):
+            hold_for_pause()
             specs, _ = split([("net", "net", 2048, 95_000_000 + 10_000 * b, 1.0)], 16)
             rows.append(hub.play(start, specs, [-1] * len(specs), [None] * len(specs), k=64, record=True, dense=False, seed=b)[1])
     finally:
@@ -140,6 +142,7 @@ def main():
                 net = load_net(a.net, nf, na, dev); opt = torch.optim.Adam(net.parameters(), a.lr); gen = torch.Generator(device=dev).manual_seed(seed); best = None; hist = []
                 pick = torch.randperm(T.n, generator=torch.Generator(device=dev).manual_seed(100 + seed), device=dev)[:size]
                 for k in range(1, a.steps + 1):
+                    if k % 25 == 1: hold_for_pause()
                     ks = pick[torch.randint(size, (a.batch,), generator=gen, device=dev)]; lp = T.logits(net, ks)
                     if loss == "reply": l = T.reply(ks, lp).mean()
                     else: l = (T.mix[ks] * (T.mix[ks].clamp_min(1e-9).log() - lp.clamp_min(-30))).sum(3).mean()

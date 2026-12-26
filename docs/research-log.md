@@ -1601,6 +1601,11 @@ The check after six rounds with eight gems, for loop U (r11 to r16, about 2,400 
 As written on 2026-12-25: from U r9 to U r16, the mean of Orange and Diamond gains at least 0.03 more against U r9 than the mean of the six old gems. If not, the quarter of games is too few or the inputs are too weak. New here: the six old gems lose nothing (their mean against U r9 at least that of U r9 itself, less 0.01); if they do, the new gems are paid for with the old ones.
 Result (2026-12-26): not held, the new gems gained 0.021 more than the old (se at most 0.007), under the 0.03 asked for; the old gems lost nothing (+0.078 against U r9, sealed score no lower). docs/results/2026-12-26-eight-gems-loop-u.md
 
+### Hypothesis for 1227c-gems8-both
+The same check, 4,096 games a seat against U r9 and Hard AI, for U r22 (six rounds after r16) and for T r15 and r22 (T trains on eight gems from round 17, a fixed 500 iterations a round, so about 3,000).
+T: the mean of Orange and Diamond gains at least 0.02 more against U r9 than the mean of the six old gems, as U did (0.021), and the old gems lose nothing (at most 0.01).
+U: the gap between the old and the new gems (0.077 at r16, 0.097 at r9) closes by at least another 0.01. If it stays within 0.01 of r16's, the rest of the gap is more likely the gems themselves than something the net has yet to learn.
+
 ## 2026-12-26: does training on solved combats carry over to combats never seen?
 Tags: python/opener_train.py, OpenerGame.cs --train, tests/test_opener_train.py; jobs 1227a-combat-tables-u16, 1227b-opener-train; no change to any island
 
@@ -1615,6 +1620,7 @@ A lower gap here is not yet a net that is harder to exploit: if it holds, new ex
 
 ### 1227a-combat-tables-u16
 Makes the tables for 1227b, no hypothesis of its own.
+2026-12-26: 3,971 positions to learn from and 397 unseen, 86 minutes. It did not wait while a game was played and was held by hand; the solver (OpenerGame.Clock) and opener_train.py now wait for data/full/PAUSE themselves.
 
 ## 2026-12-26: does the one-combat measure see it when a loop stops getting harder to exploit?
 Tags: python/mac_queue.py, runs eh-u16-from-e-s1 and eh-u16-from-f-s1 on the Mac; no change to any island

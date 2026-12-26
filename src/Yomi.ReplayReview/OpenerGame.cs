@@ -20,6 +20,24 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
 
     sealed class Side { public List<string>[] Moves; public double[][][] Odds; public int[][] Acts; public object[] X; }   // [hand][card], [net][hand][card], [hand][card], [hand] = (numbers of the inputs that are not zero, their values)
 
+    /// <summary>Time spent working: every thread waits while data/full/PAUSE exists (a game is being played on this machine; 2026-12-26), and the wait does not count.</summary>
+    internal sealed class Clock
+    {
+        internal static string Pause = ""; static readonly object one = new(); static long looked = -10000; static volatile bool paused; static double waited;
+        readonly Stopwatch t = Stopwatch.StartNew();
+        public TimeSpan Elapsed => t.Elapsed - TimeSpan.FromSeconds(waited);
+        public static void Hold()
+        {
+            if (!paused && Environment.TickCount64 - Interlocked.Read(ref looked) < 2000) return;
+            lock (one)
+            {
+                paused = File.Exists(Pause); var w = Stopwatch.StartNew();
+                while (File.Exists(Pause)) Thread.Sleep(5000);
+                if (paused) waited += w.Elapsed.TotalSeconds; paused = false; Interlocked.Exchange(ref looked, Environment.TickCount64);
+            }
+        }
+    }
+
     static Actions.Decision NoBackOut(Actions.Decision d) { var k = d.Moves.Where(m => !MainAgent.BackOut(m)).ToList(); return k.Count > 0 && k.Count < d.Moves.Count ? d with { Moves = k } : d; }
 
     void Read(Side s, int h, YRulesGame g, Actions.Decision d)
@@ -38,6 +56,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
     /// <summary>The value of the state after the combat for the mover, NaN if the copy did not get there.</summary>
     double Play(YRulesGame root, int mover, string first, string second, int stream)
     {
+        Clock.Hold();
         var c = root.Clone(); var rng = new Random(stream); c.randomGen._rng._state = (ulong)(rng.NextDouble() * long.MaxValue); var st = new NetBot.NetBot.Rules(); int openers = 0;
         for (int k = 0; k < MaxMoves; k++)
         {
@@ -89,7 +108,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
 
     public void Run(TextWriter o, int games, int threads, double maxMinutes)
     {
-        var all = Stopwatch.StartNew(); int next = 0, done = 0, early = 0, failed = 0; foreach (var x in nets) _ = x.bot.Encoder;
+        var all = new Clock(); int next = 0, done = 0, early = 0, failed = 0; foreach (var x in nets) _ = x.bot.Encoder;
         void Work()
         {
             for (int k; (k = Interlocked.Increment(ref next)) <= games && all.Elapsed.TotalMinutes < maxMinutes;)
