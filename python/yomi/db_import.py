@@ -131,12 +131,20 @@ def parse_result_note(text):
 
 
 def jobs_named(text, jobs):
-    """The queue jobs whose numbers a text mentions: 0350, 0412b, 0354-0358 (a range of fewer than 30)."""
-    numbers = set(re.findall(r"\b(\d{4})(?:[a-z0-9]*)\b", text))
+    """The queue jobs that a text names. An older job (0350-name, 0418q-name) is named by its number, alone or inside a range of fewer than 30 (0354-0358). A number that
+    does not start with 0 may be a count, so a newer job is named by its whole id (1224-attr-transfer) or by its number with the letter (1227f)."""
+    words = set(re.findall(r"\b\d{4}[a-z0-9]*\b", text))
+    numbers = {w[:4] for w in words}
     for first, last in re.findall(r"\b(\d{4})-(\d{4})\b", text):
         if 0 < int(last) - int(first) < 30:
             numbers |= {f"{n:04d}" for n in range(int(first), int(last) + 1)}
-    return {job for job in jobs if job.startswith("0") and job.split("-")[0][:4] in numbers}
+
+    def named(job):
+        code = job.split("-")[0]
+        if code.startswith("0"):
+            return code[:4] in numbers
+        return job in text or (code in words and not code.isdigit())
+    return {job for job in jobs if named(job)}
 
 
 def import_experiments(db):
