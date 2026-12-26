@@ -1206,6 +1206,7 @@ Change: eight more public columns after the speed and gem blocks: for any block,
 
 ### Hypothesis for 0419a-option-inputs
 Jobs: 0419a-option-inputs-s1, -s2, -s3. The oracle-input set-up (0391): E r25 continued for 600 iterations against D r43 held fixed, three seeds, without and with the option inputs, on the same engine. Score: the win rate against D r43 over the last two fifths of the run. Known from 0391 and 0392: 0.47 without hidden information in both seeds (two seeds differ by about 0.002 there), 0.85 when the hidden cards are seen. Hypothesis: the inputs add at least 0.015 on average over the seeds. Refuted below 0.005: then the nets know enough for their play and the inputs are not worth a new layout. In between: more seeds. If it holds, the next step is an island on the new inputs (Cale decides). Limits: 600 iterations against one fixed net show how fast a net can use the inputs, not whether they make a stronger all-round net, and the new columns start at zero weight in a finished net.
+Result (2026-12-25): refuted. +0.001 on average (0.000, +0.004, 0.000). The inputs stay off. docs/results/2026-12-25-option-inputs.md
 
 ### 2026-12-23: swap test, which decisions an exploiter wins by; search with one known hand in the mini-game
 Tags: SelfPlayHub.cs (play request "swap"), hub_eval.py (HubEval.swap), swap_test.py; Yomi.Mini handsearch (HandSearch.cs). No training change
