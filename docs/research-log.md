@@ -1613,3 +1613,4 @@ Result (2026-12-25): held. 6.6 points more against T r14 than against the solved
 ### Hypothesis for 1225-combat-gap-d56
 The same measure on other positions, with D r56 playing the games and the combos and pricing the states after the combat. If the order of the nets does not come from T r14's own opinions, U r7 stays below T r8, T r8 below D r56, and the U r1 net trained without pull above the one with pull, the last by at least two standard errors.
 Refuted if D r56 now comes out as the hardest to exploit, or if two of the three differences turn round: then the measure mostly says how much a net agrees with the one that prices the table.
+Result (2026-12-26): in between. U r7 below T r8 (0.34, se 0.11) and no pull above pull (0.32, se 0.12) came back; T r8 below D r56 turned round (0.09, se 0.09). Nets are measured on both tables from now on. docs/results/2026-12-26-one-combat-other-judge.md
