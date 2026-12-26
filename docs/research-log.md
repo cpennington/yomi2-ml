@@ -1636,7 +1636,7 @@ torch.compile fuses the small operations of the policy, critic and magnet passes
 
 ### Hypothesis for 1227h-compile-update
 The check passes (logits within 0.05, gradients within 2 %). update_seconds drops 10 to 20 % (about 0.2 to 0.4 s), and the iteration by the part of that where the update is the longer half. Refuted if the check fails or the compiled update is not at least 5 % faster than both eager arms; then the change is dropped.
-Not covered: the dormant-unit measure hooks into the policy's forward every 50 iterations, and the hand guesser reads the last hidden layer it leaves behind; both must be checked on the compiled net before a merge.
+Two paths need care with a compiled net: the dormant-unit measure hooks into the policy's forward (a net with a hook now runs uncompiled), and the hand guesser reads the last hidden layer (compared in compile_check.py). Both also have a test on the branch.
 
 ## 2026-12-26: three loops of different families that train with each other (islands W and X beside U; built, not switched on)
 Tags: registry.py peers, W, X; supervisor.py; investigation three-loops; Cale: "it might be useful to have 2 or 3 islands each doing the training loop, to give more variety in opponents"
