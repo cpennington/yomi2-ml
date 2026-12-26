@@ -5,9 +5,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 
 def test_the_character_goes_to_the_other_seat():
-    from full_stream import opp_force
-    assert opp_force(N(opp_char=12), 0) == ("--c1 12",) and opp_force(N(opp_char=12), 1) == ("--c0 12",) and opp_force(N(opp_char=0), 1) == ("--c0 0",)
-    assert opp_force(N(opp_char=None), 0) == ()
+    from match_plan import character_option
+    assert character_option(1, 12) == "--c1 12" and character_option(0, 12) == "--c0 12" and character_option(0, 0) == "--c0 0"
+    assert character_option(1, None) == ""
 
 
 def test_only_for_an_exploiter_that_plays_the_pool_alone():
@@ -25,9 +25,9 @@ def test_the_plan_carries_the_option():
     import numpy as np
     from full_stream import Trainer
     t = Trainer.__new__(Trainer); t.pool = ["x.pt"]; t.rng = np.random.default_rng(0)
-    t.a = N(opp_char=12, league_frac=0, group_mix="", hard_frac=0.0, pool_frac=1.0, games=64, workers=4, hard_cost=4.0)
-    groups, specs, wgroup, learner = t.plan(1)
-    assert sorted((g[2], g[7]) for g in groups) == [(0, "--c1 12"), (1, "--c0 12")] and sum(s[2] for s in specs) == 64
+    t.a = N(opp_char=12, league_frac=0, group_mix="", hard_frac=0.0, pool_frac=1.0, games=64, workers=4, hard_cost=4.0, seed=0)
+    groups, specs, worker_group = t.plan(1)
+    assert sorted((g.learner_seat, g.options) for g in groups) == [(0, "--c1 12"), (1, "--c0 12")] and sum(s[2] for s in specs) == 64
 
 
 def test_scores_follow_the_seat():
@@ -36,7 +36,9 @@ def test_scores_follow_the_seat():
 
 
 def test_the_learners_own_character_against_one_pool_net():
-    from full_stream import own_force
-    own = {os.path.normcase(os.path.abspath("a/snapshot.pt")): 12}
-    assert own_force(own, "a/snapshot.pt", 0) == ("--c0 12",) and own_force(own, "a/snapshot.pt", 1) == ("--c1 12",)
-    assert own_force(own, "b/snapshot.pt", 0) == () and own_force({}, "a/snapshot.pt", 0) == () and own_force(None, "a/snapshot.pt", 1) == ()
+    import numpy as np
+    from match_plan import mixed_games, net_key
+    a = N(group_mix="snap=0.5,self=0.5", group_picks="snap=2", games=64, hard_cost=4.0, league_uniform=0.0)
+    groups = mixed_games(a, ["a/snapshot.pt", "b/snapshot.pt"], lambda o: "snap", {}, np.random.default_rng(0), {net_key("a/snapshot.pt"): 12})
+    assert sorted((g.opponent, g.learner_seat, g.options) for g in groups if g.opponent) == [
+        ("a/snapshot.pt", 0, "--c0 12"), ("a/snapshot.pt", 1, "--c1 12"), ("b/snapshot.pt", 0, ""), ("b/snapshot.pt", 1, "")]

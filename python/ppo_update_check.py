@@ -7,9 +7,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import torch, torch.nn as nn, torch.nn.functional as F
 import numpy as np
 from nets import Net
-from ppo_update import ppo_update, autocast, set_precision
+from ppo_update import autocast, gae, ppo_update, set_precision
 from belief import NR as BNR, OFF_UNSEEN, OPP_REVEALED
-import full_stream as fs
+from aux_losses import BeliefAux
 
 dev = torch.device("cuda")
 NF, NA, ORC = 2789, 257, 2515
@@ -94,7 +94,7 @@ def case(name, precision, oracle, belief, adapters, adapters_only, mine, gae_lam
     if gae_lam < 1:
         key = np.repeat(np.arange(n // 10), 10); actor = np.tile([0, 1], n // 2)
         vals = np.random.default_rng(1).uniform(-1, 1, n).astype(np.float32)
-        adv_np, tgt_np = fs.gae(key, actor, G.cpu().numpy(), vals, gae_lam)
+        adv_np, tgt_np = gae(key, actor, G.cpu().numpy(), vals, gae_lam)
         ADV = torch.from_numpy(adv_np).to(dev); G = torch.from_numpy(tgt_np).to(dev)
     net = Net(NF, NA, 256, 3, ad=adapters).to(dev)
     if adapters:   # nonzero B so adapters matter
@@ -118,7 +118,7 @@ def case(name, precision, oracle, belief, adapters, adapters_only, mine, gae_lam
             kl, ent = old_update(a, net2, opt, magnet, crit2, opt_c, n, X, M, A, LPo, G, ADV, ac,
                                  (P25, P26) if belief else None, stats, dev)
         else:
-            aux = fs.BeliefAux(a.belief_aux, a.oracle_from, (P25, P26), stats) if belief else None
+            aux = BeliefAux(a.belief_aux, a.oracle_from, (P25, P26), stats) if belief else None
 
             def mine_only(net_):
                 for B_ in net_.ad.B:

@@ -27,7 +27,8 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mini_supervised import Net, SepNet, load, write_policy, grade  # noqa: E402
 from mini_exact import Tree  # noqa: E402
-from full_stream import wait_while_gaming, Dormancy  # noqa: E402
+from game_pause import wait_while_gaming  # noqa: E402
+from plasticity import Dormancy  # noqa: E402
 from ppo_update import gae, ppo_update, set_precision, autocast, Ema, refresh_magnet, PRECISIONS, GradNoise  # noqa: E402  (shared with full_stream.py)
 
 
@@ -107,7 +108,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--batch", type=int, default=4096)
     ap.add_argument("--layernorm", action="store_true", help="LayerNorm before each hidden ReLU (cold start only)")
-    ap.add_argument("--dormant-every", type=int, default=0, help="dormant/dead hidden units every N iterations (full_stream.Dormancy) -> dormancy.jsonl under --out")
+    ap.add_argument("--dormant-every", type=int, default=0, help="dormant/dead hidden units every N iterations (plasticity.Dormancy) -> dormancy.jsonl under --out")
     ap.add_argument("--gns", action="store_true", help="measure the gradient noise scale each update (ppo_update.GradNoise); per-iteration rows in gns.jsonl under --out")
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--clip", type=float, default=0.2)

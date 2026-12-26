@@ -2,7 +2,7 @@
 
   YOMI_SPEED_INPUTS=1 python python/dormancy_specialists.py --net data/full/fresh/r16-reader-main/best.pt
 Plays --games per seat vs Hard AI (both seats) and keeps up to --rows positions. Per hidden layer: units that are
-dormant over all positions (mean activation <= 0.025 of the layer mean, as full_stream.Dormancy) are split into
+dormant over all positions (mean activation <= 0.025 of the layer mean, as plasticity.Dormancy) are split into
   specialist: within some key (my character, opponent's character, my gem, opponent's gem) with >= --min-rows
               positions, the unit's mean activation reaches >= --spec of the layer's overall mean,
   unused:     dead or quiet everywhere.
@@ -13,7 +13,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nets import load_net
-from full_stream import Dormancy
+from plasticity import Dormancy
 from hub import Hub, densify
 from hub_eval import split
 from char_adapter import keys
@@ -48,7 +48,7 @@ def main():
     with torch.no_grad():
         for i in range(0, len(X), 16384):
             xb = X[i:i + 16384]
-            acts = d._acts(xb)
+            acts = d.activations(xb)
             s = [h.float().sum(0) for h in acts]
             sums = s if sums is None else [p + q for p, q in zip(sums, s)]
             for k, G in groups.items():

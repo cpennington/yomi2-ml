@@ -11,7 +11,7 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # attic: the live modules are one level up
 import full_bridge as fb
 from nets import Net
-from full_stream import games_summary
+from runlog import games_summary
 from runlog import RunLog
 
 

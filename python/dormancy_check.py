@@ -3,7 +3,7 @@
   YOMI_SPEED_INPUTS=1 python python/dormancy_check.py --nets data/full/imitw/net.pt data/full/sp1/last.pt ...
 For each net: up to --rows positions from its own games vs Hard AI (both seats, on the GPU hub), then per hidden layer the share of
 dormant units (mean activation <= 0.025 of the layer's mean; Sokar et al. 2023) and dead units (never active), the
-same measure as full_stream --dormant-every (full_stream.Dormancy). Prints one line per net.
+same measure as full_stream --dormant-every (plasticity.Dormancy). Prints one line per net.
 """
 import argparse, os, sys
 import numpy as np
@@ -11,7 +11,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nets import load_net
-from full_stream import Dormancy
+from plasticity import Dormancy
 from hub import Hub, densify
 from hub_eval import split
 

@@ -123,7 +123,7 @@ def main():
     ap.add_argument("--out", default="data/full/exp/option-probe.txt")
     a = ap.parse_args()
     from interp_probes import collect
-    from full_stream import Dormancy
+    from plasticity import Dormancy
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     os.environ.setdefault("YOMI_HUB_LISTEN", "off")
     ph = json.load(open(os.path.join(ROOT, "data", "full", "vocab.json")))["phases"]
@@ -134,7 +134,7 @@ def main():
         net, orc, X, _, _, n_all = collect(path, a, dev)
         Xp = X[:, :orc]; d = Dormancy(net)
         with torch.no_grad():
-            acts = [torch.cat(z) for z in zip(*[d._acts(Xp[j:j + 8192]) for j in range(0, len(Xp), 8192)])]
+            acts = [torch.cat(z) for z in zip(*[d.activations(Xp[j:j + 8192]) for j in range(0, len(Xp), 8192)])]
         d.hook.remove(); x = X.cpu().numpy()
         opener = (x[:, off_phase + names.index("25")] + x[:, off_phase + names.index("26")]) > 0
         rows = probe(acts, Xp, x, orc, opener, dev); res[tag] = rows
