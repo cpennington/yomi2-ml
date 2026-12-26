@@ -92,8 +92,31 @@ def loop_turns(I, home, stages, stats, names, state=None):
     return out
 
 
+def recent_rate(played, need=600, every=10):
+    """[(step, what the opponent wins)] every `every` steps, over its latest `need` games or a little more; nothing before the first `need`. played: [(step, games, the main's wins)]. (Pure.)"""
+    out, q, due = [], [], every
+    for s, g, w in played:
+        while s > due:
+            if sum(x for x, _ in q) >= need:
+                out.append((due, 1 - sum(x for _, x in q) / sum(x for x, _ in q)))
+            due += every
+        q.append((g, w))
+        while sum(x for x, _ in q[1:]) >= need:
+            q.pop(0)
+    if q and sum(x for x, _ in q) >= need:
+        out.append((due, 1 - sum(x for _, x in q) / sum(x for x, _ in q)))
+    return out
+
+
+def loop_mains(turns, curves):
+    """What the exploiter wins while the main trains against it (2026-12-26, Cale), from the main's training games. turns: loop_turns(); curves: {turn: [(step, the exploiter's win rate)]}.
+    kind loop_main: total_iters is the loop's running total at that point, as in loop_turn. An exploiter's own curve is in its iter lines (vs_target)."""
+    return [flat("loop_main", **{k: t[k] for k in ("island", "turn", "run", "round")}, step=s, total_iters=t["total_iters"] - t["iters"] + s, win_rate=v)
+            for t in turns if t["kind"] == "loop_turn" and t["side"] == "main" for s, v in curves.get(t["turn"], ()) if s <= t["iters"]]
+
+
 def loops(db):
-    """loop_turns of every island of the alternating loop."""
+    """loop_turns and loop_mains of every island of the alternating loop."""
     import registry
     from yomi import db as yomidb
     names = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json"), encoding="utf-8"))["characters"]; out = []
@@ -101,14 +124,17 @@ def loops(db):
         if not v.get("loop"):
             continue
         home = os.path.basename(v["dir"]); stats = {(r, k): x for r, k, x in db.execute("SELECT round, key, value FROM round_stats WHERE island=? AND key LIKE 'loop_%' AND value IS NOT NULL", (I,))}
-        stats.update({(r, "exploit"): x for r, x in db.execute("SELECT round, best FROM exploit_results WHERE island=? AND pop='reader'", (I,))}); st = []
+        stats.update({(r, "exploit"): x for r, x in db.execute("SELECT round, best FROM exploit_results WHERE island=? AND pop='reader'", (I,))}); st, curves, cur = [], {}, None
         for i, d, r, cfg, n in db.execute("SELECT id, dir, round, config, last_step FROM stages WHERE dir LIKE ? AND status='done' ORDER BY t_start", (home + "/r%",)).fetchall():
             c = json.loads(cfg or "{}"); name = d.split("/")[1]; role = "exploiter" if "exploiter" in name else "main"; st.append((r, role, name, c.get("init"), c.get("opp_char"), int(n or 0)))
+            if role == "main" and cur:
+                curves[len(st)] = recent_rate(db.execute("SELECT step, SUM(games), SUM(wins) FROM league_play WHERE stage_id=? AND opp LIKE ? GROUP BY step ORDER BY step", (i, cur + "%")).fetchall())
             if role == "exploiter":
+                cur = f"{home}/{name}/"
                 e = [x for x, in db.execute("SELECT vs_target FROM iters WHERE stage_id=? AND vs_target IS NOT NULL ORDER BY step DESC LIMIT 5", (i,))]
                 if e:
                     stats[r, name] = sum(e) / len(e)
-        out += loop_turns(I, home, st, stats, names, yomidb.load_exploit(home + "/loop-turns", db))
+        t = loop_turns(I, home, st, stats, names, yomidb.load_exploit(home + "/loop-turns", db)); out += t + loop_mains(t, curves)
     return out
 
 

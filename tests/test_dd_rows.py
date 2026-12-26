@@ -91,3 +91,10 @@ def test_the_loop_turn_by_turn():
     assert [t["run"] for t in r] == [1, 1, 1, 2, 2, 2, 3, 3, 3] and [t["reset"] for t in r[:-1]] == [1, 0, 0, 0, 0, 0, 0, 0] and [t["begins"] for t in r[:-1]] == [1, 0, 0, 1, 0, 0, 1, 0]
     assert [t.get("win_before") for t in r[:-1]] == [None, 0.6, 0.55, 0.48, 0.49, 0.53, None, 0.7] and [t.get("past") for t in r if t.get("side") == "main"] == [0, 1, 1, 0]
     assert r[6]["exploiter"] == "03 Jaina (r4)" and r[7]["total_iters"] == 3200 and r[-1]["kind"] == "loop_now" and r[-1]["next"] == "main" and r[-1]["turns_in_a_row"] == 1
+
+
+def test_the_exploiters_win_rate_while_the_main_trains():
+    assert R.recent_rate([(1, 400, 200), (12, 400, 100), (25, 600, 600)], need=600) == [(20, 1 - 300 / 800), (30, 0.0)] and R.recent_rate([]) == [] == R.recent_rate([(3, 10, 5)])
+    t = [dict(kind="loop_turn", island="U", turn=n, run=1, round=n, side=s, iters=i, total_iters=a) for n, s, i, a in ((1, "exploiter", 500, 500), (2, "main", 300, 800))] + [dict(kind="loop_now")]
+    c = R.loop_mains(t, {2: [(10, 0.59), (310, 0.5)]})
+    assert [(x["turn"], x["step"], x["total_iters"], x["win_rate"]) for x in c] == [(2, 10, 510, 0.59)]
