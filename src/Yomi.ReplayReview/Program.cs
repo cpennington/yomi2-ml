@@ -3,7 +3,7 @@
 //   Yomi.ReplayReview <file.replay> --net data/netbot/T-r8 --player <0|1|name> [--out review.json] [--repeats 48] [--threads 3]
 //   Yomi.ReplayReview <file.replay>... --net data/netbot/T-r8 --odds <file.jsonl>   only the odds, for both players of every game (OddsOnly.cs)
 //   Yomi.ReplayReview --net data/netbot/T-r14 --endgame <file.jsonl> [--games 60] [--lives 40,25,12]   how many legal sequences the last turns have (EndgameCount.cs)
-//   Yomi.ReplayReview --net data/netbot/T-r14 --combat <file.jsonl> [--also data/netbot/U-r7,data/netbot/T-r8@1.5] [--games 60] [--hands 12] [--seed 0] [--odds-only]   the table of every pair of opening cards of one combat (OpenerGame.cs)
+//   Yomi.ReplayReview --net data/netbot/T-r14 --combat <file.jsonl> [--also data/netbot/U-r7,data/netbot/T-r8@1.5] [--games 60] [--hands 12] [--seed 0] [--odds-only] [--train]   the table of every pair of opening cards of one combat (OpenerGame.cs)
 //   Yomi.ReplayReview <file.replay>... --moves [--diff]      only check how many steps the move search explains
 //
 // The output is derived from the game and from a player's match: keep it out of the repository.
@@ -38,7 +38,7 @@ if (args.Contains("--combat"))   // one combat as a game of its own (OpenerGame.
         nets.Add((Path.GetFileName(at[0].TrimEnd('/', '\\')) + (at.Length > 1 ? "@" + at[1] : ""), b));
     }
     using var o = new StreamWriter(Opt("--combat", null));
-    new OpenerGame(nets, int.Parse(Opt("--hands", "12")), Review.LevelSeed, args.Contains("--odds-only")).Run(o, int.Parse(Opt("--games", "60")), int.Parse(Opt("--threads", "3")), double.Parse(Opt("--minutes", "20"), inv));
+    new OpenerGame(nets, int.Parse(Opt("--hands", "12")), Review.LevelSeed, args.Contains("--odds-only"), args.Contains("--train")).Run(o, int.Parse(Opt("--games", "60")), int.Parse(Opt("--threads", "3")), double.Parse(Opt("--minutes", "20"), inv));
     return;
 }
 

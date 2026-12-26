@@ -10,14 +10,15 @@ namespace Yomi.ReplayReview;
 /// other player cannot rule out; the decks are separate, so every hand of one player goes with every hand of the other. For every pair of hands and every pair of cards the combat is played out on a
 /// copy, the first net making the combo and defence choices, up to the first choice after the combat that is no combo choice; that state is worth what the first net expects from it (the result, if
 /// the game is over), from -1 to 1 for the mover. One pair of hands has one random stream for all pairs of cards. The nets under test only give their odds for the opening card, so all of them are
-/// measured on the same table; oddsOnly gives further nets' odds for a table that exists (same first net, games, hands and seed).
+/// measured on the same table; oddsOnly gives further nets' odds for a table that exists (same first net, games, hands and seed). train also writes what a net is shown at each opening choice and
+/// the action numbers of the cards (python/opener_train.py).
 /// </summary>
-sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, int seed, bool oddsOnly = false)
+sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, int seed, bool oddsOnly = false, bool train = false)
 {
     const int MaxCombat = 8, MaxMoves = 200;
     readonly NetBot.NetBot judge = nets[0].bot;
 
-    sealed class Side { public List<string>[] Moves; public double[][][] Odds; }   // [hand][card], [net][hand][card]
+    sealed class Side { public List<string>[] Moves; public double[][][] Odds; public int[][] Acts; public object[] X; }   // [hand][card], [net][hand][card], [hand][card], [hand] = (numbers of the inputs that are not zero, their values)
 
     static Actions.Decision NoBackOut(Actions.Decision d) { var k = d.Moves.Where(m => !MainAgent.BackOut(m)).ToList(); return k.Count > 0 && k.Count < d.Moves.Count ? d with { Moves = k } : d; }
 
@@ -26,6 +27,9 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
         var all = nets.Select(n => n.bot.Odds(g, d).ToDictionary(x => judge.Encoder.ActionOf(x.Move), x => x)).ToList();
         var acts = all[0].Keys.OrderBy(a => a).ToList(); s.Moves[h] = acts.Select(a => all[0][a].Move).ToList();
         for (int n = 0; n < nets.Count; n++) s.Odds[n][h] = acts.Select(a => Math.Round(all[n][a].Prob, 5)).ToArray();
+        if (!train) return;
+        var x = new float[judge.Encoder.Features]; judge.Encoder.Encode(g, d.Actor, d, x); var on = Enumerable.Range(0, x.Length).Where(i => x[i] != 0).ToArray();
+        s.Acts[h] = acts.ToArray(); s.X[h] = new object[] { on, on.Select(i => x[i]).ToArray() };
     }
 
     internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Lost = new();   // why copies did not finish
@@ -51,7 +55,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
     string Position(YRulesGame g, int s, int combat, int mover)
     {
         int n = hands; var deals = new YRulesGame[n, n]; var side = new[] { New(), New() };
-        Side New() => new() { Moves = new List<string>[n], Odds = nets.Select(_ => new double[n][]).ToArray() };
+        Side New() => new() { Moves = new List<string>[n], Odds = nets.Select(_ => new double[n][]).ToArray(), Acts = new int[n][], X = new object[n] };
         // a redraw also shuffles the other seat's deck, so the two are drawn apart from the same state and put together: hand i of the mover is then the same whatever hand j the other player has
         var mine = Enumerable.Range(0, n).Select(i => OpenerSearch.Determinize(g, 1 - mover, new Random(unchecked(s * 1009 + i * 7919 + 1)))).ToArray();
         var theirs = Enumerable.Range(0, n).Select(j => OpenerSearch.Determinize(g, mover, new Random(unchecked(s * 1013 + j * 104729 + 2)))).ToArray();
@@ -79,7 +83,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
         {
             game = s, combat, mover, turn = g.turnNumber, nets = nets.Select(x => x.name), characters = g.players.Select(p => p.character.ToString()), gems = g.players.Select(p => p.gemColor.ToString()),
             life = g.players.Select(p => p.life), hand = g.players.Select(p => p.Hand.Count), known = g.players.Select(p => p.revealedHandCards.Count),
-            moves = side.Select(x => x.Moves), odds = side.Select(x => x.Odds), value = oddsOnly ? null : u,
+            moves = side.Select(x => x.Moves), odds = side.Select(x => x.Odds), acts = train ? side.Select(x => x.Acts) : null, x = train ? side.Select(x => x.X) : null, value = oddsOnly ? null : u,
         });
     }
 

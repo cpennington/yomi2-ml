@@ -1601,6 +1601,21 @@ The check after six rounds with eight gems, for loop U (r11 to r16, about 2,400 
 As written on 2026-12-25: from U r9 to U r16, the mean of Orange and Diamond gains at least 0.03 more against U r9 than the mean of the six old gems. If not, the quarter of games is too few or the inputs are too weak. New here: the six old gems lose nothing (their mean against U r9 at least that of U r9 itself, less 0.01); if they do, the new gems are paid for with the old ones.
 Result (2026-12-26): not held, the new gems gained 0.021 more than the old (se at most 0.007), under the 0.03 asked for; the old gems lost nothing (+0.078 against U r9, sealed score no lower). docs/results/2026-12-26-eight-gems-loop-u.md
 
+## 2026-12-26: does training on solved combats carry over to combats never seen?
+Tags: python/opener_train.py, OpenerGame.cs --train, tests/test_opener_train.py; jobs 1227a-combat-tables-u16, 1227b-opener-train; no change to any island
+
+Loop U has been flat on the one-combat measure since round 7, about 6.3 points from the solved mix. Cale (2026-12-26): training toward 320 solved combats would likely overfit, given the number of matchups and states. So the two tables from before (317 and 318 positions) stay a test set, and the question is how the gain on unseen combats grows with the number of combats trained on.
+On d56's table, a mix solved against only 4, 6 or 12 of the replier's hands is attacked by 12 unseen ones for -2.39, -2.53 and -2.75 points (64 positions, se about 1.85, but on the same positions). So hands are cheap to leave out, and the tables to learn from have 6 a side instead of 24: a sixteenth of the pairs of hands.
+
+### Hypothesis for 1227b-opener-train
+Copies of U r16 (six-gem copy, data/full/cut6/U-r16.pt) are trained for 1,500 steps on 500, 1,000, 2,000 and 4,000 combats of its own games, two seeds each, with two losses: what the best reply wins against its odds, and the distance to the solved mix. At every other choice they are held to the starting net's odds in its own games. The step is picked on 400 unseen combats from the same source; the read is on the two older tables, other games in which other nets played and priced.
+Expected: overfitting at 500 (the gap falls at least three times as much on the combats trained on as on the test tables), and at 4,000 a fall of at least 0.5 points on the mean of the two test tables in both seeds (U against T is 0.3), larger than at 500, with no more than 0.02 lost against the starting net.
+Refuted, and this way dropped, if at 4,000 combats the test tables fall by less than 0.2 with either loss: then a net does not pick up the solved mixes from a few thousand examples. In between, the slope from 500 to 4,000 says how many would be needed.
+A lower gap here is not yet a net that is harder to exploit: if it holds, new exploiters against the best copy come next.
+
+### 1227a-combat-tables-u16
+Makes the tables for 1227b, no hypothesis of its own.
+
 ## 2026-12-26: does the one-combat measure see it when a loop stops getting harder to exploit?
 Tags: python/mac_queue.py, runs eh-u16-from-e-s1 and eh-u16-from-f-s1 on the Mac; no change to any island
 
