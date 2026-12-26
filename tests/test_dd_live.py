@@ -33,3 +33,9 @@ def test_a_dead_agent_never_blocks():
 
 def test_a_row_outside_a_stage_or_a_broken_writer_is_ignored():
     L.iteration(None, {"step": 1}); L.iteration(object(), {"config": 1}); assert L._live is None
+
+
+def test_only_the_loop_islands_are_marked():
+    import dd_live
+    mark = lambda I: dd_live.line("x/r01-reader-main", I, 1, "main", {"step": 10, "t": 1.0}).get("loop")
+    assert mark("U") == 1 and mark("T") is None and mark(None) is None

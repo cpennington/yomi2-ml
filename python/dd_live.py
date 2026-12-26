@@ -17,11 +17,20 @@ def clock(t):
     return f"{time.strftime('%b', x)} {x.tm_mday}, {x.tm_hour % 12 or 12}:{x.tm_min:02d} {'AM' if x.tm_hour < 12 else 'PM'}"
 
 
+def is_loop(island):
+    """Whether the island trains as an alternating loop (python/loop_league.py); False when that can not be told."""
+    try:
+        import registry
+        return bool(registry.ISLANDS[island].get("loop"))
+    except Exception:
+        return False
+
+
 def line(rel, island, rnd, role, row):
     """The line of one logged row of the stage folder rel (such as exabT/r03-reader-main)."""
     vals = {k: round(float(row[k]), 5) for k in FIELDS if isinstance(row.get(k), (int, float)) and row[k] == row[k]}
     sent = int(row.get("t") or time.time())
-    return {"kind": "iter", "stage": rel, "step": int(row["step"]), **{k: v for k, v in (("island", island), ("round", rnd), ("role", role)) if v is not None}, **vals,
+    return {"kind": "iter", "stage": rel, "step": int(row["step"]), **{k: v for k, v in (("island", island), ("round", rnd), ("role", role)) if v is not None}, **({"loop": 1} if is_loop(island) else {}), **vals,
             "sent": sent, "sent_at": clock(sent), "message": f"yomi2 iter {rel} {row['step']}", "service": "yomi-results", "ddsource": "yomi2"}
 
 
