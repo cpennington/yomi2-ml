@@ -1638,6 +1638,7 @@ Switching the adapters off moves 28.7 % of the odds at T r8 and 32.8 % at U r26.
 ### Hypothesis for 1227f-adapter-swap
 Six-gem copies: U r26, T r8, U r26's shared net with T r8's adapters, and T r8's shared net with U r26's adapters. All pairs, 8,192 games each (se 0.0055), also against E r25 and R r16 and against Hard AI (4,096 games).
 Expected: both mixed nets land between T r8 and U r26 against T r8, within 0.02 of each other: the gain is spread over both parts, as the movement is. One of them ahead by more than 0.03: that part holds most of the gain. Both below T r8: the parts are tuned to each other, and swapping says nothing about where the gain sits.
+Result (2026-12-26): held. 0.578 (new shared net) and 0.559 (new adapters) against T r8, 0.639 for the whole U r26, and 0.500 between the two mixed nets. docs/results/2026-12-26-adapter-swap.md
 
 ## 2026-12-26: does training against single-character exploiters protect the character? (jobs 1228a to 1228d)
 Tags: scripts/exploit_headroom.sh (OPP_CHAR); investigation one-character-exploiters; no change to any island
