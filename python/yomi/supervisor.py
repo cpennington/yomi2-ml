@@ -616,6 +616,8 @@ class Supervisor:
 
     def one_pass(self):
         self.catalog()   # nets, jobs and finished stages (a last.pt appeared) into the database before the round counter is read
+        if not self.dry:
+            self.restart_if_changed()   # before the islands are read: one added to the registry since this process started is unknown to it (V, 2026-12-26: every pass failed)
         isl = self.islands()
         cand = self.candidates(isl)
         slots = list(isl)
