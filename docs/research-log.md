@@ -1607,6 +1607,19 @@ T: the mean of Orange and Diamond gains at least 0.02 more against U r9 than the
 U: the gap between the old and the new gems (0.077 at r16, 0.097 at r9) closes by at least another 0.01. If it stays within 0.01 of r16's, the rest of the gap is more likely the gems themselves than something the net has yet to learn.
 Result (2026-12-26): T not held (0.013 more, old gems lost nothing); U's gap closed by only 0.004, so the rest, about 0.08 in both lines, is more likely the gems. docs/results/2026-12-26-eight-gems-both.md
 
+## 2026-12-26: island V: T continued with the loop's opponent mix (registry.py mix, picks, budget, apart; supervisor.py)
+Tags: islands T, U, V; investigation t-with-u-mix; Cale: "yes, try with the opponent mix"
+
+Why: at 10,000 to 11,000 iterations of the main, U's sealed score is 0.65 to 0.66 and T's 0.62 to 0.63, and T has not left 0.614 to 0.627 since round 1. By sealed net (mean of T r1-8, T r17-22, U r19-24): E r14, F r18, H r8, J r20, K r21 0.661, 0.666, 0.700; R r5 0.630, 0.627, 0.622; D r43 0.635, 0.692, 0.658; T r4 0.506, 0.679, 0.632. T gets better against its own family only. From round 16 on, 18% of T's games are against exploiters and about 70% against mains (own, D, R); of U's, 50% are against exploiters.
+Change: T is paused after round 22. V continues T's round-22 main with T's recipe, fixed rounds (500 iterations exploiter, 500 main), pool, history, eight gems and current exploiter (its weights and win-rate history copied, 0.587 after 4 chunks). The one difference is the main's opponents: hard 0.08, elite 0.25, exploiters 0.42, recent 0.10, self-play 0.15, with 3, 6 and 2 nets drawn per iteration (the loop's values), where T has 0.11, 0.44, 0.15, 0.15, 0.15 and 4, 2, 3. V takes T's turns next to U (its budget starts at T's 14,000), for at most 10 rounds. U's elite list leaves V's nets out, as it does T's, and V's leaves out U's.
+
+### Hypothesis for island V
+Measure: the mean win rate against the sealed nets of other families (E r14, F r18, H r8, J r20, K r21) of V's rounds 4 to 6. T's rounds 20 to 22 have 0.671; U went from 0.658 (T r8) to 0.673 to 0.692 in its rounds 4 to 7, about as many iterations.
+Expected: at least 0.686 (0.015 more than T). Then the exploiters' share of the games is what carries over to nets never met, and more of it is the next thing to try.
+Refuted: under 0.676. Then U's gain comes from its turns (each side trains until the other falls behind, single-character exploiters) and T's time goes to loops.
+In between: V goes on to round 10.
+Limits: one run; U also faces its single-character exploiters with that character only, which V does not have. T r22 is a stronger start than T r8, so there may be less left to gain.
+
 ## 2026-12-26: does training on solved combats carry over to combats never seen?
 Tags: python/opener_train.py, OpenerGame.cs --train, tests/test_opener_train.py; jobs 1227a-combat-tables-u16, 1227b-opener-train; no change to any island
 

@@ -20,8 +20,8 @@ from yomi.db import sealed_rows
 GAMES = 256        # per seat per pair
 SEED = 16_000_000  # the panel uses 12 to 15 million
 BLOB = "data/full/exp/ladder-tournament.json"
-ISL = "DEFGHIJKMNPQRSTU"   # the islands since D (A to C are the old engine's leagues, L became J, K and M)
-FAMILY = {**{i: "E" for i in "EGHNPQRS"}, **{i: "L" for i in "JKM"}, "T": "D", "U": "D"}   # islands that share an ancestor count as one lineage; the others are their own
+ISL = "DEFGHIJKMNPQRSTUV"   # the islands since D (A to C are the old engine's leagues, L became J, K and M)
+FAMILY = {**{i: "E" for i in "EGHNPQRS"}, **{i: "L" for i in "JKM"}, "T": "D", "U": "D", "V": "D"}   # islands that share an ancestor count as one lineage; the others are their own
 DDL = "CREATE TABLE IF NOT EXISTS tourney(a TEXT, b TEXT, games INTEGER, wins_a INTEGER, wins_b INTEGER, t REAL, PRIMARY KEY(a, b)) WITHOUT ROWID"
 
 

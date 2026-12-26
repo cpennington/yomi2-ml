@@ -142,7 +142,7 @@ def test_the_loop_and_its_comparison_take_turns_by_iterations():
     assert R.next_by_budget(["T", "U"], {"T": 0, "U": 0}) == "U" and R.next_by_budget(["T", "U"], {"T": 0, "U": 4500}) == "T" and R.next_by_budget(["T", "U"], {"T": 5000, "U": 4500}) == "U"
     assert R.next_by_budget(["D", "U"]) is None and R.next_by_budget([]) is None and R.spent("D") is None
     assert R.history_dirs("U") == [f"{F}/exabT", f"{F}/fresh"] and R.history_dirs("T") == [f"{F}/fresh"] and R.history_dirs("E") == []
-    assert R.ISLANDS["T"]["budget"][1] == R.ISLANDS["U"]["budget"][1] and R.ISLANDS["T"]["apart"] == "U" and R.ISLANDS["U"]["apart"] == "T"
+    assert R.ISLANDS["T"]["budget"][1] == R.ISLANDS["U"]["budget"][1] and R.ISLANDS["T"]["apart"] == ("U",) and R.ISLANDS["U"]["apart"] == ("T", "V") and R.ISLANDS["V"]["apart"] == ("U",)
     sup = S.Supervisor(dry=True); sup.next_round = lambda I: 9
     keep = R.spent; R.spent = lambda I: {"T": 23000, "U": 24500}.get(I)
     try:
