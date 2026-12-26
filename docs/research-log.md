@@ -1620,6 +1620,13 @@ Refuted: under 0.676. Then U's gain comes from its turns (each side trains until
 In between: V goes on to round 10.
 Limits: one run; U also faces its single-character exploiters with that character only, which V does not have. T r22 is a stronger start than T r8, so there may be less left to gain.
 
+## 2026-12-26: a strong-net group that does not shrink (python/elite.py --per-island, registry elite_per; no island uses it yet)
+Tags: elite set; investigation wider-elite; Cale: "Why is the strong-net group shrinking? Strong nets are strong nets"
+
+Why: the elite sets of T and U are down to two nets, D r45 and the island's own best. (1) Only the 40 best-scored nets are candidates, and T, U and D fill all 40 with near-identical rounds: T lost R r16 (0.598) that way. (2) A net has to be within 0.04 of the best one, so nets leave when the best one improves, not when they get worse: for U (0.658) every other family is out. (3) Near-copies count once, as intended.
+Change: --per-island N takes the N strongest nets of every island as candidates and drops the band. With 2 and U's nets left out it gives 11 members from 11 islands (0.629 to 0.389). Off for all islands: V's test is about the shares of the groups only. It gets a run of its own after V r6.
+Limits, to settle before that run: E r23, F r26, J r45, H's and K's nets are relatives of sealed nets, so the sealed score (and the mean over E r14, F r18, H r8, J r20, K r21) would rise from familiarity; judge by new exploiters. In T's rounds 9 and 14, 29% of the games were against R r16, and T gained nothing on the other families then.
+
 ## 2026-12-26: does training on solved combats carry over to combats never seen?
 Tags: python/opener_train.py, OpenerGame.cs --train, tests/test_opener_train.py; jobs 1227a-combat-tables-u16, 1227b-opener-train; no change to any island
 

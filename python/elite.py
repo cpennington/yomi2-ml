@@ -10,6 +10,9 @@ pool" island are included; the sealed panel members never are: a net that trains
 
 Selection, strongest first: a candidate within BAND of the best net's quality joins when its distance to every member is at least CUTOFF; if it is closer than CUTOFF to a member and
 is stronger than it, it replaces that member (and may then displace others it is close to); otherwise it is skipped. At most SIZE members; a full set keeps the SIZE strongest.
+
+--per-island N (2026-12-26, Cale: "Strong nets are strong nets"): the candidates are the N strongest nets of every island and there is no band. Without it the set shrinks as the league goes on: the 40
+strongest nets come to be one family's near-copies, and an old net falls out of the band because the best one got better, not because it got worse (T's and U's sets were down to two nets).
 """
 import argparse, json, os, sys
 import numpy as np
@@ -37,6 +40,16 @@ def select(cands, dist, size=SIZE, cutoff=CUTOFF, band=BAND):
     return [m[0] for m in sorted(members, key=lambda m: -m[1])]
 
 
+def shortlist(quality, top=40, per_island=0):
+    """[(path, quality)], strongest first: the `top` strongest nets, or the per_island strongest of each island's folder. (Pure.)"""
+    out, n = [], {}
+    for p, q in sorted(quality.items(), key=lambda kv: -kv[1]):
+        d = os.path.dirname(os.path.dirname(p.replace("\\", "/"))); n[d] = n.get(d, 0) + 1
+        if not per_island or n[d] <= per_island:
+            out.append((p, q))
+    return out if per_island else out[:top]
+
+
 def panel_candidates(db):
     """{best.pt path: sealed score} of every main scored in the current panel generation, the sealed members left out (the newest row of a net wins)."""
     from yomi.db import current_gen, sealed_members, sealed_rows
@@ -53,6 +66,7 @@ def main():
     s = sub.add_parser("select"); s.add_argument("--out", required=True); s.add_argument("--size", type=int, default=SIZE); s.add_argument("--cutoff", type=float, default=CUTOFF)
     s.add_argument("--band", type=float, default=BAND); s.add_argument("--bank", default="data/full/bank/bank1.pt"); s.add_argument("--top", type=int, default=40, help="only the strongest N candidates are compared")
     s.add_argument("--skip", nargs="*", default=[], help="folders whose nets are left out (an island this one is compared with)")
+    s.add_argument("--per-island", type=int, default=0, help="the candidates are this many of the strongest nets of every island, whatever the distance to the best one (0: the --top strongest within --band)")
     h = sub.add_parser("show"); h.add_argument("file")
     a = ap.parse_args()
     if a.cmd == "show":
@@ -67,7 +81,7 @@ def main():
     from style_bank import probs_on, distance
     db = yomidb.connect()
     skip = tuple(d.replace("\\", "/").rstrip("/") + "/" for d in a.skip)
-    cand = sorted(((p, q) for p, q in panel_candidates(db).items() if not p.replace("\\", "/").startswith(skip or ("\0",))), key=lambda kv: -kv[1])[:a.top]
+    cand = shortlist({p: q for p, q in panel_candidates(db).items() if not p.replace("\\", "/").startswith(skip or ("\0",))}, a.top, a.per_island)
     B = torch.load(a.bank, map_location="cpu")
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     X, M, C = B["X"].to(dev), B["M"].to(dev), B["char"].long().to(dev)
@@ -80,7 +94,7 @@ def main():
         if k not in cache:
             cache[k] = distance(probs[x], probs[y], C)[0]
         return cache[k]
-    chosen = select(cand, dist, a.size, a.cutoff, a.band)
+    chosen = select(cand, dist, a.size, a.cutoff, 1.0 if a.per_island else a.band)
     q = dict(cand)
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     json.dump(dict(size=a.size, cutoff=a.cutoff, band=a.band, candidates=len(cand), members=[dict(path=p, quality=q[p]) for p in chosen]), open(a.out, "w"), indent=1)

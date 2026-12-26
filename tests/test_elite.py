@@ -26,3 +26,9 @@ def test_quality_band_and_size_cap():
     r = E.select([("a", 0.88), ("c", 0.879), ("e", 0.878)], D, size=2, cutoff=0.05, band=0.02)
     assert r == ["a", "c"], "a full set keeps the strongest"
     assert E.select([], D) == []
+
+
+def test_the_shortlist_can_take_the_best_of_every_island():
+    q = {f"x/new/r{i:02d}-reader-main/best.pt": 0.6 + i / 1000 for i in range(50)} | {"x\\old\\r25-reader-main\\best.pt": 0.56, "x/old/r24-reader-main/best.pt": 0.55, "x/old/r23-reader-main/best.pt": 0.54}
+    assert len(E.shortlist(q)) == 40 and not any("old" in p for p, _ in E.shortlist(q)), "one island's rounds fill the list"
+    assert [p.replace("\\", "/")[2:9] for p, _ in E.shortlist(q, per_island=2)] == ["new/r49", "new/r48", "old/r25", "old/r24"]

@@ -263,7 +263,8 @@ class Supervisor:
         if strong:   # 2026-12-19 (Cale): the league by groups with an elite set from every island (python/elite.py, refreshed before the pool is read); shares: data/full/GROUPMIX
             if not self.dry:
                 apart = registry.ISLANDS[I].get("apart")
-                self.run([PY, "-u", "python/elite.py", "select", "--out", ef, *(["--skip", *(registry.ISLANDS[x]["dir"] for x in apart)] if apart else [])], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
+                self.run([PY, "-u", "python/elite.py", "select", "--out", ef, *(["--skip", *(registry.ISLANDS[x]["dir"] for x in apart)] if apart else []),
+                          *(["--per-island", str(registry.ISLANDS[I]["elite_per"])] if registry.ISLANDS[I].get("elite_per") else [])], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
             try:
                 mix = open(f"{F}/GROUPMIX").read().split()[0]
             except (OSError, IndexError):
