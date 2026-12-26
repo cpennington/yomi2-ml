@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TRAINER = os.path.join(HERE, os.environ.get("LEAGUE_TRAINER", "full_stream.py"))   # play and update overlapped, games on the GPU hub
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(HERE)   # the repo (the pinned code copy lives elsewhere)
 TRAINER_EXTRA = ["--hub"]   # passed to every trainer run
-PAUSE = os.path.join(os.path.dirname(HERE), "data", "full", "PAUSE")
+PAUSE = os.path.join(ROOT, "data", "full", "PAUSE")
 
 
 def run(args, out):
