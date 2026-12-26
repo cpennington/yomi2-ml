@@ -7,7 +7,7 @@ import atexit, json, os, queue, socket, threading, time
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FLAG = os.path.join(ROOT, "data", "full", "DDLOGS")
 PORT = int(os.environ.get("YOMI_DD_LOG_PORT", "10518"))
-FIELDS = ("seconds", "entropy", "kl", "p0_win", "decisions_per_s", "vs_hard", "vs_target", "field_mean")
+FIELDS = ("seconds", "entropy", "kl", "p0_win", "decisions_per_s", "vs_hard", "vs_target", "field_mean", "loop_worst", "loop_open")   # loop_*: a loop main's lowest win rate against its exploiters over their latest games, and how many still beat it
 RETRY = 60.0   # seconds without tries after a failed send
 
 

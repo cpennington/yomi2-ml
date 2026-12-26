@@ -58,6 +58,60 @@ def shared(x):
     return out
 
 
+def loop_turns(I, home, stages, stats, names, state=None):
+    """An island of the alternating loop (python/loop_league.py), turn by turn (2026-12-26, Cale: see the exploiter resets and the main getting past each exploiter).
+    home: its folder; stages: [(round, role, stage name, first net, attacked character or None, iterations)] in the order they were trained; stats: {(round, key): value} of round_stats and exploit_results
+    ("exploit"), or an exploiter's name for the mean of its last evals; names: the characters; state: the loop's stored state.
+    kind loop_turn, one per finished turn: turn and total_iters count from the island's start; side: main or exploiter; run: the number of the exploiter in play, one more each time the exploiter
+    side takes over again; exploiter, attacks: what that one is called and goes for; win_before, win_after: what the exploiter wins against the main (win_before is missing when the turn starts from
+    another net than the one before, or attacks something else); begins 1: a new run starts; reset 1: from a net that is not one of the loop's own exploiters; from_net: that net; past 1: the main got the exploiter under half.
+    kind loop_now: the state after the last turn and who trains next (main, exploiter, or new exploiter)."""
+    import loop_rule
+    folder = lambda p: "/".join((p or "").replace("\\", "/").split("/")[-3:-1])
+    out, run, cur, win, total, label, who, last, who_char = [], 0, None, None, 0, "none yet", "-", None, None
+    for n, (r, role, name, init, char, iters) in enumerate(stages, 1):
+        total += iters; kv = dict(island=I, turn=n, round=r, side=role, iters=iters, total_iters=total)
+        if role == "exploiter":
+            start = folder(init); own = start.startswith(home + "/") and "exploiter" in start; same = start == cur and char == who_char
+            begins = int(not (same and last == "exploiter")); run += begins; before = win if same else None; who_char = char; cur = f"{home}/{name}"
+            who = "whole net" if char is None else names[char]
+            if begins:
+                label = f"{run:02d} {who} (r{r})"
+            more = any(s[0] == r and s[1] == "exploiter" for s in stages[n:])   # the measured result is stored for the round's last exploiter turn only
+            win = None if more else stats.get((r, "exploit")); win = stats.get((r, name)) if win is None else win
+            out.append(flat("loop_turn", **kv, run=run, exploiter=label, attacks=who, win_before=before, win_after=win, begins=begins, reset=int(begins and not own), from_net=start))
+        else:
+            before, win = stats.get((r, "loop_win_before"), win), stats.get((r, "loop_win_after"), stats.get((r + 1, "loop_win_before")))
+            out.append(flat("loop_turn", **kv, run=run, exploiter=label, attacks=who, win_before=before, win_after=win, begins=0, reset=0, still_open=stats.get((r, "loop_main_open")),
+                            past=int(win is not None and win < loop_rule.GOAL)))
+        last = role
+    if out and state:
+        h = state.get("hist") or []; nxt = loop_rule.turn(state.get("win_rate"), h)
+        out.append(flat("loop_now", island=I, round=out[-1]["round"], turn=out[-1]["turn"], total_iters=total, run=run, exploiter=label, attacks=who, win_rate=state.get("win_rate"),
+                        turns_in_a_row=len(h) - 1 if h else 0, next="new exploiter" if nxt == "new" else nxt))
+    return out
+
+
+def loops(db):
+    """loop_turns of every island of the alternating loop."""
+    import registry
+    from yomi import db as yomidb
+    names = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json"), encoding="utf-8"))["characters"]; out = []
+    for I, v in registry.ISLANDS.items():
+        if not v.get("loop"):
+            continue
+        home = os.path.basename(v["dir"]); stats = {(r, k): x for r, k, x in db.execute("SELECT round, key, value FROM round_stats WHERE island=? AND key LIKE 'loop_%' AND value IS NOT NULL", (I,))}
+        stats.update({(r, "exploit"): x for r, x in db.execute("SELECT round, best FROM exploit_results WHERE island=? AND pop='reader'", (I,))}); st = []
+        for i, d, r, cfg, n in db.execute("SELECT id, dir, round, config, last_step FROM stages WHERE dir LIKE ? AND status='done' ORDER BY t_start", (home + "/r%",)).fetchall():
+            c = json.loads(cfg or "{}"); name = d.split("/")[1]; role = "exploiter" if "exploiter" in name else "main"; st.append((r, role, name, c.get("init"), c.get("opp_char"), int(n or 0)))
+            if role == "exploiter":
+                e = [x for x, in db.execute("SELECT vs_target FROM iters WHERE stage_id=? AND vs_target IS NOT NULL ORDER BY step DESC LIMIT 5", (i,))]
+                if e:
+                    stats[r, name] = sum(e) / len(e)
+        out += loop_turns(I, home, st, stats, names, yomidb.load_exploit(home + "/loop-turns", db))
+    return out
+
+
 def league(db):
     """Group 1: every island, after every round."""
     import dashboard as D
@@ -66,7 +120,7 @@ def league(db):
     for I, r, k, v in db.execute("SELECT island, round, key, value FROM round_stats WHERE value IS NOT NULL"):
         if I in registry.ISLANDS:
             st.setdefault((I, r), {})[k] = v
-    return rounds(st, g) + generations(g) + settled(D.settledness()) + shared(json.loads(D.shared_exploiters()))
+    return rounds(st, g) + generations(g) + settled(D.settledness()) + shared(json.loads(D.shared_exploiters())) + loops(db)
 
 
 # ---- group 3: experiments (after a round and after a queue job)

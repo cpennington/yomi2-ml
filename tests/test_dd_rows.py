@@ -79,3 +79,15 @@ def test_a_round_is_sent_as_counts_that_add_up():
         for o, c in r["vs"].items():
             x = new.setdefault((r["character"], o), [0, 0]); x[0] += c["wins"]; x[1] += c["games"]
     assert new == {("Zane", "Rook"): [11, 20], ("Rook", "Zane"): [9, 20], ("Rook", "Rook"): [4, 8]} and "Lum" not in str(b)
+
+
+def test_the_loop_turn_by_turn():
+    e, m = lambda r, start, c=None, k="reader-exploiter": (r, "exploiter", f"r{r:02d}-{k}", start, c, 500), lambda r: (r, "main", f"r{r:02d}-reader-main", "x", None, 300)
+    st = [e(1, "data/full/T/r08-reader-main/best.pt"), m(1), m(2), e(3, "data/full/U\\r01-reader-exploiter\\last.pt"), e(3, "data/full/U/r03-reader-exploiter/last.pt", k="league-exploiter2"), m(3),
+          e(4, "data/full/U/r01-reader-exploiter/snapshot.pt", 1), m(4)]
+    x = {(1, "exploit"): 0.6, (1, "loop_win_after"): 0.55, (2, "loop_win_before"): 0.55, (2, "loop_win_after"): 0.48, (3, "r03-reader-exploiter"): 0.49, (3, "exploit"): 0.53, (3, "loop_win_after"): 0.47,
+         (4, "exploit"): 0.7, (4, "loop_win_after"): 0.65}
+    r = R.loop_turns("U", "U", st, x, ["Grave", "Jaina"], dict(win_rate=0.65, hist=[0.7, 0.65]))
+    assert [t["run"] for t in r] == [1, 1, 1, 2, 2, 2, 3, 3, 3] and [t["reset"] for t in r[:-1]] == [1, 0, 0, 0, 0, 0, 0, 0] and [t["begins"] for t in r[:-1]] == [1, 0, 0, 1, 0, 0, 1, 0]
+    assert [t.get("win_before") for t in r[:-1]] == [None, 0.6, 0.55, 0.48, 0.49, 0.53, None, 0.7] and [t.get("past") for t in r if t.get("side") == "main"] == [0, 1, 1, 0]
+    assert r[6]["exploiter"] == "03 Jaina (r4)" and r[7]["total_iters"] == 3200 and r[-1]["kind"] == "loop_now" and r[-1]["next"] == "main" and r[-1]["turns_in_a_row"] == 1
