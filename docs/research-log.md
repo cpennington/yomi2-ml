@@ -1603,6 +1603,7 @@ What: at one combat of a game (the 1st to the 8th), both players' hidden cards a
 Trial by hand (14 positions, 12 hands, so the hypothesis is not a blind one): the best reply wins about 4.4 points more than even against T r14 and 7 points more than against the solved mix; the nets are within a point of each other, D r39 the worst; playing every card in hand equally often is no easier to exploit than the nets, though it loses 1.8 points a combat to them.
 Limits: hands are redrawn evenly, not weighted by what the player would have kept; only the opening cards are solved; the value after the combat is one net's opinion, so a reply can also live on that net's errors; the best reply is picked on 12 hands, so its win is understated (the solved mix comes out below even).
 
-### Hypothesis for 0419c-combat-gap
+### Hypothesis for 0419c-combat-gap and 0419c2-combat-gap
+(0419c stopped at the start: the supervisor sets the hidden-hand inputs, which the packaged nets do not have; 0419c2 is the same job without them.)
 Over 300 positions the best reply wins at least 3 points more against T r14 than against the solved mix, and the nets rank as new exploiters rank them so far: more against D r39 than against T r8, and no more against U r7 than against T r8.
 Refuted as a yardstick: D r39 and T r8 differ by less than one standard error, or in the other direction. If every net, also the even mix, stands at about the same distance, the measure says how far the nets are from a solved combat but cannot replace new exploiters.
