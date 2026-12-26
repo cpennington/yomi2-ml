@@ -1617,6 +1617,12 @@ Copies of U r16 (six-gem copy, data/full/cut6/U-r16.pt) are trained for 1,500 st
 Expected: overfitting at 500 (the gap falls at least three times as much on the combats trained on as on the test tables), and at 4,000 a fall of at least 0.5 points on the mean of the two test tables in both seeds (U against T is 0.3), larger than at 500, with no more than 0.02 lost against the starting net.
 Refuted, and this way dropped, if at 4,000 combats the test tables fall by less than 0.2 with either loss: then a net does not pick up the solved mixes from a few thousand examples. In between, the slope from 500 to 4,000 says how many would be needed.
 A lower gap here is not yet a net that is harder to exploit: if it holds, new exploiters against the best copy come next.
+Result (2026-12-26): held on carrying over, not on the price in games. The gap on the test tables falls by 0.93 at 500 combats and 1.76 at 3,971 (reply loss), about 0.28 more per doubling, against 5.8 and 4.0 on the combats trained on; but the 3,971 copies win only 0.467 against U r16. docs/results/2026-12-26-training-on-solved-combats.md
+
+### Hypothesis for 1227d-exploit-reply-e and 1227e-exploit-reply-f
+New exploiters of 3,000 iterations from E r25 (1227d) and F r25 (1227e), seed 1, against the reply copy of 3,971 combats (reply-3971-s1), next to the same pair against U r16 on the Mac (eh-u16-from-e-s1 and -f-s1). The read is the mean win rate of the last 500 iterations over the two starts.
+Expected: at least 0.03 lower than against U r16 (U r7 against T r8 differ by 0.03 with 0.3 points a combat between them; here it is 1.76 points). Then training on solved combats makes a net harder to exploit in real games, and the loss of 0.033 against U r16 is a price to work on.
+Refuted if it is no lower than against U r16: then the tables (hidden hands dealt evenly, U r16's own prices) describe another game than the real one, and they need hands as players hold them before any more training on them.
 
 ### 1227a-combat-tables-u16
 Makes the tables for 1227b, no hypothesis of its own.
