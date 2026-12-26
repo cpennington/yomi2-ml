@@ -2,10 +2,11 @@
 
   bash run.sh send        what is not there yet; the speed test and the jobs do the same when they finish
 
-It only looks for the folder macOS shows as /Volumes/mac-results (YOMI_SHARE names another); it connects to nothing and knows no address or
-password. A result always stays in this folder too, so a missing or broken connection loses nothing.
+It looks for the folder macOS shows as /Volumes/mac-results (YOMI_SHARE names another). While that is connected, its address is noted in .share here,
+which stays on this Mac; when it is not, connect() asks macOS to connect to it again. The password is macOS's business (the Keychain): nothing here
+sees it. A result always stays in this folder too, so a missing or broken connection loses nothing.
 """
-import glob, os, shutil, sys
+import glob, os, re, shutil, socket, subprocess, sys, time, urllib.parse
 
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -15,6 +16,78 @@ def share():
     named = os.environ.get("YOMI_SHARE")
     found = [named] if named else sorted(glob.glob("/Volumes/mac-results*"))
     return next((d for d in found if os.path.isdir(d)), None)
+
+
+def address(mounts, folder):
+    """smb://user@host/name of a connected folder, from what `mount` prints, or None. Never with a password. Pure."""
+    m = re.search(r"^//(\S+) on " + re.escape(folder) + r" \(smbfs\b", mounts, re.M)
+    return m and "smb://" + re.sub(r":[^@/]*@", "@", m.group(1))
+
+
+def remember(root=ROOT):
+    """Note where the connected folder is, for connect()."""
+    d = share()
+    if sys.platform != "darwin" or not d or os.environ.get("YOMI_SHARE"):
+        return
+    try:
+        url = address(subprocess.run(["mount"], capture_output=True, text=True, timeout=20).stdout, d); f = os.path.join(root, ".share")
+        if url and not (os.path.exists(f) and open(f, encoding="utf-8").read() == url):
+            with open(f, "w", encoding="utf-8") as g:
+                g.write(url)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def answers(url, timeout=3):
+    """Does the desktop answer? Asked first, because macOS puts an error window on the screen for a server that does not. None: cannot tell (a Bonjour name)."""
+    u = urllib.parse.urlsplit(url)
+    if "._smb._tcp" in (u.hostname or ""):
+        return None
+    try:
+        socket.create_connection((u.hostname, u.port or 445), timeout).close(); return True
+    except (OSError, ValueError):
+        return False
+
+
+def mount(url):
+    """As Finder's Cmd+K does. Without a saved password macOS shows its window and this waits for it. Returns why it failed, or None."""
+    try:
+        r = subprocess.run(["osascript", "-e", "on run argv", "-e", "mount volume (item 1 of argv)", "-e", "end run", url], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return "no answer in two minutes"
+    code = re.search(r"\((-?\d+)\)\s*$", r.stderr)   # only the number: the text may hold the address
+    return None if r.returncode == 0 else f"macOS error {code.group(1) if code else r.returncode}"
+
+
+_tries = {"failed": 0, "next": 0.0}
+
+
+def connect(root=ROOT, by_hand=False):
+    """The connected folder, connected again where needed, or None. by_hand: the user is there, so it says what it does and always tries.
+    Otherwise (a watch) a failed try is followed by a longer and longer wait, and the third by none until the next start: each may leave a window on the screen."""
+    d = share()
+    if d:
+        remember(root); _tries.update(failed=0, next=0.0); return d
+    if sys.platform != "darwin" or os.environ.get("YOMI_SHARE"):
+        return None
+    try:
+        url = open(os.path.join(root, ".share"), encoding="utf-8").read().strip()
+    except OSError:
+        return None   # never connected while this version ran
+    if not by_hand and (_tries["failed"] >= 3 or time.time() < _tries["next"]):
+        return None
+    up = answers(url)
+    if up is False or (up is None and not by_hand):
+        if by_hand:
+            print("the desktop does not answer, so the shared folder stays disconnected (is it on, and on the same network?)", flush=True)
+        return None
+    print(f"{time.strftime('%H:%M')} connecting to the shared folder", flush=True)
+    why = mount(url); d = share()
+    if d:
+        _tries.update(failed=0, next=0.0); return d
+    _tries["failed"] += 1; _tries["next"] = time.time() + 600 * 2 ** _tries["failed"]
+    print(f"could not connect ({why or 'the folder did not appear'}): connect in Finder (Cmd+K), and let it save the password in the Keychain", flush=True)
+    return None
 
 
 def send(root=ROOT, to=None):
@@ -38,5 +111,5 @@ def send(root=ROOT, to=None):
 
 
 if __name__ == "__main__":
-    if not send() and share():
+    if not send(to=connect(by_hand=True)) and share():
         print("nothing new to copy")

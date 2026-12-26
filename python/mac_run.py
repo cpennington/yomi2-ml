@@ -289,7 +289,7 @@ def main():
 def work(a, workers, precision, end, test):
     failed, idle, seen = set(), None, version(mac_share.share())   # failed: not tried again until the next start, or until they are queued anew
     while time.time() < end:
-        share = mac_share.share(); sync(ROOT, share)
+        share = mac_share.connect(ROOT); sync(ROOT, share)
         if share:
             mac_share.send(ROOT)   # what could not be copied before
         now = version(share)
