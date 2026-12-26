@@ -1558,6 +1558,7 @@ New nets copy T r14's odds from 150 blocks of 2,048 of its own games, two seeds,
 Prediction: on the held-out characters the attr arm's KL to the teacher is at least 15% below the plain arm's in both seeds and closes at least a quarter of the gap to the all arm, most of it on combat cards; playing them it wins at least 0.03 more against the teacher. On trained characters the two are within 5% of each other.
 Refuted: under 5% less KL on the held-out characters. In between, or a better copy that does not win more: too weak for an island.
 If it holds: the same head in a net that learns from play, from a random start. Limits: copying is not learning from play; the teacher learned with slots, so its odds may hold habits of single characters that no attribute explains; all characters are in training in the real league, where the gain can only be faster or steadier learning.
+Result (2026-12-26): in between. 11% less KL on the held-out characters (25% on combat cards), +0.029 wins against the teacher and +0.06 against Hard AI; nothing on trained characters. Too weak for an island. docs/results/2026-12-26-card-attributes.md
 
 ## 2026-12-25: how does U r7 play next to the published D r39? (job 0418t-u7-vs-d39)
 Tags: python/net_compare.py (new), python/export_netbot.py, job 0418t-u7-vs-d39, release u-r7; no change to any island
