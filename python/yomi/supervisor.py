@@ -10,7 +10,7 @@ from the run database (yomi.db / yomi.planner) in-process, registry pools come f
 working directory, environment and relative paths the bash version used. Test-queue jobs are still shell scripts (run with bash) and so are the
 three job_*.sh helpers; those port later.
 """
-import glob, hashlib, os, re, shutil, subprocess, sys, time
+import glob, hashlib, json, os, re, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "python"))
@@ -262,9 +262,12 @@ class Supervisor:
         ef = f"{F}/elite/{I}.json"
         if strong:   # 2026-12-19 (Cale): the league by groups with an elite set from every island (python/elite.py, refreshed before the pool is read); shares: data/full/GROUPMIX
             if not self.dry:
-                apart = registry.ISLANDS[I].get("apart")
-                self.run([PY, "-u", "python/elite.py", "select", "--out", ef, *(["--skip", *(registry.ISLANDS[x]["dir"] for x in apart)] if apart else []),
-                          *(["--per-island", str(registry.ISLANDS[I]["elite_per"])] if registry.ISLANDS[I].get("elite_per") else [])], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
+                apart = registry.ISLANDS[I].get("apart"); registry.refresh(); near = registry.peer_mains(I)
+                if near:   # 2026-12-26 (Cale): loops that train with each other: the strong nets are the others' mains
+                    os.makedirs(os.path.dirname(ef), exist_ok=True); json.dump({"members": [{"path": p} for p in near]}, open(ef, "w"), indent=1)
+                else:
+                    self.run([PY, "-u", "python/elite.py", "select", "--out", ef, *(["--skip", *(registry.ISLANDS[x]["dir"] for x in apart)] if apart else []),
+                              *(["--per-island", str(registry.ISLANDS[I]["elite_per"])] if registry.ISLANDS[I].get("elite_per") else [])], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
             try:
                 mix = open(f"{F}/GROUPMIX").read().split()[0]
             except (OSError, IndexError):
@@ -273,11 +276,11 @@ class Supervisor:
         pool = registry.pool_for(I, n, record=not self.dry)
         if registry.ISLANDS[I].get("loop"):   # 2026-12-24 (Cale): the alternating loop; its stages end when they have trained enough
             par = registry.history_dirs(I)
-            try:   # 2026-12-25: data/full/CHAREXP names the island and the characters its exploiters attack one at a time ("U all", or "U BalBasBeta Troq ..."); without the file they attack the whole main
+            try:   # 2026-12-25: data/full/CHAREXP names the islands ("U", "UWX") and the characters its exploiters attack one at a time ("U all", or "U BalBasBeta Troq ..."); without the file they attack the whole main
                 ce = open(f"{F}/CHAREXP").read().split()
             except OSError:
                 ce = []
-            ce = ce[1:] if ce[:1] == [I] else []
+            ce = ce[1:] if ce and I in ce[0] else []
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
                     *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), "--out", T,
                     "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", str(registry.public_inputs(I, n)), "--belief-aux", "0.5"]

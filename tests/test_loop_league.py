@@ -144,7 +144,7 @@ def test_the_loop_and_its_comparison_take_turns_by_iterations():
     assert R.history_dirs("U") == [f"{F}/exabT", f"{F}/fresh"] and R.history_dirs("T") == [f"{F}/fresh"] and R.history_dirs("E") == []
     assert R.ISLANDS["T"]["budget"][1] == R.ISLANDS["U"]["budget"][1] and R.ISLANDS["T"]["apart"] == ("U",) and R.ISLANDS["U"]["apart"] == ("T", "V") and R.ISLANDS["V"]["apart"] == ("U",)
     sup = S.Supervisor(dry=True); sup.next_round = lambda I: 9
-    keep = R.spent; R.spent = lambda I: {"T": 23000, "U": 24500}.get(I)
+    keep = R.spent; R.spent = lambda I: {"T": 23000, "U": 60500}.get(I)
     try:
         assert sup.candidates(["T", "U", "D"]) == ["T", "D"]
     finally:
@@ -215,3 +215,23 @@ def test_a_weak_character_is_not_the_nets_weakness():
     finally:
         if old: sys.modules["hub_eval"] = old
         else: del sys.modules["hub_eval"]
+
+
+def test_loops_that_train_with_each_other():
+    """Peers (Cale 2026-12-26): only while one of them is switched on; their newest main and the one four rounds back are the strong nets, their exploiters are in the pool."""
+    import registry as R
+    from yomi import supervisor as S
+    u, w, x = (f"{F}/exab{i}" for i in "UWX")
+    nets = [f"{w}/r{r:02d}-reader-main/{n}.pt" for r in range(1, 7) for n in ("best", "last")] + [f"{w}/r03-reader-exploiter/snapshot.pt", f"{w}/r04-reader-exploiter/last.pt"]
+    keep = R.sealed_paths, R.guests, R.refresh, R.active_islands; R.sealed_paths, R.guests, R.refresh = (lambda: set()), (lambda *a, **k: []), (lambda: None)
+    R.use_fixture(nets, stages=sorted({n.rsplit("/", 1)[0] for n in nets}))
+    try:
+        R.active_islands = lambda default=(): ["U", "V"]
+        assert R.peers("U") == () and R.peer_mains("U") == [] and not set(nets) & set(R.pool_for("U", 28, elite=False)), "off: U trains as before"
+        R.active_islands = lambda default=(): ["U", "W", "X"]
+        assert R.peer_mains("U") == [f"{w}/r06-reader-main/best.pt", f"{w}/r02-reader-main/best.pt", R.ISLANDS["X"]["seed"]] and R.peers("T") == ()
+        p = R.pool_for("U", 28); assert nets[-2] in p and nets[-1] not in p
+        a = LL.parse(S.Supervisor(dry=True).round_cmd("X", 1)[2:]); assert a.init == R.ISLANDS["X"]["seed"] and a.group_own == [f"{F}/zero"] and nets[-2] in a.pool and a.trainer[a.trainer.index("--oracle-from") + 1] == "2521"
+        assert R.next_by_budget(["U", "W", "X"], {"U": 17500, "W": 17000, "X": 17600}) == "W"
+    finally:
+        R.sealed_paths, R.guests, R.refresh, R.active_islands = keep; R.use_fixture(); R._cache["t"] = 0.0

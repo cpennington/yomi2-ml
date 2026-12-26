@@ -90,16 +90,21 @@ ISLANDS = {
               elite_exploit=True),
     # T (2026-12-22, Cale): does an exploiter in the pool every round keep weaknesses from staying open? D's round-48 main continued with D's recipe, pool, history and current exploiter; the one difference: every
     # round's exploiter joins the pool, however strong it is (D: only at 70%, or at a plateau from 40%). T's round n compares with D's round 48+n.
-    "T": dict(dir=f"{F}/exabT", seed=f"{F}/fresh/r48-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=60, budget=(9, 24000), apart=("U",), pool_of=("D", 49), gems8=17, elite=True, elite_exploit=True, every_exploiter=True),
+    "T": dict(dir=f"{F}/exabT", seed=f"{F}/fresh/r48-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=60, budget=(9, 60000), apart=("U",), pool_of=("D", 49), gems8=17, elite=True, elite_exploit=True, every_exploiter=True),
     # U (2026-12-24, Cale): the alternating loop (python/loop_league.py) from T's round-8 main, with T's pool and history. T itself goes on with its fixed rounds from round 9 as the comparison.
     # budget=(first round, iterations): the two take turns so that both have trained the same number of iterations (a loop round can be six times a fixed one), and each stops when its own are used up;
     # apart: the other's nets are left out of this one's elite list, so that neither trains against the other.
-    "U": dict(dir=f"{F}/exabU", seed=f"{F}/exabT/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=60, budget=(1, 24000), apart=("T", "V"), pool_of=("T", 9), gems8=11, elite=True, loop=True),
+    "U": dict(dir=f"{F}/exabU", seed=f"{F}/exabT/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 60000), apart=("T", "V"), pool_of=("T", 9), gems8=11, elite=True, loop=True, peers=("W", "X")),
     # V (2026-12-26, Cale: "yes, try with the opponent mix"): is U ahead of T because of its opponents? T's round-22 main continued with T's recipe, fixed rounds, pool, history and current exploiter; the one
     # difference: the main plays by U's shares (mix, picks: loop_league.py's --group-mix and --group-picks), 0.42 of the games against exploiters where T has 0.15. T is paused; the third number of the budget is
     # what T had trained, so that V takes T's turns next to U.
     "V": dict(dir=f"{F}/exabV", seed=f"{F}/exabT/r22-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=10, budget=(1, 24000, 14000), apart=("U",), pool_of=("T", 23), gems8=True,
               elite=True, elite_exploit=True, every_exploiter=True, mix="hard=0.08,elite=0.25,snap=0.42,recent=0.10,self=0.15", picks="elite=3,snap=6,recent=2"),
+    # W and X (2026-12-26, Cale: AlphaStar as a basis, 2 or 3 islands each doing the loop, for more variety in opponents): loops like U that continue nets of two other families, N's round 13 (E's family)
+    # and F's round 27 (from random weights). peers: while one of them trains, a loop's strong nets are its peers' mains and their exploiters are in its pool. The third number of the budget is what U had
+    # trained when they started, so that the three take turns.
+    "W": dict(dir=f"{F}/exabW", seed=f"{F}/gems8/r13-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 60000, 17000), pool_of=("N", 14), gems8=True, elite=True, loop=True, peers=("U", "X")),
+    "X": dict(dir=f"{F}/exabX", seed=f"{F}/zero/r27-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 60000, 17000), pool_of=("F", 28), gems8=True, elite=True, loop=True, peers=("U", "W")),
     # gems8=<round> (2026-12-25, Cale: "We need to add Orange and Diamond to our general training regime"): from that round the encoder has the Orange and Diamond inputs and games draw all eight gems (True: from round 1).
     "F": dict(dir=f"{F}/zero", seed=f"{F}/randln/net.pt", first=1, anchor=True, isolated=True, nobase=True),   # nobase: not even the BASE nets   # nobase: not even the BASE nets   # the fresh-start league (2026-12-09): LayerNorm imitation net
 }
@@ -235,6 +240,21 @@ def history_dirs(island):
     return out
 
 
+def peers(island):
+    """The other loops this one trains with, while at least one of them is switched on; else none."""
+    p = ISLANDS[island].get("peers") or ()
+    return p if set(p) & set(active_islands()) else ()
+
+
+def peer_mains(island):
+    """The peers' newest mains and the ones GUEST_BACK rounds earlier: the strong nets of a loop with peers. A peer without a round of its own counts with the net it starts from."""
+    out = []
+    for j in peers(island):
+        m = [d + "/best.pt" for d in finished_mains(j)]
+        out += [m[-1], *m[-1 - GUEST_BACK:-GUEST_BACK]] if m else [ISLANDS[j]["seed"]]
+    return out
+
+
 def finished_mains(island, last=None):
     """The finished reader mains of an island (folders with last.pt and best.pt in the nets table), oldest first, newest `last` of them if given."""
     ms = [m for m in _glob(ISLANDS[island]["dir"] + "/r*-reader-main") if _exists(m + "/last.pt") and _exists(m + "/best.pt")]
@@ -317,6 +337,9 @@ def pool_for(island, rnd, record=False, thin=True, elite=True):
             pool += [m["path"] for m in json.load(open(f"{F}/elite/{island}.json"))["members"] if _exists(m["path"])]
         except (OSError, ValueError, KeyError):
             pass
+    if elite:
+        for j in peers(island):   # the exploiters of the loops it trains with
+            pool += [p for p in _glob(f"{ISLANDS[j]['dir']}/r*-*exploiter*/snapshot.pt") if p not in pool]
     g = guests(island, rnd, record)
     if thin:   # 2026-12-15: near-duplicate mains (python/yomi/thin.py) leave the draw of an island whose switch is on; guests and base nets stay
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

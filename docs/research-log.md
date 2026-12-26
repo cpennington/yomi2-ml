@@ -1621,6 +1621,16 @@ Refuted: under 0.676. Then U's gain comes from its turns (each side trains until
 In between: V goes on to round 10.
 Limits: one run; U also faces its single-character exploiters with that character only, which V does not have. T r22 is a stronger start than T r8, so there may be less left to gain.
 
+## 2026-12-26: three loops of different families that train with each other (islands W and X beside U; built, not switched on)
+Tags: registry.py peers, W, X; supervisor.py; investigation three-loops; Cale: "it might be useful to have 2 or 3 islands each doing the training loop, to give more variety in opponents"
+
+Why: apart from Hard AI, U meets only its own family: D's, T's and its own mains, and exploiters trained against them. Its exploiters are one line since T r4 (from R r13). Against T r8, its start, U gained 0.04 to 0.06 on old sealed nets of other families, but nothing on R r5, +0.012 on E r25 and +0.004 on R r16, and a new exploiter from E r25 finds as much against U r16 as against U r7.
+Setup: U goes on; W continues N r13 (E's family) and X continues F r27 (from random weights), both as loops like U, each with its parent's trainer options, eight gems. While one of the others trains, a loop's elite set is their newest mains and the ones four rounds earlier (instead of python/elite.py's list), and their exploiters' snapshots are in its pool. Shares as before (Hard 0.08, elite 0.25, exploiters 0.42, own nets 0.10, self 0.15). An exploiter that starts anew can start from another loop's main. They take turns by iterations trained, so U gets about a third of the GPU.
+Limit of iterations raised from 24,000 to 60,000 for T, U, W, X.
+
+Expected: after U has trained 4,000 more iterations with the others, new exploiters (3,000 iterations) win at least 0.02 less against it than against U at the switch, mean over the starts. Under 0.01: more variety of this kind does not make it harder to exploit. The starts must include one of a family none of the three loops belongs to (J r46), as E r25 and F r25 are relatives of W and X. Also measured: U against R r16, which stays out of training.
+Limits: W and X start weaker (N r13 wins 0.45 and F r27 0.35 against U r27), so at first they add variety more than strength. The sealed score is no judge here: E r14, F r18 and H r8 are relatives of W and X.
+
 ## 2026-12-26: does U learn in its adapters or in the shared net? (job 1227f-adapter-swap)
 Tags: character and gem adapters, investigation adapters-exploitability; no change to any island
 
