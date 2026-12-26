@@ -13,22 +13,21 @@ Needs the encoder with the summary inputs (YOMI_EXE, default "auto": the engine 
 <out>/metrics.jsonl and <out>/../twopop.log style prints.
 """
 import argparse, json, os, shutil, subprocess, sys, time
+from typing import NamedTuple, Optional
+
 import numpy as np
-import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exploit_rule
+from registry import FIELD, STEADY_LIMIT, recipe_argv
 from runlog import RunLog
+from yomi import db as yomidb
 
 PY = sys.executable
 HERE = os.path.dirname(os.path.abspath(__file__))
 TRAINER = os.path.join(HERE, os.environ.get("LEAGUE_TRAINER", "full_stream.py"))   # play and update overlapped, games on the GPU hub
-from registry import FIELD, STEADY_LIMIT, recipe_argv
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(HERE)   # the repo (the pinned code copy lives elsewhere)
-
-
 TRAINER_EXTRA = ["--hub"]   # passed to every trainer run
-
-
 PAUSE = os.path.join(os.path.dirname(HERE), "data", "full", "PAUSE")
 
 
@@ -64,8 +63,8 @@ def lr_stage(path, main_out, done=None):
 
 
 def rows(out):
-    from yomi.db import stage_points   # the stage's logged rows, from the run database (a metrics.jsonl only if the database could not take them)
-    return stage_points(out)
+    """A stage's logged rows, from the run database (a metrics.jsonl only if the database could not take them)."""
+    return yomidb.stage_points(out)
 
 
 def head_to_head(p_steady, p_reader, games, seed):
@@ -117,7 +116,7 @@ def publish_ema(a, main_out, p, args):
     return {f"{p}_last_field": pick["last"], f"{p}_ema_field": pick["ema"], f"{p}_published": pick["published"]}
 
 
-def main():
+def build_parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("--init", required=True, help="both populations start here")
     ap.add_argument("--pool", nargs="*", default=[], help="extra league members (earlier mains and exploiters when resuming)")
@@ -193,188 +192,308 @@ def main():
     ap.add_argument("--exploit-lr", type=float, default=0, help="the exploiters' learning rate (0: the trainer's default, 3e-4)")
     ap.add_argument("--lr-file", default="", help="default data/full/lr-schedule.json (one counter for all islands; a smoke test keeps its own)")
     ap.add_argument("--out", required=True)
-    a = ap.parse_args()
-    if "smoke" in os.path.abspath(a.out):
-        a.ema_eval_games = 16   # the supervisor's smoke test
+    return ap
+
+
+def parse():
+    a = build_parser().parse_args()
+    smoke = "smoke" in os.path.abspath(a.out)   # the supervisor's smoke test
+    if smoke:
+        a.ema_eval_games = 16
     if not a.lr_file:
-        a.lr_file = os.path.join(ROOT, "data", "full", "smoke-lr.json" if "smoke" in os.path.abspath(a.out) else "lr-schedule.json")
-    if a.workers:
-        TRAINER_EXTRA.extend(["--workers", str(a.workers)])
-    if a.patience:
-        TRAINER_EXTRA.extend(["--patience", str(a.patience)])
-    if a.precision:
-        TRAINER_EXTRA.extend(["--precision", a.precision])
-    if a.min_iters:
-        TRAINER_EXTRA.extend(["--min-iters", str(a.min_iters)])
-    if a.cap_loss:
-        TRAINER_EXTRA.append("--cap-loss")
-    if a.oracle_from:
-        if os.environ.get("YOMI_ORACLE") != "1":
-            sys.exit("--oracle-from needs YOMI_ORACLE=1")
-        TRAINER_EXTRA.extend(["--oracle-from", str(a.oracle_from)])
-        if a.belief_aux:
-            TRAINER_EXTRA.extend(["--belief-aux", str(a.belief_aux)])
+        a.lr_file = os.path.join(ROOT, "data", "full", "smoke-lr.json" if smoke else "lr-schedule.json")
+    if a.oracle_from and os.environ.get("YOMI_ORACLE") != "1":
+        sys.exit("--oracle-from needs YOMI_ORACLE=1")
+    return a
+
+
+def options(**flags):
+    """Trainer flags for the options that are set: options(lr=1e-4, cap_loss=True, patience=0) -> ["--lr", "0.0001", "--cap-loss"]."""
+    out = []
+    for name, value in flags.items():
+        if value:
+            out.append("--" + name.replace("_", "-"))
+            if isinstance(value, (list, tuple)):
+                out += value
+            elif value is not True:
+                out.append(str(value))
+    return out
+
+
+def every_stage_options(a):
+    """The flags every trainer run gets (TRAINER_EXTRA)."""
+    return options(workers=a.workers, patience=a.patience, precision=a.precision, min_iters=a.min_iters, cap_loss=a.cap_loss,
+                   oracle_from=a.oracle_from, belief_aux=a.belief_aux if a.oracle_from else 0)
+
+
+class Verdict(NamedTuple):
+    """What becomes of a main exploiter after a chunk of training."""
+    done: bool                  # its run is over
+    reset: bool                 # it starts over from another net
+    keep: bool                  # a snapshot of it joins the pool
+    why: Optional[str]          # ... for this reason
+    snap: Optional[float] = None        # its last snapshot's win rate, and the chunk that was taken in
+    snap_chunk: Optional[int] = None
+
+
+def classic_verdict(a, hist, chunks):
+    """--exploit-rule classic: a snapshot and a reset at --me-threshold, when stable, or at the chunk cap; a stable or capped one weaker than --me-floor is dropped."""
+    win = hist[-1]
+    strong = win >= a.me_threshold
+    stable = len(hist) > a.me_window and max(hist[-a.me_window:]) <= max(hist[:-a.me_window]) + a.me_eps
+    done = strong or stable or chunks >= a.me_timeout
+    return Verdict(done, done, done and (strong or win >= a.me_floor), "reached the threshold" if strong else "stable" if stable else "chunk cap")
+
+
+def variable_verdict(a, hist, chunks, state, seed):
+    """--exploit-rule variable (python/exploit_rule.py). With --me-every the snapshot is taken anyway, but the rule's own record of
+    snapshots stays as it is, so the exploiter resets when it would have."""
+    snap, snap_chunk = state.get("snap"), state.get("snaps", {}).get(SNAP_CHUNK)
+    age = chunks - snap_chunk if snap_chunk is not None else 99 if snap is not None else None   # a snapshot from before this rule has no chunk number: counts as old
+    rule = exploit_rule.decide(hist, snap, a.me_floor, seed, a.me_threshold, snap_age=age, top_at=a.me_top, reset_p=a.me_reset_p)
+    why = rule["snapshot"]
+    if why:
+        snap, snap_chunk = hist[-1], chunks
+    elif a.me_every:
+        why = "every round"
+    return Verdict(rule["done"], rule["reset"], why is not None, why, snap, snap_chunk)
+
+
+SNAP_CHUNK = "@chunk"   # the scope of the exploit_snap table that holds the chunk number of the last snapshot
+NEW_RUN = {"chunks": 0, "iters": 0, "hist": [], "snap": None, "snaps": {}}   # an exploiter's counters when it starts over
+
+
+class League:
+    """The populations, their newest mains (target) and everything trained so far; play_round() adds a round.
+    A stage that an earlier, cut-off run finished is reused (run)."""
+
+    def __init__(self, a):
+        self.a = a
+        self.size = ["--hidden", str(a.hidden), "--layers", str(a.layers)]
+        self.populations = self._populations()   # name -> its mains' own trainer flags
+        self.target = {p: a.init for p in self.populations}   # name -> its newest main
+        self.target.update(m.split("=", 1) for m in a.mains)
+        if a.init_reader:
+            self.target["reader"] = a.init_reader
+        self.mains = list(dict.fromkeys([*self.target.values(), *a.pool]))
+        self.exploiters = []
+        self.log = RunLog(a.out, config=vars(a), game="full")
+
+    def _populations(self):
+        """--mains' names, else the ones <out>.pops names, else the reader alone (2026-12-20, Cale: a missing file used to mean both and trained steady nets on
+        four new islands). Without the steady population its nets stay in the pool as opponents."""
+        a = self.a
+        if a.mains:
+            return {m.split("=", 1)[0]: [] for m in a.mains}
+        path, names = self._beside("pops"), ["reader"]
+        if os.path.exists(path):
+            names = open(path).read().split()
+        known = {"steady": ["--feature-limit", str(STEADY_LIMIT)], "reader": []}
+        return {p: flags for p, flags in known.items() if p in names}
+
+    def _beside(self, suffix):
+        """The settings file <out>.<suffix>."""
+        return self.a.out.rstrip("/").rstrip(os.sep) + "." + suffix
+
+    def stage(self, r, name):
+        return os.path.join(self.a.out, f"r{r:02d}-{name}")
+
+    # --- a round ----------------------------------------------------------------------------------------------
+    def play_round(self, r):
+        start, row = time.time(), {}
+        for p in self.populations:
+            self.train_exploiter(r, p, row)
+        for k in range(1, self.a.league_exploiters + 1):
+            self.train_league_exploiter(r, k, row)
+        for p in self.populations:
+            self.train_main(r, p, row)
+        self.mains += [self.target[p] for p in self.populations]
+        h2h = ""
+        if "steady" in self.populations and "reader" in self.populations:
+            row["reader_vs_steady"] = head_to_head(self.target["steady"], self.target["reader"], self.a.h2h_games, 9_000_000 + r * 10_000)
+            h2h = f"reader vs steady head to head {row['reader_vs_steady']:.3f}  "
+        row["round_seconds"] = time.time() - start
+        self.log.log(r, **row)
+        print(f"round {r}: {h2h}[{row['round_seconds'] / 60:.0f} min]", flush=True)
+
+    def run_exploiter(self, start, pool, field, iters, out):
+        """One exploiter stage; start: the flags that say which net it starts from."""
+        a = self.a
+        run([*start, *self.size, "--pool", *pool, *recipe_argv("exploiter"), "--field", *field, *options(lr=a.exploit_lr),
+             "--iters", str(iters), "--games", str(a.games), "--eval-every", str(a.eval_every),
+             "--eval-games", str(a.eval_games or 256), "--field-games", str(a.eval_games or 512)], out)
+
+    # --- exploiters of one population -------------------------------------------------------------------------
+    def train_exploiter(self, r, p, row):
+        """Population p's exploiter: a fresh one from the main it attacks, or with --main-exploit-start the one that keeps training across rounds."""
+        out = self.stage(r, f"{p}-exploiter")
+        if self.a.main_exploit_start:
+            self.train_main_exploiter(r, p, out, row)
+        else:
+            self.attack(p, ["--init", self.target[p]], out, row)
+            self.exploiters.append(os.path.join(out, "last.pt"))
+        best = row[f"{p}_exploit_best"]
+        print(f"round {r}: exploiter vs {p} best {best:.3f}", flush=True)
+        try:
+            yomidb.record_exploit(self.a.out, r, p, best)
+        except Exception as e:
+            print(f"exploit result not stored: {e!r}", flush=True)
+
+    def attack(self, p, start, out, row):
+        """Trains an exploiter against population p's newest main. Returns its last eval's win rate against it."""
+        self.run_exploiter(start, [self.target[p]], [f"target={self.target[p]}"], self.a.exploit_iters, out)
+        wins = [x["vs_target"] for x in rows(out) if "vs_target" in x]
+        row[f"{p}_exploit_best"] = max(wins)
+        return wins[-1]
+
+    def train_main_exploiter(self, r, p, out, row):
+        """A chunk of population p's main exploiter (AlphaStar style). Its state between rounds is a row of the database's exploit_state table: cont (last.pt to
+        continue from), chunks, iters, hist (win rates), snap and snaps (the last snapshot), since (first round), gen (exploiters before it)."""
+        a, last, snapshot = self.a, os.path.join(out, "last.pt"), os.path.join(out, "snapshot.pt")
+        key = yomidb.exploit_key(a.out, f"{p}-exploiter")
+        state = yomidb.load_exploit(key)
+        # 2026-12-21: a round that was cut off in its main stage starts over with its exploiter stage finished and already counted; counting the chunk again would look like a plateau
+        counted = state.get("round") == r and os.path.exists(last)
+        state, start = self.main_exploiter_start(r, p, state, counted, row)
+        win = self.attack(p, start, out, row)
+        if counted:
+            if os.path.exists(snapshot):
+                self.exploiters.append(snapshot)
+            print(f"round {r}: main exploiter {p}: this chunk was counted before the round was cut off", flush=True)
+            return
+
+        gen, chunks, hist = state["gen"], state.get("chunks", 0) + 1, state.get("hist", []) + [win]
+        iters = state.get("iters", state.get("chunks", 0) * 400) + a.exploit_iters   # a cycle's length in iterations (chunks were 400 iterations until 2026-12-15, then 500)
+        row[f"{p}_exploit_last"], row[f"{p}_exploit_chunks"], row[f"{p}_exploit_iters"] = win, chunks, iters
+        if a.exploit_rule == "variable":
+            verdict = variable_verdict(a, hist, chunks, state, seed=f"{os.path.basename(a.out)}-{p}-{gen}")
+        else:
+            verdict = classic_verdict(a, hist, chunks)
+        if verdict.keep:
+            shutil.copy(last, snapshot)
+            self.exploiters.append(snapshot)
+        if verdict.reset:
+            kept = {"cont": "", **NEW_RUN}
+        else:   # it keeps its weights and what the rule judges them by: a plateau or decline is judged over the trailing chunks (2026-12-19)
+            kept = {"cont": last, "chunks": chunks, "iters": iters, "hist": hist[-8:], "snap": verdict.snap,
+                    "snaps": {} if verdict.snap_chunk is None else {SNAP_CHUNK: verdict.snap_chunk}}
+        yomidb.save_exploit(key, {**kept, "since": state.get("since", r), "win_rate": win, "round": r, "gen": gen + 1 if verdict.done else gen})
+        print(f"round {r}: main exploiter {p} chunk {chunks}, win rate against the main {win:.3f}: {self.describe(verdict)}", flush=True)
+
+    def main_exploiter_start(self, r, p, state, counted, row):
+        """Where the chunk starts: (the state, with its counters at zero if the exploiter starts over, and the trainer's flags)."""
+        a = self.a
+        saved, gen = state.get("cont", ""), state.get("gen", 0)
+        cont = saved if saved and os.path.exists(saved) else ""
+        if saved and not cont:   # 2026-12-16: the league split moved the folders
+            print(f"round {r}: main exploiter {p}: {saved} is gone; starts from a fresh random net, counters reset", flush=True)
+            state = {**state, **NEW_RUN, "snaps": state.get("snaps", {})}
+            gen += 1
+        if a.main_exploit_start == "elite" and cont and not counted and exploit_rule.stalled(state.get("hist", []), a.me_threshold):
+            # 2026-12-21 (Cale): a random-start exploiter that slowed down short of the threshold gives way to a strong net
+            print(f"round {r}: main exploiter {p} stalled at {state['hist'][-1]:.3f} after {state.get('chunks', 0)} chunks: restarts from a strong net", flush=True)
+            state, cont = {**state, **NEW_RUN}, ""
+            gen += 1
+        start = cont or a.main_exploit_start
+        if start == "elite":   # 2026-12-21 (Cale, island S): every reset starts from the next strong net of the elite list
+            members = [m["path"] for m in json.load(open(a.elite_list))["members"]]
+            start = exploit_rule.start_net(members, gen, [os.path.relpath(a.out), *a.group_own], self.target[p])
+            row[f"{p}_exploit_start"] = start
+            print(f"round {r}: main exploiter {p} number {gen + 1} starts from {start}", flush=True)
+        flags = ["--init", start]
+        if a.exploit_init == "random" and not cont:
+            flags = random_start(1000 * gen + 100 * list(self.populations).index(p) + 11)
+        return {**state, "gen": gen}, flags
+
+    def describe(self, verdict):
+        """A main exploiter's verdict in words, for the round's log."""
+        a = self.a
+        snapshot = f"snapshot added to the pool ({verdict.why})" if verdict.keep else f"not added to the pool ({verdict.why or 'too weak'})"
+        if verdict.reset:
+            onto = "a random net" if a.exploit_init == "random" else "the next strong net" if a.main_exploit_start == "elite" else "the outside start net"
+            return f"{snapshot}, reset to {onto}"
+        return snapshot + (", run over, keeps its weights for the next main" if verdict.done else ", keeps training")
+
+    # --- league exploiters ------------------------------------------------------------------------------------
+    def train_league_exploiter(self, r, k, row):
+        """A chunk of league exploiter k (AlphaStar): it keeps training across rounds against the whole league (the latest main of every population, all earlier mains
+        and the exploiters' snapshots). Only when its win rate against every population's latest main reaches --le-threshold does a snapshot of it join the
+        pool, and it starts over."""
+        a, out = self.a, self.stage(r, f"league-exploiter{k}")
+        key = yomidb.exploit_key(a.out, f"league-exploiter{k}")
+        state = yomidb.load_exploit(key)
+        cont, gen = state.get("cont", ""), state.get("gen", 0)
+        if cont and os.path.exists(cont):
+            start = ["--init", cont]
+        else:
+            start = random_start(1000 * gen + 10 * (k - 1) + 22) if a.exploit_init == "random" else ["--init", a.init]
+        self.run_exploiter(start, dict.fromkeys([*self.target.values(), *self.mains, *self.exploiters]), [f"{p}={self.target[p]}" for p in self.populations],
+                           a.league_exploit_iters or a.exploit_iters, out)
+        names = [f"vs_{p}" for p in self.populations]
+        evals = [x for x in rows(out) if all(n in x for n in names)]
+        worst = min(evals[-1][n] for n in names) if evals else 0.0
+        passed = worst >= a.le_threshold
+        last, snapshot = os.path.join(out, "last.pt"), os.path.join(out, "snapshot.pt")
+        if passed:
+            shutil.copy(last, snapshot)
+            self.exploiters.append(snapshot)
+        yomidb.save_exploit(key, {"cont": "" if passed else last, "win_rate": worst, "round": r, "gen": gen + 1 if passed else gen})
+        row[f"league_exploiter{k}_worst_vs_mains"] = worst
+        fate = f"snapshot added to the pool, reset to {'a random net' if a.exploit_init == 'random' else 'the start net'}" if passed else "keeps training"
+        print(f"round {r}: league exploiter {k} chunk done, worst win rate against the populations' latest mains {worst:.3f}: {fate}", flush=True)
+
+    # --- mains ------------------------------------------------------------------------------------------------
+    def train_main(self, r, p, row):
+        """Population p's main against the league: the mains of every population, all exploiters and the Hard AI."""
+        a, out = self.a, self.stage(r, f"{p}-main")
+        own = self.main_options(p)
+        lr = ["--lr-sched", f"{a.lr_sched},{lr_stage(a.lr_file, out)}"] if a.lr_sched else []
+        groups = options(group_mix=a.group_mix, elite_list=a.elite_list, group_picks=a.group_picks, group_exploiters=a.group_exploiters, group_own=a.group_own) if a.group_mix else []
+        run(["--init", self.target[p], *self.size, *own, *self.magnet(p), *lr, "--ema", str(a.ema), "--gae-lambda", "0.95",
+             "--league-frac", str(a.league_frac), "--league-uniform", str(a.league_uniform), "--hard-frac", str(a.hard_frac), *groups,
+             "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
+             "--pool", *dict.fromkeys([*self.mains, *(self.target[q] for q in self.populations), *self.exploiters]), "--field", *FIELD,
+             "--iters", str(a.main_iters), "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games or 512)], out)
+        if a.lr_sched:
+            lr_stage(a.lr_file, out, done=max(x["step"] for x in rows(out)))
+        if a.ema_publish and a.ema > 0:
+            row.update(publish_ema(a, out, p, [*self.size, *own]))
+        best = max((x for x in rows(out) if "field_mean" in x), key=lambda x: x["field_mean"])
+        row[f"{p}_field_mean"], row[f"{p}_vs_hard"] = best["field_mean"], best["vs_hard"]
+        self.target[p] = os.path.join(out, "best.pt")
+        print(f"round {r}: {p} main best field mean {best['field_mean']:.3f}, vs Hard AI {best['vs_hard']:.3f}", flush=True)
+
+    def main_options(self, p):
+        """Population p's own trainer flags, plus <out>.<population>-args, e.g. data/full/twopop2.reader-args: --char-adapters (read each round, so they can change
+        without restarting anything). A reader without the file gets the standard main recipe (2026-12-20, Cale: P, Q and R had none and trained with the oracle
+        critic on and no dormant-unit checks)."""
+        own, path = self.populations[p], self._beside(f"{p}-args")
+        if os.path.exists(path):
+            return own + open(path).read().split()
+        return own + (["--no-critic", "--dormant-every", "50"] if p == "reader" else [])
+
+    def magnet(self, p):
+        """The net a main is pulled toward: its own population's last best when it is alone (fixed within the stage), the steady main for an --anchor reader, else its best so far."""
+        if "steady" not in self.populations:
+            return ["--magnet", self.target[p]]
+        if self.a.anchor and p == "reader":
+            return ["--magnet", self.target["steady"]]
+        return ["--magnet-best"]
+
+
+def random_start(seed):
+    """Trainer flags for a freshly initialised net with a seed of its own."""
+    return ["--layernorm", "--init-seed", str(seed)]
+
+
+def main():
+    a = parse()
+    TRAINER_EXTRA.extend(every_stage_options(a))
     os.environ.setdefault("YOMI_EXE", "auto")   # the published engine (data/engine/current.txt), followed as it changes
     os.makedirs(a.out, exist_ok=True)
-    log = RunLog(a.out, config=vars(a), game="full")
-    size = ["--hidden", str(a.hidden), "--layers", str(a.layers)]
-    pops = {"steady": ["--feature-limit", str(STEADY_LIMIT)], "reader": []}
-    pf0 = a.out.rstrip("/").rstrip(os.sep) + ".pops"   # <out>.pops: "reader" (the default without the file) = one population (the reader main and its exploiter only; the
-    if a.mains:
-        pops = {m.split("=", 1)[0]: [] for m in a.mains}
-    elif os.path.exists(pf0):                         # steady nets stay in the pool as opponents); read at the start of each run
-        keep = open(pf0).read().split()
-        pops = {p: v for p, v in pops.items() if p in keep}
-    else:   # 2026-12-20 (Cale): reader only unless a .pops file says "steady reader"; a missing file used to mean both and trained steady nets on four new islands
-        pops = {p: v for p, v in pops.items() if p == "reader"}
-    target = {p: a.init for p in pops}
-    for m in a.mains:
-        target[m.split("=", 1)[0]] = m.split("=", 1)[1]
-    if a.init_reader:
-        target["reader"] = a.init_reader
-    mains, exploiters = list(dict.fromkeys(list(target.values()) + a.pool)), []
+    league = League(a)
     for r in range(a.first_round, a.first_round + a.rounds):
-        t0 = time.time(); row = {}
-        for p in pops:
-            ex_out = os.path.join(a.out, f"r{r:02d}-{p}-exploiter")
-            from yomi import db as yomidb
-            me_k = yomidb.exploit_key(a.out, f"{p}-exploiter")   # main-exploit mode: the database row (was a .state file): cont (last.pt to continue from), chunks, since (first round), ...
-            me = yomidb.load_exploit(me_k) if a.main_exploit_start else None
-            cont = me.get("cont") if me and me.get("cont") and os.path.exists(me["cont"]) else ""
-            gen = (me or {}).get("gen", 0)
-            # 2026-12-21: a round that was cut off in its main stage starts over with its exploiter stage finished and already counted; counting the chunk again would look like a plateau
-            counted = bool(me) and me.get("round") == r and os.path.exists(os.path.join(ex_out, "last.pt"))
-            if me and me.get("cont") and not cont:   # the weights it should continue from are gone (2026-12-16: the league split moved the folders): a fresh random net, and its counters start over
-                print(f"round {r}: main exploiter {p}: {me['cont']} is gone; starts from a fresh random net, counters reset", flush=True)
-                me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None}; gen += 1
-            if a.main_exploit_start == "elite" and cont and not counted:
-                import exploit_rule
-                if exploit_rule.stalled(me.get("hist", []), a.me_threshold):   # 2026-12-21 (Cale): a random-start exploiter that slowed down short of the threshold gives way to a strong net
-                    print(f"round {r}: main exploiter {p} stalled at {me['hist'][-1]:.3f} after {me.get('chunks', 0)} chunks: restarts from a strong net", flush=True)
-                    me = {**me, "chunks": 0, "iters": 0, "hist": [], "snap": None, "snaps": {}}; gen += 1; cont = ""
-            rnd_init = bool(a.main_exploit_start) and a.exploit_init == "random" and not cont   # a fresh random net: no --init, its own seed per reset
-            me_start = a.main_exploit_start
-            if me_start == "elite" and not cont:   # 2026-12-21 (Cale, island S): every reset starts from the next strong net of the elite list
-                import exploit_rule
-                me_start = exploit_rule.start_net([m["path"] for m in json.load(open(a.elite_list))["members"]], gen, [os.path.relpath(a.out), *a.group_own], target[p])
-                row[f"{p}_exploit_start"] = me_start
-                print(f"round {r}: main exploiter {p} number {gen + 1} starts from {me_start}", flush=True)
-            run([*(["--layernorm", "--init-seed", str(1000 * gen + 100 * list(pops).index(p) + 11)] if rnd_init else ["--init", cont or me_start] if a.main_exploit_start else ["--init", target[p]]),
-                 *size, "--pool", target[p], *recipe_argv("exploiter"), "--field", f"target={target[p]}",
-                 *(["--lr", str(a.exploit_lr)] if a.exploit_lr else []),
-                 "--iters", str(a.exploit_iters), "--games", str(a.games), "--eval-every", str(a.eval_every),
-                 "--eval-games", str(a.eval_games or 256), "--field-games", str(a.eval_games or 512)], ex_out)
-            ex = [x for x in rows(ex_out) if "vs_target" in x]
-            row[f"{p}_exploit_best"] = max(x["vs_target"] for x in ex)
-            if counted:
-                if os.path.exists(os.path.join(ex_out, "snapshot.pt")):
-                    exploiters.append(os.path.join(ex_out, "snapshot.pt"))
-                print(f"round {r}: main exploiter {p}: this chunk was counted before the round was cut off", flush=True)
-            elif a.main_exploit_start:
-                last_wr = ex[-1]["vs_target"]; chunks = me.get("chunks", 0) + 1
-                iters_done = me.get("iters", me.get("chunks", 0) * 400) + a.exploit_iters   # a cycle's length in iterations (chunks were 400 iterations until 2026-12-15, then 500)
-                row[f"{p}_exploit_last"] = last_wr; row[f"{p}_exploit_chunks"] = chunks; row[f"{p}_exploit_iters"] = iters_done
-                hist = me.get("hist", []) + [last_wr]
-                if a.exploit_rule == "variable":
-                    import exploit_rule
-                    snap_chunk = (me.get("snaps") or {}).get("@chunk")   # the chunk number of the last snapshot (kept in exploit_snap under the scope "@chunk")
-                    dec = exploit_rule.decide(hist, me.get("snap"), a.me_floor, f"{os.path.basename(a.out)}-{p}-{gen}", a.me_threshold,
-                                              snap_age=(chunks - snap_chunk) if snap_chunk is not None else (99 if me.get("snap") is not None else None), top_at=a.me_top, reset_p=a.me_reset_p)   # a snapshot from before this rule has no chunk number: counts as old
-                    done, reset, keep, snap = dec["done"], dec["reset"], dec["snapshot"] is not None, (last_wr if dec["snapshot"] else me.get("snap"))
-                    if keep:
-                        snap_chunk = chunks
-                    why = dec["snapshot"]
-                    if a.me_every and not keep:   # the rule's own record (snap, its chunk) stays as it is, so the exploiter resets when it would have
-                        keep, why = True, "every round"
-                else:
-                    stable = len(hist) > a.me_window and max(hist[-a.me_window:]) <= max(hist[:-a.me_window]) + a.me_eps
-                    done = last_wr >= a.me_threshold or stable or chunks >= a.me_timeout
-                    keep = done and (last_wr >= a.me_threshold or last_wr >= a.me_floor)   # a stable or capped snapshot weaker than --me-floor is dropped
-                    reset, snap = done, None
-                    why = "reached the threshold" if last_wr >= a.me_threshold else "stable" if stable else "chunk cap"
-                if keep:
-                    shutil.copy(os.path.join(ex_out, "last.pt"), os.path.join(ex_out, "snapshot.pt"))
-                    exploiters.append(os.path.join(ex_out, "snapshot.pt"))
-                # variable rule: a finished run that is not reset keeps its weights, its age in chunks, its last 8 chunk win rates and its last snapshot's win rate: plateau and decline
-                # are judged over the trailing chunks (2026-12-19), a reset to a random net is what starts the history over
-                yomidb.save_exploit(me_k, {"cont": "" if reset else os.path.join(ex_out, "last.pt"), "chunks": 0 if reset else chunks, "iters": 0 if reset else iters_done,
-                                           "hist": [] if reset else hist[-8:], "snap": None if reset else snap, "snaps": {} if reset or not a.main_exploit_start or a.exploit_rule != "variable" or snap_chunk is None else {"@chunk": snap_chunk}, "since": me.get("since", r),
-                                           "win_rate": last_wr, "round": r, "gen": gen + 1 if done else gen})
-                print(f"round {r}: main exploiter {p} chunk {chunks}, win rate against the main {last_wr:.3f}: "
-                      + ((f"snapshot added to the pool ({why})" if keep else f"not added to the pool ({why or 'too weak'})")
-                         + ((", reset to a random net" if a.exploit_init == "random" else ", reset to the next strong net" if a.main_exploit_start == "elite" else ", reset to the outside start net") if reset else
-                            ", run over, keeps its weights for the next main" if done else ", keeps training")), flush=True)
-            else:
-                exploiters.append(os.path.join(ex_out, "last.pt"))
-            print(f"round {r}: exploiter vs {p} best {row[f'{p}_exploit_best']:.3f}", flush=True)
-            try:
-                from yomi.db import record_exploit
-                record_exploit(a.out, r, p, row[f'{p}_exploit_best'])
-            except Exception as e:
-                print(f"exploit result not stored: {e!r}", flush=True)
-        for k in range(a.league_exploiters):
-            # League exploiters (AlphaStar): each keeps training across rounds, a chunk of --league-exploit-iters a round against the league (the latest main
-            # of every population and all earlier mains, plus the snapshots of league exploiters). Only when its win rate against every population's latest
-            # main reaches --le-threshold is a snapshot of it (snapshot.pt) added to the pool and the exploiter reset to the start net.
-            le_out = os.path.join(a.out, f"r{r:02d}-league-exploiter{k + 1}")
-            from yomi import db as yomidb
-            le_k = yomidb.exploit_key(a.out, f"league-exploiter{k + 1}")   # cont: the chunk to continue from, or ""
-            st = yomidb.load_exploit(le_k)
-            cont = st.get("cont", ""); gen = st.get("gen", 0)
-            start = cont if cont and os.path.exists(cont) else a.init
-            rnd_init = a.exploit_init == "random" and not (cont and os.path.exists(cont))
-            field = [f"{q}={target[q]}" for q in pops]
-            run([*(["--layernorm", "--init-seed", str(1000 * gen + 10 * k + 22)] if rnd_init else ["--init", start]), *size, "--pool", *dict.fromkeys(list(target.values()) + mains + exploiters), *recipe_argv("exploiter"), "--field", *field,
-                 *(["--lr", str(a.exploit_lr)] if a.exploit_lr else []),
-                 "--iters", str(a.league_exploit_iters or a.exploit_iters), "--games", str(a.games), "--eval-every", str(a.eval_every),
-                 "--eval-games", str(a.eval_games or 256), "--field-games", str(a.eval_games or 512)], le_out)
-            ev = [x for x in rows(le_out) if all(f"vs_{q}" in x for q in pops)]
-            wr = min(ev[-1][f"vs_{q}"] for q in pops) if ev else 0.0   # the last eval: its worst win rate against the populations' latest mains
-            passed = wr >= a.le_threshold
-            if passed:
-                shutil.copy(os.path.join(le_out, "last.pt"), os.path.join(le_out, "snapshot.pt"))
-                exploiters.append(os.path.join(le_out, "snapshot.pt"))
-            yomidb.save_exploit(le_k, {"cont": "" if passed else os.path.join(le_out, "last.pt"), "win_rate": wr, "round": r, "gen": gen + 1 if passed else gen})
-            row[f"league_exploiter{k + 1}_worst_vs_mains"] = wr
-            print(f"round {r}: league exploiter {k + 1} chunk done, worst win rate against the populations' latest mains {wr:.3f}: "
-                  + ("snapshot added to the pool, reset to " + ("a random net" if a.exploit_init == "random" else "the start net") if passed else "keeps training"), flush=True)
-        for p, extra in pops.items():
-            main_out = os.path.join(a.out, f"r{r:02d}-{p}-main")
-            # per-population trainer options from <out>.<population>-args (read each round, so they can change
-            # between rounds without restarting anything), e.g. data/full/twopop2.reader-args: --char-adapters
-            pf = f"{a.out.rstrip('/').rstrip(os.sep)}.{p}-args"
-            if os.path.exists(pf):
-                extra = extra + open(pf).read().split()
-            elif p == "reader":   # 2026-12-20 (Cale): the standard main recipe without the file (P, Q and R had none and trained with the oracle critic on and no dormant-unit checks)
-                extra = extra + ["--no-critic", "--dormant-every", "50"]
-            if "steady" not in pops:
-                magnet = ["--magnet", target[p]]   # one population: the previous round's reader best (EMA if it won), fixed within the stage
-            else:
-                magnet = ["--magnet", target["steady"]] if (a.anchor and p == "reader") else ["--magnet-best"]
-            lr = []
-            if a.lr_sched:
-                lr = ["--lr-sched", a.lr_sched + "," + str(lr_stage(a.lr_file, main_out))]
-            run(["--init", target[p], *size, *extra, *magnet, *lr, "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-frac", str(a.league_frac),
-                 "--league-uniform", str(a.league_uniform), "--hard-frac", str(a.hard_frac),
-                 *(["--group-mix", a.group_mix, "--elite-list", a.elite_list] + (["--group-picks", a.group_picks] if a.group_picks else []) + (["--group-exploiters"] if a.group_exploiters else []) + (["--group-own", *a.group_own] if a.group_own else []) if a.group_mix else []), "--char-opps", str(a.char_opps), "--char-blocks", str(a.char_blocks), "--eval-scale",
-                 "--pool", *dict.fromkeys(mains + [target[q] for q in pops] + exploiters), "--field", *FIELD,
-                 "--iters", str(a.main_iters), "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games or 512)], main_out)
-            if a.lr_sched:
-                lr_stage(a.lr_file, main_out, done=max(x["step"] for x in rows(main_out)))
-            if a.ema_publish and a.ema > 0:
-                row.update(publish_ema(a, main_out, p, [*size, *extra]))
-            ev = [x for x in rows(main_out) if "field_mean" in x]
-            best = max(ev, key=lambda x: x["field_mean"])
-            row[f"{p}_field_mean"] = best["field_mean"]; row[f"{p}_vs_hard"] = best["vs_hard"]
-            target[p] = os.path.join(main_out, "best.pt")
-            print(f"round {r}: {p} main best field mean {best['field_mean']:.3f}, vs Hard AI {best['vs_hard']:.3f}", flush=True)
-        mains += [target[p] for p in pops]
-        if "steady" in pops and "reader" in pops:
-            row["reader_vs_steady"] = head_to_head(target["steady"], target["reader"], a.h2h_games, 9_000_000 + r * 10_000)
-        row["round_seconds"] = time.time() - t0
-        log.log(r, **row)
-        print(f"round {r}: " + (f"reader vs steady head to head {row['reader_vs_steady']:.3f}  " if "reader_vs_steady" in row else "")
-              + f"[{row['round_seconds'] / 60:.0f} min]", flush=True)
+        league.play_round(r)
 
 
 if __name__ == "__main__":
