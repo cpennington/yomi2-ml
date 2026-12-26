@@ -2,7 +2,7 @@
 
 update/ in the shared folder holds the whole package and files.json, the hash of each file (python/mac_package.py --send writes it). Files that differ are
 copied here, checked against their hash and only then put in place, all or none. Results, training state and the Python environment are not touched, and
-nothing is deleted. Exit code 10: something changed, so run.sh starts again.
+nothing is deleted. It first connects the folder again if it was connected before (mac_share.connect). Exit code 10: something changed, so run.sh starts again.
 """
 import hashlib, json, os, re, shutil, sys
 
@@ -63,7 +63,7 @@ def signed(root, files):
 
 
 def main():
-    share = mac_share.share(); src = share and os.path.join(share, "update")
+    share = mac_share.connect(by_hand=True); src = share and os.path.join(share, "update")
     if not src or not os.path.exists(os.path.join(src, "files.json")):
         if "--say" in sys.argv:
             print("no update found: is the shared folder connected in Finder (Cmd+K)?")

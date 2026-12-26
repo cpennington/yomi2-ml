@@ -63,8 +63,12 @@ between jobs, checks each net's hash, and keeps a copy in `jobs/`, so it goes on
 begun still finishes. A failed job sends its log and is not tried again until the next start; the others go on. Only a running job keeps the Mac awake.
 `bash run.sh train --hours 8` runs the same queue and stops when it is empty or the time is up.
 
-Results copy themselves to the desktop's shared folder when it is connected in Finder (`/Volumes/mac-results`, python/mac_share.py: it opens no
-connection itself); `bash run.sh send` copies what is missing later. On the desktop that folder is `mac-results`, outside the repo.
+Results copy themselves to the desktop's shared folder when it is connected (`/Volumes/mac-results`, python/mac_share.py); `bash run.sh send` copies
+what is missing later. On the desktop that folder is `mac-results`, outside the repo.
+
+Connect the folder once in Finder (Cmd+K) and let macOS save the password in the Keychain. The script notes the address in `.share` on the Mac, never
+the password, and from then on connects again by itself: at the start of every command, and between jobs or once a minute while `watch` waits. It asks
+macOS only when the desktop answers, and a `watch` gives up after three failed tries until the next start, because each can leave a window on the screen.
 
 `python/mac_run.py` runs the jobs in the queue's order with the workers and precision the speed test found fastest. It stops after `--hours`, right after
 a checkpoint, and the same command goes on from there (`full_stream.py --resume`: weights, optimizers and random state, so the next update is

@@ -170,3 +170,46 @@ def test_watching_restarts_for_a_new_version_and_keeps_its_end_time(tmp_path):
         M.ROOT, M.PAUSE, S.share, os.execvpe, time.sleep, sys.argv = old; del os.environ["YOMI_NO_UPDATE"]
     (args, env), = got
     assert args[2:] == ["watch", "--hours", "9"] and "YOMI_NO_UPDATE" not in env and float(env["YOMI_UNTIL"]) == end
+
+
+def test_the_address_of_the_connected_folder_never_holds_a_password():
+    import mac_share as S
+    out = "/dev/disk3s1 on / (apfs, local)\n//ann:pw@desk.local/other on /Volumes/other (smbfs, nodev)\n//PC;ann@10.0.0.2/mac-results on /Volumes/mac-results-1 (smbfs, nodev, mounted by ann)\n"
+    assert S.address(out, "/Volumes/mac-results-1") == "smb://PC;ann@10.0.0.2/mac-results"
+    assert S.address(out, "/Volumes/other") == "smb://ann@desk.local/other" and S.address(out, "/Volumes/mac-results") is None and S.address(out, "/") is None
+
+
+def test_a_lost_connection_is_made_again_without_a_pile_of_windows(tmp_path):
+    import types, mac_share as S
+    root = str(tmp_path); here, asked, up, now = [None], [], [True], [1000.0]
+    old = S.share, S.sys, S.answers, S.mount, S.time, dict(S._tries), os.environ.pop("YOMI_SHARE", None)
+    S.share, S.sys, S.answers = lambda: here[0], types.SimpleNamespace(platform="darwin"), lambda url: up[0]
+    S.mount = lambda url: asked.append(url) or "macOS error -1"; S.time = types.SimpleNamespace(time=lambda: now[0], strftime=lambda f: "")
+    try:
+        assert S.connect(root) is None and not asked, "never connected before: nothing to go by"
+        open(f"{root}/.share", "w").write("smb://ann@desk/mac-results")
+        up[0] = False; assert S.connect(root) is None and S.connect(root, by_hand=True) is None and not asked, "a desktop that is off is left alone"
+        up[0] = None; S.connect(root); assert not asked, "cannot tell whether it is on: only by hand"
+        up[0] = True
+        for _ in range(2000):   # a watch asks once a minute
+            S.connect(root); now[0] += 60
+        assert len(asked) == 3, "failed tries stop"
+        S.connect(root, by_hand=True); assert len(asked) == 4
+        S.mount = lambda url: here.__setitem__(0, "/Volumes/mac-results")
+        assert S.connect(root, by_hand=True) == "/Volumes/mac-results"
+        S.share = lambda: None; S.mount = lambda url: asked.append(url)
+        S.connect(root); assert len(asked) == 5, "after a connection that worked, a watch may try again"
+    finally:
+        S.share, S.sys, S.answers, S.mount, S.time, tries, env = old; S._tries.update(tries)
+        if env is not None:
+            os.environ["YOMI_SHARE"] = env
+
+
+def test_whether_the_desktop_answers():
+    import socket, mac_share as S
+    s = socket.create_server(("127.0.0.1", 0)); port = s.getsockname()[1]
+    try:
+        assert S.answers(f"smb://ann@127.0.0.1:{port}/x") is True and S.answers("smb://ann@DESK._smb._tcp.local/x") is None
+    finally:
+        s.close()
+    assert S.answers(f"smb://ann@127.0.0.1:{port}/x") is False
