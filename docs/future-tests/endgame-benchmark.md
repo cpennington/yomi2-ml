@@ -17,6 +17,9 @@ choices) on sampled positions, to see how deep an exact solve can go (about 1 h)
 for many sampled hands; up to the next combat it is a median of 67,000 and four in ten are over 100,000, too many. So: one combat, with a value for
 the states after it. Command: `Yomi.ReplayReview --net <dir> --endgame <file.jsonl>`.
 
+**Second step (2026-12-25):** the opening cards of one combat are solved over sampled hands of both players, the net playing the combos and pricing the state after the combat:
+`Yomi.ReplayReview --net <dir> --combat <file.jsonl> --also <dirs>`, then `python/combat_gap.py <file.jsonl>`. Job 0419c-combat-gap.
+
 **Caveats:** near-exact only (sampled hands, not the full belief); combos and abilities make the branching large, which
 limits the depth to one or two turns; it measures local, not global, exploitability (the position is reached by the
 net's own play, and mistakes that lead into bad endgames are not counted).

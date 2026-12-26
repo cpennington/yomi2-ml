@@ -98,6 +98,6 @@ sealed class EndgameCount(NetBot.NetBot bot, int maxStates, double maxSeconds)
         Console.WriteLine($"{Math.Min(next, games)} games, {over} ended before the last position, {cut} given up, {failed} failed, {all.Elapsed.TotalMinutes:F1} min");
     }
 
-    static readonly YCharacter[] Characters = YRulesGame.validCharactersForRandomSelect.ToArray();
-    static readonly YGemColor[] Gems = YRulesGame.validGemsForRandomSelect.ToArray();
+    internal static readonly YCharacter[] Characters = YRulesGame.validCharactersForRandomSelect.ToArray();
+    internal static readonly YGemColor[] Gems = YRulesGame.validGemsForRandomSelect.ToArray();
 }

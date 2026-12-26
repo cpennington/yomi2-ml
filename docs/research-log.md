@@ -1593,3 +1593,15 @@ Result (2026-12-25): the smoke test passed (two mains in nine turns, runs agains
 | T r15, Hard AI | 0.851 | 0.844 | 0.860 | 0.873 | 0.827 | 0.836 | 0.776 | 0.824 |
 
 So Orange costs about 0.14 and Diamond about 0.06 against an equal net, 0.06 to 0.07 and 0.02 to 0.04 against Hard AI. How much of that is the gem and how much the net not knowing it, the check after six rounds will tell.
+
+## 2026-12-25: one combat solved as a game of its own (endgame benchmark, second step)
+Tags: src/Yomi.ReplayReview/OpenerGame.cs (--combat), python/combat_gap.py, tests/test_combat_gap.py, job 0419c-combat-gap; no change to any island
+
+Why: a new exploiter costs hours for one number a net. If the same ranking comes from single combats, it takes minutes, and it says which positions are played wrong (Cale: optimal play first).
+What: at one combat of a game (the 1st to the 8th), both players' hidden cards are redrawn 24 times, and every pair of opening cards of every pair of hands is played out: T r14 makes the combo and defence choices and prices the state after the combat (its own expected result; the real one if the game ends). That table is a game by itself. Measured on it, in win chance for one combat: what the best reply wins against a net's odds, the same against the solved mix (tested on hands it was not solved for), and what the net's cards win against each other's.
+Trial by hand (14 positions, 12 hands, so the hypothesis is not a blind one): the best reply wins about 4.4 points more than even against T r14 and 7 points more than against the solved mix; the nets are within a point of each other, D r39 the worst; playing every card in hand equally often is no easier to exploit than the nets, though it loses 1.8 points a combat to them.
+Limits: hands are redrawn evenly, not weighted by what the player would have kept; only the opening cards are solved; the value after the combat is one net's opinion, so a reply can also live on that net's errors; the best reply is picked on 12 hands, so its win is understated (the solved mix comes out below even).
+
+### Hypothesis for 0419c-combat-gap
+Over 300 positions the best reply wins at least 3 points more against T r14 than against the solved mix, and the nets rank as new exploiters rank them so far: more against D r39 than against T r8, and no more against U r7 than against T r8.
+Refuted as a yardstick: D r39 and T r8 differ by less than one standard error, or in the other direction. If every net, also the even mix, stands at about the same distance, the measure says how far the nets are from a solved combat but cannot replace new exploiters.
