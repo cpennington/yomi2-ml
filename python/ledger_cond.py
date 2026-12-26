@@ -24,7 +24,7 @@ import torch
 from combat_credit_analyse import segments
 from ledger_fit import quantities
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHARS = json.load(open(os.path.join(ROOT, "data", "full", "vocab.json")))["characters"]
 NC = len(CHARS)
 
