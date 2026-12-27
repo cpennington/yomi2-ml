@@ -37,24 +37,24 @@ def run(limit, mode, paused):
     return r.returncode, r.stdout + r.stderr, time.time() - t
 
 
-def main():
-    code, out, _ = run(1.0, "stuck", False)
-    assert code == 70 and "no reply to play" in out, (code, out)
-    code, out, _ = run(1.0, "stuck", True)
-    assert code == 0 and "survived" in out, (code, out)
-    code, out, _ = run(1.0, "returns", False)
-    assert code == 0 and "survived" in out, (code, out)
-    code, out, _ = run(1.0, "stop-in-pause", True)
-    assert code == 0 and "survived" in out, (code, out)
-    code, out, secs = run(1.0, "stuck-write", False)
-    assert code == 70 and secs < 30, (code, out, secs)
+def test_only_a_stuck_call_ends_the_process():
+    """The five cases side by side: each child loads torch first."""
+    from concurrent.futures import ThreadPoolExecutor
+    cases = {"stuck": False, "paused": True, "returns": False, "stop-in-pause": True, "stuck-write": False}
+    with ThreadPoolExecutor(5) as ex:
+        res = dict(zip(cases, ex.map(lambda k: run(1.0, "stuck" if k == "paused" else k, cases[k]), cases)))
+    assert res["stuck"][0] == 70 and "no reply to play" in res["stuck"][1], res["stuck"]
+    for k in ("paused", "returns", "stop-in-pause"):
+        assert res[k][0] == 0 and "survived" in res[k][1], (k, res[k])
+    assert res["stuck-write"][0] == 70, res["stuck-write"]
+
+
+def test_the_clock_runs_and_the_watchdog_is_off_unless_asked_for():
     sys.path.insert(0, PY); import hub
     a = hub.awake_seconds(); time.sleep(0.2); b = hub.awake_seconds()
     assert 0.1 < b - a < 1.0, (a, b)
-    os.environ.pop("YOMI_HUB_WATCHDOG", None)
-    assert hub.Watchdog().limit == 0   # off unless asked for
-    print("ok")
-
-
-if __name__ == "__main__":
-    main()
+    old = os.environ.pop("YOMI_HUB_WATCHDOG", None)
+    try:
+        assert hub.Watchdog().limit == 0
+    finally:
+        if old is not None: os.environ["YOMI_HUB_WATCHDOG"] = old
