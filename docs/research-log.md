@@ -1744,6 +1744,15 @@ Result (2026-12-26): refuted. 0.503 and 0.463 against the copy (mean 0.483), 0.4
 Makes the tables for 1227b, no hypothesis of its own.
 2026-12-26: 3,971 positions to learn from and 397 unseen, 86 minutes. It did not wait while a game was played and was held by hand; the solver (OpenerGame.Clock) and opener_train.py now wait for data/full/PAUSE themselves.
 
+## 2026-12-26: loops attack several weak characters in a row (Cale)
+Tags: python/loop_league.py (pick_row, ROW), tests/test_loop_league.py; every loop with data/full/CHAREXP (U now, W and X from their start)
+
+Cale: "Let's target characters based on the weakest characters from the general exploiter (multiple single-exploiters in a row, rather than one character + one general)". Until now a run against one character and a run against the whole main took turns, so a character came up every 7 to 8 rounds, and weak characters stayed weak for as long as nobody attacked them (1227ja).
+Now: an exploiter attacks the whole main first. Once the main beats it, that exploiter plays the main with each of the 22 characters (1,024 games a seat pair, next to the main against itself), and the five characters it does best against beyond the main's own play are attacked one after another, each by a run that starts from the general exploiter. Then the whole main again. A character it does no better against than the main itself is left out.
+Before, the character was judged by the four newest exploiters together and the half attacked last was skipped; both rules are gone.
+
+Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
+
 ## 2026-12-26: a standing measurement of how exploitable each loop is (Cale)
 Tags: python/yardstick.py, tests/test_yardstick.py, python/mac_queue.py; applies to every active loop island (U, later W and X)
 
