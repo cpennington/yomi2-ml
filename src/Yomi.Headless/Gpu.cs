@@ -73,7 +73,24 @@ public static unsafe class Cuda
     public static void H2D(IntPtr dst, IntPtr src, long bytes, IntPtr s) => Check(pMemcpy(dst, src, (nuint)bytes, 1, s), "H2D");
     public static void D2H(IntPtr dst, IntPtr src, long bytes, IntPtr s) => Check(pMemcpy(dst, src, (nuint)bytes, 2, s), "D2H");
     public static void Memset(IntPtr p, long bytes, IntPtr s) => Check(pMemset(p, 0, (nuint)bytes, s), "memset");
-    public static IntPtr Stream() { Check(F<dStreamCreate>(rt, "cudaStreamCreate")(out var s), "stream"); return s; }
+    delegate int dStreamCreatePrio(out IntPtr s, uint flags, int priority);
+    delegate int dPrioRange(out int least, out int greatest);
+    /// <summary>YOMI_HUB_STREAM_PRIORITY=top (2026-12-27, speed): the hub's streams are created non-blocking at the
+    /// device's highest priority, so inside the trainer's process (YOMI_HUB_INPROC) its kernels run ahead of the
+    /// update's. Non-blocking too, since torch's work there goes to the legacy default stream.
+    /// YOMI_HUB_STREAM_PRIORITY=normal: non-blocking at the default priority (the in-process hub without priority).</summary>
+    static readonly string StreamPriority = Environment.GetEnvironmentVariable("YOMI_HUB_STREAM_PRIORITY");
+    public static IntPtr Stream()
+    {
+        if (StreamPriority is "top" or "normal")
+        {
+            int prio = 0;
+            if (StreamPriority == "top") Check(F<dPrioRange>(rt, "cudaDeviceGetStreamPriorityRange")(out _, out prio), "cudaDeviceGetStreamPriorityRange");
+            Check(F<dStreamCreatePrio>(rt, "cudaStreamCreateWithPriority")(out var ps, 1, prio), "stream");
+            return ps;
+        }
+        Check(F<dStreamCreate>(rt, "cudaStreamCreate")(out var s), "stream"); return s;
+    }
     public static void Sync(IntPtr s) => Check(pSync(s), "sync");
 
     // graphs: a stream's work recorded once and replayed with one launch

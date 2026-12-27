@@ -124,7 +124,7 @@ public static class RemoteWorkers
                     }
                     lastError = msg; backoff = 60; goto next;
                 }
-                var psi = new ProcessStartInfo(Environment.ProcessPath, "selfplay-serve --persistent --games 0")
+                var psi = new ProcessStartInfo(InProc.Exe, "selfplay-serve --persistent --games 0")
                 { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
                 foreach (var v in WorkerEnv) psi.Environment.Remove(v);
                 foreach (var line in msg.Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -223,7 +223,7 @@ public static class RemoteWorkers
         void Tag(string s) { h.AppendData(Encoding.UTF8.GetBytes(s + "\0")); }
         var asms = new List<string> { typeof(RemoteWorkers).Assembly.Location, typeof(YRulesGame).Assembly.Location };
         foreach (var f in new[] { "PcgRandom.dll", "GenericUtilAssembly.dll", "LumenWorks.Framework.IO.dll", "SerializableDictionaryAssembly.dll", "UnityEngine.CoreModule.dll" })
-            asms.Add(Path.Combine(AppContext.BaseDirectory, f));
+            asms.Add(Path.Combine(InProc.Dir, f));
         // YOMI_BUILDID_VERBOSE=1 prints each part's hash (to find what differs between two PCs)
         bool verbose = Environment.GetEnvironmentVariable("YOMI_BUILDID_VERBOSE") == "1";
         foreach (var a in asms)

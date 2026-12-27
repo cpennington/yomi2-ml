@@ -101,8 +101,16 @@ public static unsafe partial class SelfPlayHub
 
     public static int Run(IReadOnlyDictionary<string, string> opts, string repoRoot)
     {
-        exe = Environment.ProcessPath;
-        var stdout = replies = Console.Out; Console.SetOut(Console.Error);
+        var output = Console.Out; Console.SetOut(Console.Error);
+        return Run(opts, repoRoot, Console.In, output);
+    }
+
+    /// <summary>The hub on requests from input and replies to output: the process's stdin and stdout, or, inside the
+    /// trainer's process (InProc), pipes from python/hub.py.</summary>
+    public static int Run(IReadOnlyDictionary<string, string> opts, string repoRoot, TextReader input, TextWriter output)
+    {
+        exe = InProc.Exe;
+        var stdout = replies = output;
         string backend = opts.GetValueOrDefault("backend", Environment.GetEnvironmentVariable("YOMI_HUB_BACKEND") is { Length: > 0 } be ? be : "auto");
         if (backend is not ("auto" or "cpu" or "cuda")) throw new ArgumentException("backend " + backend + ": auto, cuda or cpu");
         cpu = backend == "cpu" || (backend == "auto" && OperatingSystem.IsMacOS());
@@ -119,7 +127,7 @@ public static unsafe partial class SelfPlayHub
         var slots = new[] { NewSlot(), NewSlot() };
         stdout.WriteLine(JsonSerializer.Serialize(new { ready = true, features = NF, actions = NA })); stdout.Flush();
         string line;
-        while ((line = Console.In.ReadLine()) != null)
+        while ((line = input.ReadLine()) != null)
         {
             using var doc = JsonDocument.Parse(line); var c = doc.RootElement;
             string cmd = c.GetProperty("cmd").GetString();

@@ -23,8 +23,12 @@ class Hub:
         os.makedirs(self.dir, exist_ok=True)
         # Off Windows there is no named shared memory for the rows: they come through stdout, not a file (YOMI_ROWS_PIPE=1 tests that on Windows)
         self.pipe = os.name != "nt" or os.environ.get("YOMI_ROWS_PIPE") == "1"; self.rows = None
-        self.p = subprocess.Popen([exe or engine.exe_path(), "selfplay-hub"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  **({"bufsize": 1 << 20} if self.pipe else {"text": True, "bufsize": 1}))
+        if os.environ.get("YOMI_HUB_INPROC") == "1" and not self.pipe:   # the hub in this process (python/inproc_hub.py)
+            import inproc_hub
+            self.p = inproc_hub.start(exe or engine.exe_path(), engine.ROOT)
+        else:
+            self.p = subprocess.Popen([exe or engine.exe_path(), "selfplay-hub"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      **({"bufsize": 1 << 20} if self.pipe else {"text": True, "bufsize": 1}))
         hello = json.loads(self.p.stdout.readline())
         self.F, self.A = hello["features"], hello["actions"]
         self.opp_files = {}
