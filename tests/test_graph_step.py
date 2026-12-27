@@ -59,6 +59,23 @@ def test_minibatches_with_too_many_hands_take_the_usual_step():
     near(a, b); assert b[3].steps < 2 * 2 * (N // 128) - 1
 
 
+def test_nothing_of_the_step_before_is_alive_when_recording():
+    """PyTorch refuses to record a backward pass while a node of an earlier one lives (job 1229g): no tensor with a history may be left when the recording begins."""
+    import gc, warnings
+    left, record = [], GraphStep._record
+    def spy(self):
+        self.net.last_h = None   # as _record itself does first
+        gc.collect()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            left.append(sum(isinstance(o, torch.Tensor) and o.grad_fn is not None for o in gc.get_objects()))
+        record(self)
+    GraphStep._record = spy
+    try: update(True)
+    finally: GraphStep._record = record
+    assert left and not any(left), left
+
+
 def test_a_wrong_step_would_show():
     a, b = update(False), update(True, guesser=False)
     try: near(a, b)

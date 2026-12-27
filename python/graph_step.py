@@ -54,6 +54,7 @@ class GraphStep:
         self.sums, self.guess_sums = torch.zeros(4, device=dev), torch.zeros(3, device=dev, dtype=torch.float64 if dev.type != "mps" else torch.float32)
         self.last = torch.zeros(2, device=dev)
         self.lrs = [g["lr"] for g in self.opt.param_groups]
+        self.net.last_h = None   # the step before's: PyTorch refuses to record while its autograd graph lives (ppo_update lets go of the rest)
         self.opt.zero_grad(set_to_none=True)   # the gradients then live in the graph's own memory
         if not self.capture:
             self.graph = self._step; return

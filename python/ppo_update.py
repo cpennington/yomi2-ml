@@ -271,6 +271,9 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
             with torch.no_grad():
                 sums["pg"] += pg.detach(); sums["kl"] += kl.detach(); sums["entropy"] += ent.detach(); sums["value_loss"] += vl.detach()
             nb += 1
+            if graph is not None:   # nothing of this step's autograd graph may live on: a recording would meet its nodes, which belong to another stream (job 1229g)
+                kl, ent = kl.detach(), ent.detach()
+                logits = v = lb = logp = lp = ratio = pg = pi = vl = loss = net.last_h = None
     if graph is not None:
         graph.finish(sums)
     out = {"kl": kl.item(), "entropy": ent.item()} if nb else {}
