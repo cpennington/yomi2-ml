@@ -28,6 +28,25 @@ def awake_seconds():
     return time.monotonic()
 
 
+class RowsLater:
+    """A play call's recorded decisions, not decoded yet: calling it gives decode_rows' dict, once. It holds the bytes in a
+    buffer of its own, so the hub can play on (its shared memory is written again by the next call) and the caller can
+    start the next games before it decodes these (2026-12-27)."""
+
+    def __init__(self, b, dev, dense, done=None):
+        self.b, self.dev, self.dense, self.done = b, dev, dense, done
+
+    def __call__(self):
+        b, self.b = self.b, None
+        if b is None:
+            raise RuntimeError("these rows were decoded before")
+        try:
+            return decode_rows(b, self.dev, self.dense)
+        finally:
+            if self.done is not None:
+                self.done(b)
+
+
 class Watchdog:
     """Ends the process with an error (exit code 70) when one hub call has run `limit` seconds of awake time with no
     reply, so the supervisor runs the stage again instead of waiting on a stuck hub forever (2026-12-27). full_stream
@@ -101,6 +120,7 @@ class Hub:
         self.watchdog.stop()
         self.F, self.A = hello["features"], hello["actions"]
         self.opp_files = {}
+        self.spare = []   # buffers of decoded RowsLater, to use again (a new one of 150 MB costs its page faults each time)
         self.version = 0
         self.prof = {}
 
@@ -147,20 +167,19 @@ class Hub:
         return self._call({"cmd": "forward", "weights": w, "input": csr_path, "out": out_path})
 
     def play(self, net, specs, lseat, opp, k=64, record=True, feature_limit=0, greedy=False, seed=1,
-             gather=(float(os.environ.get("HUB_GATHER_FRAC", "0.5")), float(os.environ.get("HUB_GATHER_MS", "0.5"))), chunk=int(os.environ.get("HUB_CHUNK", "64")), dense=True, record_limit=None, learner_ens=None):
+             gather=(float(os.environ.get("HUB_GATHER_FRAC", "0.5")), float(os.environ.get("HUB_GATHER_MS", "0.5"))), chunk=int(os.environ.get("HUB_CHUNK", "64")), dense=True, record_limit=None, learner_ens=None, weights=None, rows_later=False):
         """specs [(agent0, agent1, games, first seed)], with per spec the learner's seat (-1: every net seat) and the
         checkpoint playing the other net seat (or None). Returns (result rows, RESULT_FIELDS, worker = spec index;
         rows = dict like play_pool: GPU tensors f (fp16), m, a, lp, v and NumPy key, actor; None if not recorded).
         chunk: games per job, so a worker that is done takes more of the remaining games (0: one job per spec;
         hubs before chunking ignore it). The same games are played either way. dense=False: rows carry sparse
-        features "fs" instead of "f" (see decode_rows)."""
-        import torch
+        features "fs" instead of "f" (see decode_rows). weights: what put_weights(net) returned, to have net's weights
+        written before the call. rows_later: rows is a RowsLater, decoded when the caller calls it."""
         dev = next(net.parameters()).device
-        self.version += 1
-        lw = os.path.join(self.dir, "learner.bin"); save_weights(net.state_dict(), lw)
+        lw, token = weights or self.put_weights(net)
         if learner_ens:   # the learner seat plays an ensemble of these checkpoints (net still names the device and, with record, is the one trained)
             lw = "ens:" + "|".join(self._opp(p) for p in learner_ens)
-        nets = {"learner": [lw, str(self.version)]}
+        nets = {"learner": [lw, token]}
         keys = []
         for o in opp:
             if o is None:
@@ -176,15 +195,32 @@ class Hub:
         if not record or r["rows"] == 0:
             self.rows = None; return res, None
         if self.rows is not None:
-            b, self.rows = self.rows, None; return res, decode_rows(b, dev, dense)
+            b, self.rows = self.rows, None; return res, (RowsLater(b, dev, dense) if rows_later else decode_rows(b, dev, dense))
         if r.get("rows_shm"):   # a hub that passes rows through shared memory (older ones write rows_path)
             import mmap
             m = mmap.mmap(-1, int(r["rows_bytes"]), tagname=r["rows_shm"], access=mmap.ACCESS_READ)
             try:
-                return res, decode_rows(m, dev, dense)
+                return res, (RowsLater(self._copy(m), dev, dense, self.spare.append) if rows_later else decode_rows(m, dev, dense))
             finally:
                 m.close()
+        if rows_later:
+            with open(rows_path, "rb") as f:
+                return res, RowsLater(f.read(), dev, dense)
         return res, read_rows(rows_path, dev, dense)
+
+    def put_weights(self, net):
+        """Writes net's weights for a play call to come (play's weights=), in a file the call before does not use."""
+        self.version += 1
+        path = os.path.join(self.dir, f"learner{self.version % 2 or ''}.bin"); save_weights(net.state_dict(), path)
+        return path, str(self.version)
+
+    def _copy(self, m):
+        """The shared memory's bytes in a buffer of ours."""
+        n = len(m); b = self.spare.pop() if self.spare else None
+        if b is None or len(b) < n:
+            b = np.empty(n * 5 // 4, np.uint8)
+        src = np.frombuffer(m, np.uint8); np.copyto(b[:n], src); del src   # m can only be closed without a view of it
+        return b
 
     def _play_call(self, dds, specs, lseat, keys, nets, k, record, feature_limit, greedy, seed, rows_path, gather, chunk, record_limit):
         dd = ddspan.context(dds)   # the engine's spans go under this call's (src/Yomi.Headless/DdTrace.cs)
