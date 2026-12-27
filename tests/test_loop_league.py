@@ -24,6 +24,14 @@ def test_whose_turn():
     assert turn(0.47, [0.40, 0.42, 0.45, 0.47]) == "exploiter" and turn(0.41, [0.40, 0.42, 0.41, 0.41]) == "new"
 
 
+def test_when_an_exploiter_has_levelled_off():
+    from loop_rule import CHAR_LEVEL, levelled
+    assert not levelled([]) and not levelled([0.53]) and not levelled([0.53, 0.53]), "three turns at least"
+    assert not levelled([0.52, 0.54, 0.55]) and levelled([0.52, 0.54, 0.55, 0.555]) and levelled([0.55, 0.56, 0.54]), "two turns that gain less than 0.02 together"
+    assert not levelled([0.6], CHAR_LEVEL) and levelled([0.6, 0.62], CHAR_LEVEL) and not levelled([0.6, 0.64], CHAR_LEVEL), "one turn that gains less than 0.03"
+    assert levelled([0.5, 0.6, 0.7, 0.8], CHAR_LEVEL) and not levelled([0.5, 0.6, 0.7, 0.8]) and levelled([0.1 * k for k in range(8)])
+
+
 class Loop:
     """The loop with the trainer and the games replaced: beat(exploiter path, main path) gives the measured win rate."""
     def __init__(self, tmp, beat, extra=()):
@@ -185,19 +193,36 @@ def test_the_whole_main_then_a_row_of_characters(tmp_path):
         def beat(p, t, c=None):
             return 0.3 + 0.01 * (c or 0) if me.calls[-1][0].endswith("reader-main") else level["win"]
         me = lo = Loop(tmp_path, beat, ["--char-exploiters", "all"]); oc = lambda a: int(a[a.index("--opp-char") + 1]) if "--opp-char" in a else None
-        seen, starts = [], []
+        seen, starts = [], []; snap = lambda n: os.path.exists(tmp_path / "isl" / n / "snapshot.pt")
         for rnd in range(1, 7):
             n, a = lo.turn(rnd); assert "exploiter" in n; seen.append(oc(a)); starts.append(a[1].replace("\\", "/"))
+            c, k, last = oc(a), 3 if oc(a) is None else 2, n   # nothing says yet that it has levelled off: one more turn against a character, two against the whole main
+            for t in range(2, k + 1):
+                assert not snap(last) and lo.state["isl/loop-chars"]["hists"]["level"] == [0.6] * (t - 1)
+                n, a = lo.turn(rnd); assert n.endswith(f"exploiter{t}") and a[1].replace("\\", "/") == f"isl/{last}/last.pt" and oc(a) == c; last = n
+            assert snap(last) and lo.state["isl/loop-chars"]["hists"]["level"] == []
             n, a = lo.turn(rnd); assert n == f"r{rnd:02d}-reader-main" and "--opp-char" not in a
-            if rnd == 2: i = a.index("--own-chars"); assert a[i + 1].replace("\\", "/") == "isl/r02-reader-exploiter/snapshot.pt=3" and abs(lo.logged[-1]["loop_win_after"] - 0.33) < 1e-9
+            if rnd == 2: i = a.index("--own-chars"); assert a[i + 1].replace("\\", "/") == "isl/r02-league-exploiter2/snapshot.pt=3" and abs(lo.logged[-1]["loop_win_after"] - 0.33) < 1e-9
         assert seen == [None, 3, 2, 1, None, 3], "the whole main, the characters it was weakest with in a row, the whole main again"
-        g = "isl/r01-reader-exploiter/last.pt"; assert starts[1:5] == [g] * 4 and judged == [[g], ["isl/r05-reader-exploiter/last.pt"]], "every run of the row starts from the general exploiter, which also names the characters"
-        st = lo.state["isl/loop-chars"]; assert st["hist"] == [-1, 3, 2, 1, -1, 3] and st["hists"] == {"queue": [2, 1]} and st["cont"].replace("\\", "/") == "isl/r05-reader-exploiter/last.pt"
+        g = "isl/r01-league-exploiter3/last.pt"; assert starts[1:5] == [g] * 4 and judged == [[g], ["isl/r05-league-exploiter3/last.pt"]], "every run of the row starts from the general exploiter, which also names the characters"
+        st = lo.state["isl/loop-chars"]; assert st["hist"] == [-1, 3, 2, 1, -1, 3] and st["hists"] == {"queue": [2, 1], "level": []} and st["cont"].replace("\\", "/") == "isl/r05-league-exploiter3/last.pt"
         level["win"] = 0.4; n, a = lo.turn(7); assert oc(a) == 2
         n, a = lo.turn(7); assert "exploiter" in n and oc(a) == 2 and a[1].replace("\\", "/") == "isl/r07-reader-exploiter/last.pt", "it goes on with the same character until it wins"
         lo.extra = []; n, a = lo.turn(7); assert "exploiter" in n and oc(a) is None, "switched off again"
     finally:
         LL.char_names, LL.weakest, LL.ROW = old
+
+
+def test_the_exploiter_of_the_whole_main_trains_until_it_levels_off(tmp_path):
+    old = LL.char_names; LL.char_names = lambda: ["Aa", "Bb"]
+    try:
+        for gains, turns in (([0.45, 0.51, 0.55, 0.56, 0.565, 0.5], 5), ([0.6 + 0.02 * k for k in range(20)], LL.MAX_TURNS), ([0.45, 0.455, 0.46, 0.55, 0.552, 0.553, 0.5], 6)):
+            lo = Loop(tmp_path / str(turns), lambda p, t, c=None: gains[len(lo.calls) - 1], ["--char-exploiters", "all"]); os.makedirs(lo.tmp)
+            names = [lo.turn(1)[0] for _ in range(turns)]; assert all("exploiter" in n for n in names) and lo.state["isl/loop-turns"]["win_rate"] == gains[turns - 1]
+            assert [n for n in names if os.path.exists(os.path.join(lo.tmp, "isl", n, "snapshot.pt"))] == names[-1:], "only the last one joins the pool"
+            n, a = lo.turn(1); assert n == "r01-reader-main" and any(x.replace("\\", "/") == f"isl/{names[-1]}/snapshot.pt" for x in a)
+    finally:
+        LL.char_names = old
 
 
 def test_a_weak_character_is_not_the_nets_weakness():

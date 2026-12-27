@@ -10,6 +10,8 @@ The loop itself now works in turns of a fixed length (turn(), python/loop_league
 
 GOAL, NEED, EPS, WINDOW, MIN, LAST = 0.5, 400, 0.01, 500, 300, 5
 PATIENCE, GAIN = 3, 0.02   # turns of one side in a row, and how far they have to move the exploiter's win rate
+LEVEL = 2, 0.02, 8        # an exploiter of the whole main has levelled off when this many turns together gained less than this, or after this many turns in all
+CHAR_LEVEL = 1, 0.03, 4   # looser, for one that attacks a single character
 
 
 def stuck(hist, window=WINDOW, eps=EPS):
@@ -59,6 +61,12 @@ def turn(win, hist):
         if (moved if losing == "exploiter" else -moved) < GAIN:
             return "new"
     return losing
+
+
+def levelled(rates, rule=LEVEL):
+    """Whether an exploiter has levelled off (Cale, 2026-12-27). rates: its win rate after each turn of this run; rule: LEVEL or CHAR_LEVEL. Pure."""
+    turns, gain, most = rule
+    return len(rates) >= most or len(rates) > turns and rates[-1] - rates[-1 - turns] < gain
 
 
 def exploiter_verdict(it, evals, goal, least=MIN, last=LAST):

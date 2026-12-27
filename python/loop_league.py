@@ -12,9 +12,10 @@ turns make a round, then the main trains whoever is losing. The main's weight av
 With --char-exploiters (2026-12-25, after a question of Cale's and queue job 0418qj) an exploiter that starts a run attacks one character of the main: weakest()
 picks it among the named ones, the exploiter trains only against it, its win rate is the one against it, and in the main's turn the main plays that character in the games with that exploiter.
 A run against the whole main comes first. The characters its exploiter does best against, beyond the main itself, are then attacked one after another, ROW of them, each run starting from
-that exploiter; then the whole main again (Cale, 2026-12-26; before that one character and the whole main took turns). The main still plays every character in all its other games. Which character an
-exploiter attacks is in the row "<island>/loop-chars" (snaps: {its folder: character number}; hist: what the runs attacked, -1 the whole main; hists["queue"]: the characters still to come;
-cont: the last exploiter of the whole main).
+that exploiter; then the whole main again (Cale, 2026-12-26; before that one character and the whole main took turns). An exploiter does not hand over at half: it trains on until it
+has levelled off (loop_rule.levelled, looser for a single character; Cale, 2026-12-27) and joins the pool only then. The main still plays every character in all its other games. Which character an exploiter attacks is in the row
+"<island>/loop-chars" (snaps: {its folder: character number}; hist: what the runs attacked, -1 the whole main; hists["queue"]: the characters still to come; hists["level"]: what an exploiter that
+has not handed over yet won after each turn of its run; cont: the last exploiter of the whole main).
 The state between turns is the row "<island>/loop-turns" of the exploiters' state table: cont (the current exploiter), win_rate (its last measured rate), hist (the rates since this side took over),
 gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (starts used).
 
@@ -168,6 +169,7 @@ def main(argv=None):
         cur, win = first_exploiter(a, r); hist = [win] if cur else []
     ckey = yomidb.exploit_key(a.out, "loop-chars"); cs = yomidb.load_exploit(ckey); char_of, attacked = {k: int(v) for k, v in (cs.get("snaps") or {}).items()}, [int(x) for x in cs.get("hist") or []]
     row_left = [int(x) for x in (cs.get("hists") or {}).get("queue", [])]   # the characters still to be attacked in this row
+    level = [float(x) for x in (cs.get("hists") or {}).get("level", [])]   # what the exploiter won after each turn of a run that has not handed over yet
     general = cur if cur and folder(cur) not in char_of else cs.get("cont") or ""   # the exploiter that attacked the whole main last
     general = general if general and os.path.exists(general) else ""
     names = char_names() if a.char_exploiters else []; chars = list(range(len(names))) if a.char_exploiters == ["all"] else [names.index(c) for c in a.char_exploiters]
@@ -175,6 +177,8 @@ def main(argv=None):
     save = lambda **k: yomidb.save_exploit(key, {"cont": cur, "win_rate": win, "hist": hist[-12:], "gen": gen, "chunks": turns, "round": r, "snaps": used, **k})
 
     who = loop_rule.turn(win if cur else None, hist)
+    if who == "main" and level:
+        who = "exploiter"   # it wins, but it is still finding more
     if turns >= MAX_TURNS:
         who = "main"
     print(f"round {r}, turn {turns + 1}: the exploiter {cur or '(none)'} wins {'-' if win is None else f'{win:.3f}'} (since this side took over: {' '.join(f'{x:.3f}' for x in hist)}): "
@@ -189,13 +193,13 @@ def main(argv=None):
         char = char_of.get(folder(cur)) if cur and who != "new" else None
         begins = who == "new" or turns == 0 or not attacked   # a run starts here: the exploiter is new, the main has trained since its last turn, or this was just switched on
         if chars and begins and not row_left and attacked[-1:] != [WHOLE]:   # the row is done, or nothing was attacked yet: the whole main, with the exploiter that attacked it last
-            char, hist = None, []; attacked.append(WHOLE); start = general if who != "new" and general else start
+            char, hist, level = None, [], []; attacked.append(WHOLE); start = general if who != "new" and general else start
             print(f"round {r}: the exploiter attacks the whole main", flush=True)
         elif chars and begins:
             if not row_left:   # the whole main was attacked last: where did that exploiter win?
                 rates = weakest(a.init, [general or cur], chars, 74_000_000 + r * 10_000 + turns); row_left = pick_row(rates)
                 print(f"round {r}: what {general or cur} wins against each character beyond the main itself: " + ", ".join(f"{names[c]} {v:+.3f}" for c, v in rates), flush=True)
-            char, hist = row_left.pop(0), []; attacked.append(char); start = general if who != "new" and general else start
+            char, hist, level = row_left.pop(0), [], []; attacked.append(char); start = general if who != "new" and general else start
             print(f"round {r}: the exploiter attacks {names[char]}; then " + (", ".join(names[c] for c in row_left) or "the whole main"), flush=True)
         elif not chars and char is not None:   # switched off again: the exploiter goes on against the whole main
             char, hist = None, []
@@ -204,14 +208,19 @@ def main(argv=None):
         cur = os.path.join(out, "last.pt"); win = win_rates(a.init, [cur], a.turn_games, 72_000_000 + r * 10_000 + turns, None if char is None else {cur: char})[cur]
         if char is not None:
             char_of[folder(cur)] = char
+        level = level + [win] if chars else []
+        if win >= loop_rule.GOAL and loop_rule.levelled(level, loop_rule.LEVEL if char is None else loop_rule.CHAR_LEVEL) or turns + 1 >= MAX_TURNS:
+            level = []
         if attacked:
-            yomidb.save_exploit(ckey, {"cont": cur if char is None else general, "snaps": char_of, "hist": attacked[-30:], "hists": {"queue": row_left}})
-        if win >= loop_rule.GOAL:
+            yomidb.save_exploit(ckey, {"cont": cur if char is None else general, "snaps": char_of, "hist": attacked[-30:], "hists": {"queue": row_left, "level": level}})
+        if win >= loop_rule.GOAL and level:
+            hist = [win]   # no snapshot yet: the pool gets the exploiter as it is when it hands over
+        elif win >= loop_rule.GOAL:
             shutil.copy(cur, os.path.join(out, "snapshot.pt")); hist = [win]   # the main's turn: its run starts here
         else:
             hist = hist + [win]
         turns += 1; save(); yomidb.record_exploit(a.out, r, "reader", win)
-        print(f"round {r}: exploiter turn {turns} from {start}: wins {win:.3f}, " + ("joins the pool" if win >= loop_rule.GOAL else "not in the pool") + f"  [{(time.time() - t0) / 60:.0f} min]", flush=True)
+        print(f"round {r}: exploiter turn {turns} from {start}: wins {win:.3f}, " + ("still finding more, trains on" if level and win >= loop_rule.GOAL else "joins the pool" if win >= loop_rule.GOAL else "not in the pool") + f"  [{(time.time() - t0) / 60:.0f} min]", flush=True)
         return
 
     log = L.RunLog(a.out, config=vars(a), game="full"); row = {}

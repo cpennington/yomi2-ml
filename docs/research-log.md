@@ -1764,6 +1764,19 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: exploiters train until they level off (loops U, W, X)
+Tags: python/loop_rule.py LEVEL, CHAR_LEVEL, levelled; python/loop_league.py; from each loop's next exploiter run on
+
+Cale: "I'm wondering if we should train the join exploiter until it levels off, rather than one round", and: "the single character exploiters should also go until they level out (although maybe with looser constrainrs than the general)". Until now an exploiter handed over as soon as it won half, which in loop U it always did after its first 500 iterations, against the whole main in r23 and r31 with only 0.529 and 0.532. The main then moved it by 0.04 in four rounds (r31 to r34). New exploiters keep gaining for longer: the copy of U r30 won 0.517 after 500 iterations, 0.543 after 2,000 and 0.554 after 3,000; from E r25 0.418, 0.457 and 0.466. Against single characters (1228a to d) the second 500 iterations added 0.030 to 0.038.
+Change: an exploiter trains on, also when it wins half, until it has levelled off, and only then joins the pool and hands over.
+- Whole main: its last two turns together gained less than 0.02; at most 8 turns. So 1,500 to 4,000 iterations.
+- Single character: its last turn gained less than 0.03; at most 4 turns when it wins half. So 1,000 to 2,000 iterations.
+A rate is over 4,096 games, the standard error of a difference 0.011. One that has levelled off below half goes on by the old rules (a new exploiter after three turns without 0.02).
+Cost: a cycle (the whole main and five characters) gets 3,500 to 11,000 iterations of exploiter training instead of 3,000 or so, and the main probably needs more turns against stronger exploiters. The loops take turns by iterations.
+
+### Hypothesis: training to the level
+Over the next cycle of each loop the last turn of a run wins at least 0.03 more than its first (mean over runs), and the main moves a levelled-off exploiter of the whole main by at least 0.03 in its first two turns (r31 to r32: 0.023). Refuted if the last turn is less than 0.015 above the first: then half was enough and the extra turns go. Watch: whether the main still gets them below half within three turns, and the iterations a cycle takes; if a cycle takes more than twice as long without a lower yardstick, tighten the single-character rule first.
+
 ## 2026-12-27: a NumPy warning in every iteration of an exploiter's log
 Tags: python/hub.py host, python/full_stream.py p0_win; logs only, training is the same
 
