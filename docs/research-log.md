@@ -1763,6 +1763,14 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: speed: the next games start before the last rows are decoded (job 1227s-start-sooner)
+Tags: branch speed/start-sooner c6d8258 (python/hub.py RowsLater, put_weights; full_stream.py freeze); YOMI_HUB_PIPE; not merged
+
+In 1227r the update took 0.97 s alone and 1.89 s beside play, play 1.92 s alone and 2.15 s beside the update: play sets the pace, and between two calls the hub stands idle for 0.5 to 0.65 s. Now the next games start as soon as the results are in, the update decodes the rows from a copy, and the next games' weights are written while the current games end (no update runs in between, so they are the same weights).
+
+### Hypothesis for 1227s-start-sooner
+Rows decoded later and weights written ahead give the same games and rows, otherwise the job stops. A copy of U round 36's main stage, 70 iterations, base, sooner, pipe, pipe, sooner, base, the hub inside the trainer. Sooner: the iteration at least 5 % shorter than base. Pipe (YOMI_HUB_PIPE=1 on top): at least 3 % shorter than sooner, otherwise it stays off.
+
 ## 2026-12-27: speed: faster decoding of the rows, more opponent nets kept loaded (job 1227r-decode-keep)
 Tags: branch speed/fast-decode 692e1ad (python/hub.py decode_rows); YOMI_HUB_KEEP_NETS; decoding merged
 
