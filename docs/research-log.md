@@ -1655,6 +1655,7 @@ Result (2026-12-26): refuted by the check. Compiled and eager differed by up to 
 
 ### Hypothesis for 1227i-compile-vs-fp32
 Bf16 itself rounds, so eager bf16 is also some way from the exact result, and 1227h did not say which of the two was further off. On 4,096 rows recorded with U r27 and its own adapters, compiled bf16 is no further from fp32 than 1.5 times eager bf16's distance on every measure (KL of the policy with a floor of 1e-4, value, last hidden layer, gradients), and it repeats exactly. Refuted if compiled is further than that; then the change is dropped. If it holds, a merge still needs a new prediction, a new speed run and Cale's word.
+Result (2026-12-26): not tested. The run on real rows stopped with an error (the recorded rows are wider than the net's input). On random rows compiled was 2 to 4 times further from fp32 than eager (mean KL 0.000112 against 0.000026, value 0.54 against 0.18, worst gradient 11 % against 2.5 %), which speaks against it. The change stays out.
 
 ## 2026-12-26: three loops of different families that train with each other (islands W and X beside U; built, not switched on)
 Tags: registry.py peers, W, X; supervisor.py; investigation three-loops; Cale: "it might be useful to have 2 or 3 islands each doing the training loop, to give more variety in opponents"
