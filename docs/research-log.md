@@ -1976,3 +1976,11 @@ Cale asked for more small wins. In U's rounds 39 to 41 the hub spent 0.21 to 0.2
 ### Hypothesis for 1229f-load-nets
 The same games on the GPU, otherwise no speed run. Then a copy of U round 36's main stage with the four speed parts on, evaluated every 10 iterations, 60 iterations an arm, base, new, new, base, base, new: the hub's time for nets falls from about 0.23 s to 0.10 s or less, play is at least 0.2 s shorter and the iteration 3 to 5 % shorter. Merged if the iteration is at least 2 % shorter and every new arm beats every base arm. Refuted if the time for nets stays above 0.15 s or the iteration gains less than 2 %.
 The last stage changes job size, games at once and gather time from iteration to iteration. It only explores: a setting at least 0.05 s better than today's by 3 standard errors gets a test of its own.
+
+## 2026-12-27: speed: less waiting around each play call (SelfPlayHub.cs, Gpu.cs, hub.py)
+Tags: every stage with opponent nets, from the engine published after this merge (YOMI_HUB_RECYCLE, on by default); rows behind the reply only for islands with `behind` in data/full/SPEED; same games
+
+Change: a net the hub has not loaded is no longer read after the others into new GPU buffers, with its graphs recorded again. The files are read side by side (up to 8 at once), and a net takes over the buffers and graphs of a loaded one of the same shape that the call does not use. YOMI_HUB_RECYCLE=0 goes back. With YOMI_ROWS_BEHIND=1 the hub replies before it has written the recorded rows to shared memory; two sets of memory take turns, and the trainer waits for a flag before it decodes.
+Why: Cale asked for more small wins. In U's rounds 39 to 41 the game workers stood idle for 0.21 to 0.26 s of each play call while nets loaded, and 0.08 s while rows were written.
+Measured (job 1229f): iteration 2.6 % shorter, 3.6 % with evaluations; every new arm faster than every base arm. Same games: 18 of 18 calls with one opponent, rows included, and 768 greedy games against six nets.
+Limit: 60 iterations an arm on copies of one stage of U. The update got about 0.12 s longer beside the denser play and now sets the pace, so a stage with a longer update gains less.

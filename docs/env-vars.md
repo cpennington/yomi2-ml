@@ -35,7 +35,7 @@ The hub (selfplay-hub) and its game workers.
 | `YOMI_HUB_WORKERS` | from `data/remote-workers.txt` (`WORKERS=`) | `off`: serve downloads and reports only, refuse every worker (the laptop's engine checks) |
 | `YOMI_HUB_TF32` | off | `=1`: the hub's GEMMs in TF32 (faster; not the same games as fp32) |
 | `YOMI_HUB_INPROC` | off | `=1`: the trainer (full_stream.py, updbench.py) runs the hub inside its own process (python/inproc_hub.py, Windows); the supervisor sets it for the islands in `data/full/INPROC`; every other hub stays a process of its own |
-| `YOMI_START_SOONER` | off | `=1`: the trainer starts the next games before it decodes this iteration's rows. This and the next three are the speed parts of job 1229e2; the supervisor sets them from `data/full/SPEED`, one line a part: `sooner`, `once`, `priority` or `cores`, then the islands and maybe one round (`once UWX`, `cores U 40`) |
+| `YOMI_START_SOONER` | off | `=1`: the trainer starts the next games before it decodes this iteration's rows. This and the next three are the speed parts of job 1229e2; the supervisor sets them from `data/full/SPEED`, one line a part: `sooner`, `once`, `priority`, `cores` or `behind` (job 1229f), then the islands and maybe one round (`once UWX`, `cores U 40`) |
 | `YOMI_UPDATE_ONCE` | 0 (off) | rows a batch in which the magnet's log-probabilities and the hand guesser's targets are worked out once before the update's epochs (the supervisor's `once`: 16384); about 0.5 GB more GPU memory |
 | `YOMI_UPDATE_PRIORITY` | 0 (off) | `1` or `2`: Windows priority "above normal" or "highest" for the update's two threads (python/cpu_share.py); ignored off Windows |
 | `YOMI_WORKER_CORES` | off | `=1`: the trainer's game workers keep off the last quarter of the hardware threads (16: they use 0 to 11); ignored off Windows and below 8 threads |
@@ -44,7 +44,7 @@ The hub (selfplay-hub) and its game workers.
 | `YOMI_HUB_GRAPHS` | on | `=0`: no CUDA graphs for the hub's forward passes |
 | `YOMI_HUB_PIPE` | off | `=1`: overlap batches in the hub loop (timed no faster) |
 | `YOMI_HUB_RECYCLE` | on | `=0`: a net that is not loaded gets new GPU buffers and graphs, read one after another; on: files are read side by side and a net takes over the buffers and graphs of a loaded one of the same shape that the call does not use |
-| `YOMI_ROWS_BEHIND` | off | `=1`, with `YOMI_START_SOONER=1`: the hub replies before it has written the recorded rows out, so the next games start sooner still (Windows) |
+| `YOMI_ROWS_BEHIND` | off | `=1`, with `YOMI_START_SOONER=1`: the hub replies before it has written the recorded rows out, so the next games start sooner still (Windows; the supervisor's `behind` in `data/full/SPEED`) |
 | `YOMI_HUB_KEEP_NETS` | by GPU memory: 8 from 10 GB, 5 from 6 GB, else 3 | opponent nets kept loaded on the GPU |
 | `YOMI_CUDA_DIR` | `<repo>/cuda`, else torch's lib folder in `.venv` | where the CUDA DLLs are (also publish_engine.py and the worker launcher) |
 | `YOMI_CUDA_ARCH` | `auto` (from the device) | the NVRTC target, e.g. `compute_75` |
