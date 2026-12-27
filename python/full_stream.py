@@ -77,7 +77,7 @@ class GamesInFlight:
 class Played:
     """One iteration's finished games."""
     results: list          # a dict per game (hub.RESULT_FIELDS), with its "label"
-    rows: dict             # the learner's decisions (hub.decode_rows); the update empties it
+    rows: object           # the learner's decisions (hub.RowsLater); the update decodes them
     timing: dict           # t_play: seconds of play; t_wait: seconds the trainer waited for it
     hub_profile: dict
     labels: dict = field(default_factory=dict)   # games per label
@@ -404,16 +404,23 @@ class Trainer:
         played = [groups[g] for g in worker_group]   # the group of each spec
         jobs = [spec + self.job_options(group) for spec, group in zip(specs, played)]
         seats = [-1 if g.learner_seat is None else g.learner_seat for g in played]
-        self.play_net.load_state_dict(self.net.state_dict())
+        weights = self.frozen or self.freeze()
+        self.frozen = None
 
         def play():
             start = time.time()
             results, rows = self.hub.play(self.play_net, jobs, seats, [g.opponent for g in played],
                                           k=a.k, record=True, feature_limit=a.feature_limit,
                                           **({"record_limit": 0} if a.oracle_from else {}),
-                                          seed=a.seed * 1_000_003 + it * 2, dense=False)
+                                          seed=a.seed * 1_000_003 + it * 2, dense=False,
+                                          weights=weights, rows_later=True)
             return results, rows, time.time() - start, self.hub.prof
         return GamesInFlight(groups, worker_group, play)
+
+    def freeze(self):
+        """Copies the current weights and hands them to the hub, for the next start_play."""
+        self.play_net.load_state_dict(self.net.state_dict())
+        return self.hub.put_weights(self.play_net)
 
     def job_options(self, group):
         """What a hub spec carries after its first seed: (--aug-frac, --aug-turns) for self-play, then the group's engine options; () for neither."""
@@ -497,7 +504,7 @@ class Trainer:
         """The PPO update on the played rows: (decisions, ppo_update's stats). The rows' tensors live only in here, so
         returning frees them."""
         a, net, dev, critic, nf = self.a, self.net, self.dev, self.critic, self.NF
-        rows = played.rows
+        rows = played.rows()   # decoded here and not when they arrive, so that the next games have started (iteration)
         key, actor = rows["key"], rows["actor"]
         winner_of = {r["worker"] * 1_000_000 + r["game"]: r["winner"] for r in played.results}
         winner = np.array([winner_of.get(k, -1) for k in key])
@@ -660,6 +667,7 @@ class Trainer:
         if not done:
             self.first_eval()
         self.play_net = copy.deepcopy(self.net).eval()   # the weights the games in flight are played with
+        self.frozen = None   # the next games' weights, handed to the hub already (freeze)
 
         pending = self.start_play(done + 1) if done < a.iters else None
         stage = ddspan.stage_name(a.out)
@@ -684,6 +692,8 @@ class Trainer:
         a = self.a
         last, evaluating = it == a.iters, it % a.eval_every == 0 or it == a.iters
         self.set_lr(it)
+        if not last and not evaluating:   # the update before is done, so these are the next games' weights: written while this iteration's games end
+            self.frozen = self.freeze()
         with ddspan.span("train.wait_games", iteration=it):
             played = self.take_games(pending)
         pending = self.start_play(it + 1) if not last and not evaluating else None

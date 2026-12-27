@@ -39,3 +39,32 @@ def test_nothing_shares_the_buffer():
         before = [np.array(t) for t in flat]
         buf[12:] = bytes(len(buf) - 12)
         assert all(np.array_equal(x, np.array(t), equal_nan=True) for x, t in zip(before, flat))
+
+
+def test_rows_later():
+    """A play call's rows, decoded later: the same dict, once, whatever the hub has written over its memory since; the buffer is used again."""
+    *_, b = rows(); want = hub.decode_rows(b, "cpu", False)
+    h = hub.Hub.__new__(hub.Hub); h.spare = []
+    for _ in range(3):
+        m = bytearray(b); later = hub.RowsLater(h._copy(m), "cpu", False, h.spare.append); m[:] = bytes(len(m))
+        got = later()
+        assert set(got) == set(want) and all(torch.equal(x, y) for x, y in zip(got["fs"], want["fs"]))
+        assert all(np.array_equal(np.asarray(got[k]), np.asarray(want[k])) for k in want if k != "fs")
+        assert len(h.spare) == 1
+        try:
+            later(); raise AssertionError("decoded twice")
+        except RuntimeError:
+            pass
+    big = bytearray(b) * 4
+    assert bytes(h._copy(big)[:len(big)]) == bytes(big)
+
+
+def test_weights_ahead(tmp_path):
+    """put_weights leaves the file of the call before alone, and gives every copy its own token (the hub loads a net again when it changes)."""
+    h = hub.Hub.__new__(hub.Hub); h.version, h.dir = 0, str(tmp_path); net = torch.nn.Linear(3, 2)
+    a = h.put_weights(net); first = open(a[0], "rb").read()
+    with torch.no_grad():
+        net.weight += 1
+    b = h.put_weights(net); c = h.put_weights(net)
+    assert a[0] != b[0] and c[0] == a[0] and len({a[1], b[1], c[1]}) == 3
+    assert open(b[0], "rb").read() == open(c[0], "rb").read() != first
