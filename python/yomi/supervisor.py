@@ -384,7 +384,8 @@ class Supervisor:
         return bool(w) and I in w[0] and (len(w) < 2 or w[1] == str(n))
 
     SPEED = {"sooner": ("YOMI_START_SOONER", "1"), "once": ("YOMI_UPDATE_ONCE", "16384"), "priority": ("YOMI_UPDATE_PRIORITY", "2"), "cores": ("YOMI_WORKER_CORES", "1"),
-             "behind": ("YOMI_ROWS_BEHIND", "1")}   # behind (job 1229f): works only with sooner
+             "behind": ("YOMI_ROWS_BEHIND", "1"),   # job 1229f; works only with sooner
+             "graph": ("YOMI_STEP_GRAPH", "1")}   # the update's step recorded and replayed (jobs 1229h to 1229l); works only with once
 
     @staticmethod
     def speed_parts(I, n):

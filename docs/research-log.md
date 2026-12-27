@@ -1991,7 +1991,7 @@ Switched on (2026-12-27, evening): merged as 97fa2bf; engine 82c578e for every i
 Result (2026-12-27): not met, `behind` is off again. Without the evaluation iterations U's round 42 took 2.085 s against 2.010 in round 41 and 2.016 in round 43 (after 230 iterations), which has the new engine without `behind`. Play got shorter (1.747 s against 1.978 and 1.984), but the update beside it longer (2.030 against 1.882 and 1.901) and it sets the pace. So the denser play costs the update more than it saves. In 1229f, on the copy of round 36, it still helped by 2.6 % together with the net loading. The faster net loading stays on; it shows no gain in round 43 either.
 
 ## 2026-12-27: speed: the update's step recorded once and replayed (job 1229g-step-graph)
-Tags: branch speed/step-graph 8a4f3a1 (YOMI_STEP_GRAPH, python/graph_step.py), engine 82c578e; not merged
+Tags: branch speed/step-graph (YOMI_STEP_GRAPH, python/graph_step.py; `graph` in data/full/SPEED), engine 82c578e; off until a line in SPEED switches it on
 
 The update beside play sets the pace since 1229f, and the GPU stands idle for about half of it (1229b), because the CPU launches about 370 operations a step one by one. Recorded as a CUDA graph the step is one launch of the same kernels. Only the plain update of the mains.
 
