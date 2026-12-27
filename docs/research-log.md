@@ -1646,6 +1646,7 @@ Merged off by default (branch speed/inproc-main, on the old SelfPlayHub.cs). Onl
 
 ### Hypothesis for 1227o-inproc-stage
 A copy of U round 33's main stage with its own opponents and evaluations, 80 iterations, two processes, inside, inside, two processes. Inside, the median iteration is at least 10 % shorter, the stage ends normally, and kl, decisions per iteration and the field mean lie within the spread of the two-process arms or 5 % of it. If the gain is under 5 %, it is not switched on. A pass leaves one real stage of loop U, which waits for Cale's word.
+Result (2026-12-26): held, narrowly: 2.151 s against 2.401 s, 10.4 % shorter (the bench said 25 %). All stages ended normally; kl and decisions the same, field means within 0.03. docs/results/2026-12-26-hub-inside-the-trainer.md
 
 ## 2026-12-26: the game hub split into parts (job 1227j-hub-tidy)
 Tags: branch tidy/hub 01ec3f4; src/Yomi.Headless/SelfPlayHub.*.cs; data/speed-hub; not merged yet

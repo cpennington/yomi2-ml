@@ -1,6 +1,6 @@
 # The game hub inside the trainer's process
 Date: 2026-12-26
-Jobs: 1227l-gpu-priority, 1227n-inproc-hub
+Jobs: 1227l-gpu-priority, 1227n-inproc-hub, 1227o-inproc-stage
 
 ## Setup
 Today the hub (which plays the games) and the trainer are two processes that share the GPU. Branch speed/inproc-hub (2c72b9a) can run the hub in the trainer's process, where its GPU work can be given priority over the update's. The real update beside the real hub's play, U r27 with 11 of its earlier mains, 15 iterations an arm, each arm twice, first in the order two processes, normal, top, then the same again. 1227l had tried the priority with a stand-in for the hub.
@@ -20,4 +20,14 @@ The hypothesis held: the iteration is 25 % shorter (3.107 to 2.333 s), and the u
 
 1227l disagrees, as the log allowed for: the stand-in was launched from Python and shared its lock with the update.
 
-Limits: 15 iterations an arm, one net, opponents of one family. Real stages on the two processes have taken 2.6 to 3.0 s, so the gain there may be smaller than 25 %. Not tested: a whole stage, memory over hours, and a crash of the hub, which would now end the trainer too. It is off by default and not merged. The branch is built on the split hub (tidy/hub), which measured 2.3 % slower and is not merged; all arms here used it.
+Limits: 15 iterations an arm, one net, opponents of one family. Real stages on the two processes have taken 2.6 to 3.0 s, so the gain there may be smaller than 25 %. Not tested: a whole stage, memory over hours, and a crash of the hub, which would now end the trainer too. It is off by default. The measured branch is built on the split hub (tidy/hub), which measured 2.3 % slower and is not merged; all arms here used it.
+
+## In a copy of a real stage (1227o-inproc-stage)
+The arguments of U round 33's main stage with its own opponents and evaluations, 80 iterations an arm, order two processes, inside, inside, two processes; inside with top priority, on current main without the split hub.
+
+| arm | iteration (s) | play (s) | update (s) | kl | decisions an iteration | field mean at 20, 40, 60, 80 |
+|---|---|---|---|---|---|---|
+| two processes | 2.429, 2.372 | 2.380, 2.356 | 1.679, 1.657 | 0.0113, 0.0113 | 157,815, 156,957 | 0.921 0.894 0.868 0.924; 0.906 0.895 0.868 0.907 |
+| inside | 2.142, 2.160 | 2.135, 2.160 | 1.977, 1.904 | 0.0112, 0.0115 | 157,693, 157,560 | 0.919 0.903 0.896 0.916; 0.918 0.904 0.877 0.918 |
+
+The iteration is 10.4 % shorter, just past the 10 % asked for, and all four stages ended normally. kl and decisions lie within 5 % of the two-process arms, the field means within 0.03, GPU memory at about 5 GB in all. Here play is still the longer half, and the update gets longer by 0.27 s, unlike in the bench. The bench's 25 % overstated the gain. Why is not settled; the bench's update took longer (2.6 s against 1.7 s).
