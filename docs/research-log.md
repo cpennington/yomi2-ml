@@ -1644,6 +1644,9 @@ The real hub inside the trainer's process (branch speed/inproc-hub 2c72b9a, off 
 Result (2026-12-26): held. Median iteration 3.107 s with two processes, 2.674 with one at normal priority, 2.333 at top priority (25 % shorter); play 0.96 s and update 0.34 s shorter; the same games in every arm. A whole stage comes before it is switched on. docs/results/2026-12-26-hub-inside-the-trainer.md
 Merged off by default (branch speed/inproc-main, on the old SelfPlayHub.cs). Only full_stream.py and updbench.py use it (Hub(inproc=True)): the league scripts open several hubs one after another in one process, which the in-process hub refuses.
 
+### Hypothesis for 1227o-inproc-stage
+A copy of U round 33's main stage with its own opponents and evaluations, 80 iterations, two processes, inside, inside, two processes. Inside, the median iteration is at least 10 % shorter, the stage ends normally, and kl, decisions per iteration and the field mean lie within the spread of the two-process arms or 5 % of it. If the gain is under 5 %, it is not switched on. A pass leaves one real stage of loop U, which waits for Cale's word.
+
 ## 2026-12-26: the game hub split into parts (job 1227j-hub-tidy)
 Tags: branch tidy/hub 01ec3f4; src/Yomi.Headless/SelfPlayHub.*.cs; data/speed-hub; not merged yet
 
