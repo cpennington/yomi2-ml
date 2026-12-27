@@ -4,7 +4,7 @@ the C# process, and Python gets back the results and the learner's decisions for
     hub = Hub()                                   # starts the process (and its game workers on first use)
     res, rows = hub.play(net, specs, lseat, opp, k=64, record=True)
 """
-import json, os, struct, subprocess, sys, tempfile
+import json, os, struct, subprocess, sys, tempfile, threading, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +15,56 @@ RESULT_FIELDS = ["worker"] + engine.RESULT_FIELDS
 
 import ddspan   # Datadog APM spans, off unless data/full/DDTRACE exists (python/ddspan.py)
 from nets import save_weights   # the hub weights format lives in python/nets.py
+
+
+def awake_seconds():
+    """A clock that stops while the machine sleeps: on Windows QueryUnbiasedInterruptTime (time.monotonic counts sleep
+    there); elsewhere time.monotonic, which already leaves sleep out on Linux and macOS."""
+    if os.name == "nt":
+        import ctypes
+        t = ctypes.c_ulonglong()
+        ctypes.windll.kernel32.QueryUnbiasedInterruptTime(ctypes.byref(t))
+        return t.value / 1e7
+    return time.monotonic()
+
+
+class Watchdog:
+    """Ends the process with an error (exit code 70) when one hub call has run YOMI_HUB_WATCHDOG seconds (default 600;
+    0 turns it off) of awake time with no reply, so the supervisor runs the stage again instead of waiting on a stuck
+    hub forever (2026-12-27). Works for both the hub process and the hub in this process. While data/full/PAUSE exists
+    the clock starts over, and time asleep does not count (awake_seconds)."""
+
+    def __init__(self, limit=None, poll=15.0):
+        self.limit = float(os.environ.get("YOMI_HUB_WATCHDOG", "600") if limit is None else limit)
+        self.poll, self.since, self.what, self.on_fire, self.closed = poll, None, None, None, False
+        if self.limit > 0:
+            threading.Thread(target=self._watch, daemon=True, name="hub-watchdog").start()
+
+    def start(self, what):
+        self.what, self.since = what, awake_seconds()
+
+    def stop(self):
+        self.since = None
+
+    def _watch(self):
+        while not self.closed:
+            time.sleep(min(self.poll, self.limit / 4))
+            since = self.since
+            if since is None:
+                continue
+            if os.path.exists(engine.PAUSE_FILE):
+                if self.since is not None:
+                    self.since = awake_seconds()
+                continue
+            if awake_seconds() - since > self.limit and self.since == since and not self.closed:
+                print(f"selfplay-hub: no reply to {self.what} in {self.limit:.0f} s (YOMI_HUB_WATCHDOG): ending this process",
+                      file=sys.stderr, flush=True)
+                if self.on_fire:
+                    try:
+                        self.on_fire()
+                    except Exception:
+                        pass
+                os._exit(70)
 
 
 class Hub:
@@ -29,6 +79,8 @@ class Hub:
         else:
             self.p = subprocess.Popen([exe or engine.exe_path(), "selfplay-hub"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       **({"bufsize": 1 << 20} if self.pipe else {"text": True, "bufsize": 1}))
+        self.watchdog = Watchdog()
+        self.watchdog.on_fire = getattr(self.p, "kill", None)   # a hub process (and so its workers) goes too
         hello = json.loads(self.p.stdout.readline())
         self.F, self.A = hello["features"], hello["actions"]
         self.opp_files = {}
@@ -36,6 +88,15 @@ class Hub:
         self.prof = {}
 
     def _call(self, msg):
+        if msg.get("cmd") == "quit":
+            return self._reply(msg)
+        self.watchdog.start(msg.get("cmd"))
+        try:
+            return self._reply(msg)
+        finally:
+            self.watchdog.stop()
+
+    def _reply(self, msg):
         s = json.dumps(msg) + "\n"
         self.p.stdin.write(s.encode() if self.pipe else s); self.p.stdin.flush()
         line = self.p.stdout.readline()
@@ -120,6 +181,7 @@ class Hub:
                         **({"dd": dd} if dd else {})})
 
     def close(self):
+        self.watchdog.closed = True
         try:
             self._call({"cmd": "quit"})
         except Exception:
