@@ -68,19 +68,29 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
 }";
     static IntPtr fSample, fPack;
     readonly IntPtr stream; readonly int na, mb;
-    int capRows, capNnz, capBits, capNets;
+    int capRows, capNets; long capIn, capOut;
     /// <summary>Changes whenever a device buffer moves (recorded graphs hold their addresses).</summary>
     public int Gen { get; private set; }
     public int CapRows => capRows;
-    public ulong* Prm; IntPtr dPrm;   // seed, then per net the running draw count before its rows
-    // pinned host / device pairs
+    // Two blocks, each pinned on the host with a copy on the device of the same layout, so a batch goes up in one copy and its
+    // answers come back in one (2026-12-27: six and four before; every call into the driver costs the hub's thread about
+    // 25 us beside the update, more than the bytes do). In the input block all but the features sit at fixed places for
+    // a given capacity, as recorded graphs hold their addresses:
+    //   Off[2] | Prm[1 + nets] | Idx[nets * rows] | Row[rows + 1] | Mask[rows * na] | Col[nnz] | Val[nnz]
+    // Col and Val follow the batch's last mask, and Off says where (bytes from the block's start; the gather kernel reads
+    // it). Output block: Pick[rows] | Lp[rows] | V[rows] | Bits[rows * mb].
+    byte* hIn, hOut; IntPtr dIn, dOutBlock;
+    long* Off; public ulong* Prm;   // Prm: seed, then per net the running draw count before its rows
     public int* Row; public ushort* Col; public float* Val; public byte* Mask; public int* Idx;   // inputs
     public int* Pick; public float* Lp; public float* V; public byte* Bits;                        // outputs
-    IntPtr dRow, dCol, dVal, dMask, dIdx, dPick, dLp, dV, dBits;
+    IntPtr Dev(void* h) => dIn + (nint)((byte*)h - hIn);
+    IntPtr DevOut(void* h) => dOutBlock + (nint)((byte*)h - hOut);
 
-    public IntPtr DRow => dRow; public IntPtr DCol => dCol; public IntPtr DVal => dVal;
+    /// <summary>The input block, whose first two numbers say where the batch's features are (GpuMlp.EnqueueGather).</summary>
+    public IntPtr DIn => dIn;
+    public IntPtr DRow => Dev(Row);
     /// <summary>Net ni's rows: Idx[ni * CapRows + j] is the batch row of its row j (-1: padding).</summary>
-    public IntPtr DIdx(int ni) => dIdx + (nint)(4L * ni * capRows);
+    public IntPtr DIdx(int ni) => Dev(Idx) + (nint)(4L * ni * capRows);
 
     public HubBatch(int na, IntPtr stream, string arch)
     {
@@ -96,58 +106,55 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     public HubBatch(int na) { this.na = na; mb = (na + 7) / 8; Cpu = true; }
     public bool Cpu { get; }
 
-    void Re<T>(ref T* h, ref IntPtr d, long count, long oldCount) where T : unmanaged
+    static long Up(long bytes) => (bytes + 63) & ~63L;
+
+    void Block(ref byte* h, ref IntPtr d, long bytes)
     {
-        if (Cpu)
-        {
-            if (oldCount > 0) NativeMemory.AlignedFree(h);
-            h = (T*)NativeMemory.AlignedAlloc((nuint)(sizeof(T) * count), 64); return;
-        }
-        if (oldCount > 0) { Cuda.FreeHost((IntPtr)h); Cuda.Free(d); }
-        h = (T*)Cuda.MallocHost(sizeof(T) * count); d = Cuda.Malloc(sizeof(T) * count);
+        FreeBlock(ref h, ref d);
+        if (Cpu) { h = (byte*)NativeMemory.AlignedAlloc((nuint)bytes, 64); return; }
+        h = (byte*)Cuda.MallocHost(bytes); d = Cuda.Malloc(bytes);
     }
 
-    /// <summary>Room for a batch of rows rows with nnz features in all (call before filling the host buffers).</summary>
-    public void Ensure(int rows, int nnz, int nets)
+    void FreeBlock(ref byte* h, ref IntPtr d)
     {
-        if (rows > capRows || nets > capNets)
-        {
-            int c = Math.Max(rows, capRows), cn = Math.Max(nets, capNets);
-            if (rows > capRows) c = Math.Max(rows, capRows * 2);
-            Re(ref Row, ref dRow, c + 1, capRows); Re(ref Mask, ref dMask, (long)c * na, capRows); Re(ref Idx, ref dIdx, (long)c * cn, capRows);
-            Re(ref Pick, ref dPick, c, capRows); Re(ref Lp, ref dLp, c, capRows); Re(ref V, ref dV, c, capRows);
-            Re(ref Prm, ref dPrm, 1 + cn, capRows);
-            capRows = c; capNets = cn; Gen++;
-        }
-        if (nnz > capNnz)
-        {
-            int c = Math.Max(nnz, capNnz * 2);
-            Re(ref Col, ref dCol, c, capNnz); Re(ref Val, ref dVal, c, capNnz);
-            capNnz = c; Gen++;
-        }
-        if (rows * mb > capBits)
-        {
-            int c = Math.Max(rows * mb, capBits * 2);
-            Re(ref Bits, ref dBits, c, capBits); Gen++;
-            capBits = c;
-        }
+        if (h == null) return;
+        if (Cpu) NativeMemory.AlignedFree(h); else { Cuda.FreeHost((IntPtr)h); Cuda.Free(d); }
+        h = null; d = IntPtr.Zero;
     }
 
-    /// <summary>Copy the filled inputs of rows rows and nnz features to the GPU.</summary>
-    public void Upload(int rows, int nnz, int nets)
+    /// <summary>Room for a batch of rows rows with nnz features in all, and the places of its features (call before
+    /// filling the host buffers). atLeast: rows to make room for in any case, so the buffers seldom move.</summary>
+    public void Ensure(int rows, int nnz, int nets, int atLeast)
     {
-        Cuda.H2D(dPrm, (IntPtr)Prm, 8L * (1 + nets), stream);
-        Cuda.H2D(dRow, (IntPtr)Row, 4L * (rows + 1), stream);
-        if (nnz > 0) { Cuda.H2D(dCol, (IntPtr)Col, 2L * nnz, stream); Cuda.H2D(dVal, (IntPtr)Val, 4L * nnz, stream); }
-        Cuda.H2D(dMask, (IntPtr)Mask, (long)rows * na, stream);
-        Cuda.H2D(dIdx, (IntPtr)Idx, 4L * capRows * nets, stream);
+        int most = Math.Max(rows, atLeast);
+        if (most > capRows || nets > capNets)
+        {
+            if (most > capRows) capRows = Math.Max(most, capRows * 2);
+            capNets = Math.Max(nets, capNets); capIn = 0;   // everything moves
+            capOut = Up(4L * capRows) * 3 + (long)capRows * mb;
+            Block(ref hOut, ref dOutBlock, capOut);
+            Pick = (int*)hOut; Lp = (float*)(hOut + Up(4L * capRows)); V = (float*)(hOut + 2 * Up(4L * capRows)); Bits = hOut + 3 * Up(4L * capRows);
+        }
+        long prm = 16, idx = Up(prm + 8L * (1 + capNets)), row = Up(idx + 4L * capNets * capRows), mask = Up(row + 4L * (capRows + 1));
+        long need = Up(mask + (long)capRows * na) + Up(2L * nnz) + 4L * nnz;
+        if (need > capIn)
+        {
+            capIn = need + 6L * nnz;   // room for twice the features
+            Block(ref hIn, ref dIn, capIn); Gen++;
+            Off = (long*)hIn; Prm = (ulong*)(hIn + prm); Idx = (int*)(hIn + idx); Row = (int*)(hIn + row); Mask = hIn + mask;
+        }
+        Off[0] = Up(mask + (long)rows * na); Off[1] = Off[0] + Up(2L * nnz);
+        Col = (ushort*)(hIn + Off[0]); Val = (float*)(hIn + Off[1]);
     }
+
+    /// <summary>Copy the filled inputs of nnz features (and all before them) to the GPU.</summary>
+    public void Upload(int nnz) => Cuda.H2D(dIn, (IntPtr)hIn, Off[1] + 4L * nnz, stream);
 
     /// <summary>Pick, log-probability and value for n rows of net ni's output (its row j is batch row Idx[ni * CapRows
     /// + j]); the results go to that batch row. Draws use Prm: the seed and the net's running row count.</summary>
     public void Sample(IntPtr dOut, int n, int ni, bool greedy, IntPtr on = default)
     {
-        IntPtr a0 = dOut, a3 = DIdx(ni), a4 = dMask, a6 = dPrm, a8 = dPick, a9 = dLp, a10 = dV;
+        IntPtr a0 = dOut, a3 = DIdx(ni), a4 = Dev(Mask), a6 = Dev(Prm), a8 = DevOut(Pick), a9 = DevOut(Lp), a10 = DevOut(V);
         int a1 = na, a2 = n, a5 = greedy ? 1 : 0, a7 = ni;
         Cuda.Launch(fSample, (uint)((32L * n + 127) / 128), 128, on == IntPtr.Zero ? stream : on, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3),
                     (IntPtr)(&a4), (IntPtr)(&a5), (IntPtr)(&a6), (IntPtr)(&a7), (IntPtr)(&a8), (IntPtr)(&a9), (IntPtr)(&a10));
@@ -157,19 +164,13 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     public void Pack(int n, int ni)
     {
         int tot = n * mb;
-        IntPtr a0 = DIdx(ni), a1 = dMask, a5 = dBits; int a2 = na, a3 = mb, a4 = n;
+        IntPtr a0 = DIdx(ni), a1 = Dev(Mask), a5 = DevOut(Bits); int a2 = na, a3 = mb, a4 = n;
         Cuda.Launch(fPack, (uint)((tot + 255) / 256), 256, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3),
                     (IntPtr)(&a4), (IntPtr)(&a5));
     }
 
-    /// <summary>Copy back picks, log-probabilities and values of rows rows, and packed masks of bitRows rows.</summary>
-    public void Download(int rows, int bitRows)
-    {
-        Cuda.D2H((IntPtr)Pick, dPick, 4L * rows, stream);
-        Cuda.D2H((IntPtr)Lp, dLp, 4L * rows, stream);
-        Cuda.D2H((IntPtr)V, dV, 4L * rows, stream);
-        if (bitRows > 0) Cuda.D2H((IntPtr)Bits, dBits, (long)bitRows * mb, stream);
-    }
+    /// <summary>Copy back picks, log-probabilities and values, and the packed masks of bitRows rows.</summary>
+    public void Download(int bitRows) => Cuda.D2H((IntPtr)hOut, dOutBlock, Bits - hOut + (long)bitRows * mb, stream);
 
     // ---- the same work without a GPU: the network, the draw and the packed masks, on the host buffers
 
@@ -228,21 +229,7 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
 
     public void Dispose()
     {
-        if (Cpu)
-        {
-            if (capRows > 0) foreach (var p in new[] { (IntPtr)Row, (IntPtr)Mask, (IntPtr)Idx, (IntPtr)Pick, (IntPtr)Lp, (IntPtr)V, (IntPtr)Prm }) NativeMemory.AlignedFree((void*)p);
-            if (capNnz > 0) { NativeMemory.AlignedFree(Col); NativeMemory.AlignedFree(Val); }
-            if (capBits > 0) NativeMemory.AlignedFree(Bits);
-            capRows = capNnz = capBits = 0;
-            return;
-        }
-        if (capRows > 0)
-        {
-            foreach (var p in new[] { (IntPtr)Row, (IntPtr)Mask, (IntPtr)Idx, (IntPtr)Pick, (IntPtr)Lp, (IntPtr)V, (IntPtr)Prm }) Cuda.FreeHost(p);
-            foreach (var p in new[] { dRow, dMask, dIdx, dPick, dLp, dV, dPrm }) Cuda.Free(p);
-        }
-        if (capNnz > 0) { Cuda.FreeHost((IntPtr)Col); Cuda.FreeHost((IntPtr)Val); Cuda.Free(dCol); Cuda.Free(dVal); }
-        if (capBits > 0) { Cuda.FreeHost((IntPtr)Bits); Cuda.Free(dBits); }
-        capRows = capNnz = capBits = 0;
+        FreeBlock(ref hIn, ref dIn); FreeBlock(ref hOut, ref dOutBlock);
+        capRows = capNets = 0; capIn = capOut = 0;
     }
 }

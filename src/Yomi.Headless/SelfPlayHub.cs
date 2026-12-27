@@ -920,7 +920,7 @@ public static unsafe partial class SelfPlayHub
             fbase.Clear();
             int total = 0, nnz = 0;
             foreach (var (_, f, _) in batch) { total += f.N; nnz += f.Off[f.N]; }
-            hb.Ensure(Math.Max(total, maxRows), nnz, nn);
+            hb.Ensure(total, nnz, nn, maxRows);
             if (graphsGen.GetValueOrDefault(hb, -1) != hb.Gen) { DropGraphs(hb: hb); graphsGen[hb] = hb.Gen; }
             {
                 int rr = 0, cc = 0;
@@ -984,7 +984,7 @@ public static unsafe partial class SelfPlayHub
             if (s.Timed) { Cuda.EventRecord(s.T0, stream); tSubmit = Stopwatch.GetTimestamp(); }
             if (total > 0)
             {
-                hb.Upload(total, nnz, nn);
+                hb.Upload(nnz);
                 if (s.Timed) Cuda.EventRecord(s.T1, stream);
                 tUp += sw.Elapsed.TotalSeconds;
                 if (nLanes > 1) Cuda.EventRecord(laneFork, stream);
@@ -1006,19 +1006,19 @@ public static unsafe partial class SelfPlayHub
                         if (!graphs.TryGetValue(key, out var exec))
                         {
                             Cuda.BeginCapture(ls);
-                            hb.Sample(net.EnqueueGather(b, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), b, ni, greedy, ls);
+                            hb.Sample(net.EnqueueGather(b, hb.DRow, hb.DIn, hb.DIdx(ni), lim), b, ni, greedy, ls);
                             graphs[key] = exec = Cuda.EndCapture(ls);
                         }
                         Cuda.GraphLaunch(exec, ls);
                     }
-                    else hb.Sample(net.EnqueueGather(n, hb.DRow, hb.DCol, hb.DVal, hb.DIdx(ni), lim), n, ni, greedy, ls);
+                    else hb.Sample(net.EnqueueGather(n, hb.DRow, hb.DIn, hb.DIdx(ni), lim), n, ni, greedy, ls);
                     if (nLanes > 1) net.Use(stream, blas);
                 }
                 for (int l = 0; l < nLanes; l++)
                     if (laneUsed[l]) { Cuda.EventRecord(laneJoin[l], laneStream[l]); Cuda.StreamWaitEvent(stream, laneJoin[l]); }
                 tNetQ += sw.Elapsed.TotalSeconds;
                 if (s.NLearn > 0) hb.Pack(s.NLearn, 0);
-                hb.Download(total, s.NLearn);
+                hb.Download(s.NLearn);
                 if (s.Timed) Cuda.EventRecord(s.T2, stream);
             }
             Cuda.EventRecord(s.Ev, stream);
