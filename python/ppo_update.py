@@ -206,6 +206,8 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
     once (rows a batch, 0: off): the magnet's log-probabilities and the hand guesser's targets, which stay the same all
     update, are worked out for all rows before the first epoch and looked up by each minibatch, instead of again in every
     epoch. The targets are the same bits; the magnet's may round differently, as with any other batch size (2026-12-27, speed).
+    An epoch's last, smaller minibatch still runs the magnet itself: bf16 products of about 1,000 rows come out differently from
+    those of 2,000 and more (job 1229d), which cancels in the KL only when the net and the magnet have the same batch size.
     Returns the last minibatch's {"kl", "entropy"} (as floats) plus means over all minibatches.
     """
     ac = ac or (lambda critic=False: contextlib.nullcontext())
@@ -242,7 +244,7 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
                     r = torch.where(po > 0, (logp - torch.log(po.clamp_min(1e-30))).exp(), torch.zeros_like(po))
                     pg = -(po * torch.min(r * qa, r.clamp(1 - clip, 1 + clip) * qa) * m).sum(-1).mean()
                 with torch.no_grad():
-                    mlogp = magnet_logps[i] if once else F.log_softmax(magnet(x, m)[0], -1)
+                    mlogp = magnet_logps[i] if once and len(i) == batch else F.log_softmax(magnet(x, m)[0], -1)   # an epoch's last, smaller minibatch: as the net's own pass, see once
                 pi = logp.exp()
                 kl = (pi * (logp - mlogp) * m).sum(-1).mean()
                 ent = -(pi * logp * m).sum(-1).mean()

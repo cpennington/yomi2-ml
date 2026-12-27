@@ -83,6 +83,16 @@ def test_the_guessers_targets_are_the_same_bits():
         assert torch.equal(each.hidden[each.rows], one.hidden[one.place]) and torch.equal(each.redraw(each.unseen[each.rows]), one.prior[one.place])
 
 
+def test_a_smaller_last_minibatch_runs_the_magnet_itself():
+    seen = []
+
+    class Watched(TableMagnet):
+        def forward(self, x, m):
+            seen.append(len(x)); return super().forward(x, m)
+    update(400, magnet=Watched())
+    assert seen == [400, 400, 203, N % 128, N % 128], seen
+
+
 def test_a_real_magnet_differs_by_rounding_only():
     torch.manual_seed(4); magnet = Net(NF, NA, 32, 2).eval()
     p, q = update(0, magnet=magnet), update(400, magnet=magnet)
