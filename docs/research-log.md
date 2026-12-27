@@ -1641,6 +1641,7 @@ Result (2026-12-26): refuted. A top-priority batch took 19.7 ms against 18.9 ms 
 
 ### Hypothesis for 1227n-inproc-hub
 The real hub inside the trainer's process (branch speed/inproc-hub 2c72b9a, off by default), measured with updbench in lockstep on U r27 beside 11 of its earlier mains, 15 iterations an arm: two processes, one process at normal priority, one process at top priority, each twice. With top priority the median iteration is at least 10 % shorter than with two processes, and play gets shorter by more than the update gets longer. Refuted and dropped if it is within 5 %. Between 5 and 10 % the runs are repeated. This job decides over 1227l where they disagree, since the stand-in there shares Python's lock with the update and the real hub does not.
+Result (2026-12-26): held. Median iteration 3.107 s with two processes, 2.674 with one at normal priority, 2.333 at top priority (25 % shorter); play 0.96 s and update 0.34 s shorter; the same games in every arm. Not merged: a whole stage comes first. docs/results/2026-12-26-hub-inside-the-trainer.md
 
 ## 2026-12-26: the game hub split into parts (job 1227j-hub-tidy)
 Tags: branch tidy/hub 01ec3f4; src/Yomi.Headless/SelfPlayHub.*.cs; data/speed-hub; not merged yet
