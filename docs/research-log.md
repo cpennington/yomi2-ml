@@ -1776,6 +1776,7 @@ A hub batch's inputs go to the GPU in six copies and its answers come back in fo
 
 ### Hypothesis for 1229a-one-copy
 Four requests on the GPU give the same games and rows with both engines, otherwise the job stops. A copy of U round 36's main stage, 80 iterations, old, new, new, old, the hub inside the trainer: the hub's upload time (about 0.23 s) falls by at least 0.12 s and the iteration is at least 3 % shorter. If only the upload time falls, calls into the driver are not what holds play and update back, and no more of them are cut.
+Result (2026-12-27): refuted. Games and rows were the same. The upload took 0.090 s instead of 0.252, but the iteration 2.251 and 2.159 s against 2.242 and 2.208: 0.9 % shorter, not 3. In all four arms the trainer waited 0.000 s for games: the update (2.12 to 2.22 s beside play, 1.18 s alone) set the pace, so saving time in play gives nothing back here. Not merged, and no more driver calls are cut.
 
 ## 2026-12-27: speed: the next games start before the last rows are decoded (job 1227s-start-sooner)
 Tags: branch speed/start-sooner c6d8258 (python/hub.py RowsLater, put_weights; full_stream.py freeze); YOMI_HUB_PIPE; not merged
