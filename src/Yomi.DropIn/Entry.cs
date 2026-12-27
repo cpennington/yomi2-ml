@@ -115,6 +115,6 @@ public static class Entry
     static void Log(string level, string msg)
     {
         if (logPath == null) return;
-        try { lock (logGate) File.AppendAllText(logPath, $"{DateTime.Now:HH:mm:ss.fff} [{level}] {msg}\n"); } catch { }
+        try { lock (logGate) File.AppendAllText(logPath, $"{DateTime.Now:HH:mm:ss.fff} [{level}] {msg}\n"); } catch (Exception e) { try { Console.Error.WriteLine($"YomiBot: {msg} (no log: {e.GetType().Name} {e.Message})"); } catch { } }
     }
 }

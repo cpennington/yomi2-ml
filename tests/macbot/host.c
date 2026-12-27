@@ -18,6 +18,7 @@ int main(void)
     if (getenv("DYLD_INSERT_LIBRARIES")) printf("DYLD_INSERT_LIBRARIES is still set\n");
     void *mono = dlopen(getenv("TEST_MONO"), RTLD_LAZY | RTLD_LOCAL);
     if (!mono) { fprintf(stderr, "%s\n", dlerror()); return 3; }
+    GET(void, mono_config_parse, const char *)
     GET(void, mono_set_dirs, const char *, const char *)
     GET(void *, mono_jit_init_version, const char *, const char *)
     GET(void *, mono_domain_assembly_open, void *, const char *)
@@ -27,6 +28,7 @@ int main(void)
     GET(void *, mono_runtime_invoke, void *, void *, void **, void **)
     GET(void *, mono_object_unbox, void *)
     mono_set_dirs(getenv("TEST_MONO_LIB"), getenv("TEST_MONO_ETC"));
+    mono_config_parse(NULL);   /* the library names file access needs */
     void *domain = mono_jit_init_version("Yomi 2", "v4.0.30319");
     void *game = mono_domain_assembly_open(domain, getenv("TEST_CSHARP"));
     if (!game) { fprintf(stderr, "stand-in game did not load\n"); return 3; }
