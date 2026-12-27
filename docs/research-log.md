@@ -1637,6 +1637,7 @@ Beside the update each hub batch takes about twice as long as alone, because Win
 
 ### Hypothesis for 1227l-gpu-priority
 In one process a top-priority hub batch takes at most 0.75 times as long as with two processes, with the update at least 0.9 times as fast. Refuted otherwise; then the idea of running the hub inside the trainer is dropped. The hub here is a stand-in in Python, so a gain is only the case for building the real one.
+Result (2026-12-26): refuted. A top-priority batch took 19.7 ms against 18.9 ms with two processes; the update was 11 % faster in one process. A batch of the stand-in takes about 20 ms, one of the real hub 1.2 ms, so the test says little about the real one; 1227n decides, as planned.
 
 ### Hypothesis for 1227n-inproc-hub
 The real hub inside the trainer's process (branch speed/inproc-hub 2c72b9a, off by default), measured with updbench in lockstep on U r27 beside 11 of its earlier mains, 15 iterations an arm: two processes, one process at normal priority, one process at top priority, each twice. With top priority the median iteration is at least 10 % shorter than with two processes, and play gets shorter by more than the update gets longer. Refuted and dropped if it is within 5 %. Between 5 and 10 % the runs are repeated. This job decides over 1227l where they disagree, since the stand-in there shares Python's lock with the update and the real hub does not.
