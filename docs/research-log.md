@@ -1763,6 +1763,14 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: speed: one upload and one download a batch (job 1229a-one-copy)
+Tags: branch speed/one-copy 7b92ba1 (HubGpu.cs, the gather kernel in Gpu.cs, SelfPlayHub.cs); not merged
+
+A hub batch's inputs go to the GPU in six copies and its answers come back in four; each call into the driver costs the hub's thread about 25 microseconds beside the update. Now both sit in one block and cross in one copy each.
+
+### Hypothesis for 1229a-one-copy
+Four requests on the GPU give the same games and rows with both engines, otherwise the job stops. A copy of U round 36's main stage, 80 iterations, old, new, new, old, the hub inside the trainer: the hub's upload time (about 0.23 s) falls by at least 0.12 s and the iteration is at least 3 % shorter. If only the upload time falls, calls into the driver are not what holds play and update back, and no more of them are cut.
+
 ## 2026-12-27: speed: the next games start before the last rows are decoded (job 1227s-start-sooner)
 Tags: branch speed/start-sooner c6d8258 (python/hub.py RowsLater, put_weights; full_stream.py freeze); YOMI_HUB_PIPE; not merged
 
