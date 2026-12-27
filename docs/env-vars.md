@@ -34,6 +34,8 @@ The hub (selfplay-hub) and its game workers.
 | `YOMI_HUB_TOKEN` | from `data/remote-workers.txt` (`TOKEN=`) | the remote workers' password (needed to listen beyond this PC) |
 | `YOMI_HUB_WORKERS` | from `data/remote-workers.txt` (`WORKERS=`) | `off`: serve downloads and reports only, refuse every worker (the laptop's engine checks) |
 | `YOMI_HUB_TF32` | off | `=1`: the hub's GEMMs in TF32 (faster; not the same games as fp32) |
+| `YOMI_HUB_INPROC` | off | `=1`: the trainer (full_stream.py, updbench.py) runs the hub inside its own process (python/inproc_hub.py, Windows); every other hub stays a process of its own |
+| `YOMI_HUB_STREAM_PRIORITY` | plain streams; `top` with the in-process hub | `top` or `normal`: priority of the hub's CUDA streams |
 | `YOMI_HUB_GRAPHS` | on | `=0`: no CUDA graphs for the hub's forward passes |
 | `YOMI_HUB_PIPE` | off | `=1`: overlap batches in the hub loop (timed no faster) |
 | `YOMI_HUB_KEEP_NETS` | by GPU memory: 8 from 10 GB, 5 from 6 GB, else 3 | opponent nets kept loaded on the GPU |
