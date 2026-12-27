@@ -43,4 +43,6 @@ U round 39's main stage ran with the hub inside the trainer, rounds 35 to 38 wit
 | 38 | 2.483 | 2.447 | 2.084 | 0.355 | 0.0136 | 153,700 |
 | 39, inside | 2.188 | 2.047 | 2.145 | 0.000 | 0.0133 | 154,200 |
 
-12 % shorter than the mean of the four, with the same kl, decisions and field mean, no game at the move cap and no crash. Now on for all three loops (`data/full/INPROC` is `UWX`). Limits: one round, and no exploiter stage with it yet.
+12 % shorter than the mean of the four, with the same kl, decisions and field mean, no game at the move cap and no crash. Now on for all three loops (`data/full/INPROC` is `UWX`). Limits: one round.
+
+Since then (to 16:45): two exploiter turns of W (1.572 and 1.437 s an iteration; the last three with two processes took 1.67 to 1.90) and seven more main turns of W, X and U, with no crash, no hub timeout and no game at the move cap. Later speed parts came on in the same hours, so these times are not the hub's alone.
