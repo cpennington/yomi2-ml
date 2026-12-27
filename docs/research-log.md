@@ -1630,6 +1630,11 @@ The trainer's code is rearranged, with nothing changed in what it does: 21 of 21
 The new code's median seconds an iteration differ from the old code's by no more than the two old runs differ from each other, or by under 2 %, and iteration 1's decisions and kl differ no more between old and new than between the two old runs (corrected before the job ran: the order of rows in a batch varies with timing, so even the same code does not repeat a seed bit for bit). Slower by more: the branch is not merged until the cause is found.
 Result (2026-12-26): held. New 2.45 and 2.32 s an iteration, old 2.89 and 2.51 (the first run was the slowest); iteration 1 had 211,377 to 214,778 decisions and kl 0.00120 to 0.00126, new and old alike. Merged. docs/results/2026-12-26-trainer-tidy-speed.md
 
+## 2026-12-26: the league script finds the PAUSE file from the repo's folder
+Tags: python/league_two_pop.py, tests/test_league_pause.py; branch tidy/league-pause
+
+The league script now looks for data/full/PAUSE under YOMI_ROOT, not under the folder it was started from. Nothing changes for the supervisor, which starts it in the repo; a league started from another folder now also waits while a game runs. No effect on what is trained.
+
 ## 2026-12-26: speed: the update's forward passes through torch.compile (job 1227h-compile-update)
 Tags: branch speed/compile-update (YOMI_COMPILE=1, off by default); python/ppo_update.py, compile_check.py; triton-windows in the venv; not merged
 
