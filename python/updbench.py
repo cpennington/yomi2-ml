@@ -24,14 +24,29 @@ ap.add_argument("--modes", default="alone,hub")
 ap.add_argument("--profile", action="store_true", help="torch.profiler table of one update (alone)")
 a = ap.parse_args()
 
-dev = torch.device("cuda")
+dev = torch.device(os.environ.get("BENCH_DEV", "cuda"))   # cpu: only to try the hub side without the GPU
 hub = Hub(exe=os.environ.get("BENCH_EXE") or None)
 NF, NA = hub.F, hub.A
 net = load_net(a.net, NF, NA, dev)
 for p in net.parameters():
     p.requires_grad_(True)
-NW = int(os.environ.get("BENCH_WORKERS", "16")); specs = [("net", "net", 2048 // NW, 7_000_000 + 1000 * i) for i in range(NW)]
-res, rows = hub.play(net, specs, [-1] * len(specs), [None] * len(specs), k=64, record=True, seed=1, dense=False)
+GAMES = int(os.environ.get("BENCH_GAMES", "2048"))   # fewer only to try the bench quickly
+NW = int(os.environ.get("BENCH_WORKERS", "16")); specs = [("net", "net", GAMES // NW, 7_000_000 + 1000 * i) for i in range(NW)]
+lseats, opps = [-1] * len(specs), [None] * len(specs)
+# BENCH_OPPS (2026-12-27): checkpoints separated by commas, one spec each against the net (seat alternating), beside as
+# many self-play specs, 2,048 games in all, so a batch holds as many nets as a main stage's do
+if os.environ.get("BENCH_OPPS"):
+    ol = os.environ["BENCH_OPPS"].split(","); ns = 2 * len(ol); g = max(1, GAMES // ns)
+    specs = [("net", "net", g, 7_000_000 + 1000 * i) for i in range(ns)]
+    lseats = [-1] * len(ol) + [i % 2 for i in range(len(ol))]; opps = [None] * len(ol) + ol
+if os.environ.get("BENCH_SAME"):   # one fixed call on one worker: games, decisions and a hash, the same in every arm if they play alike
+    import hashlib
+    r0, w0 = hub.play(net, [("net", "net", 64, 4242)], [0], [opps[-1]], k=32, record=True, seed=7, chunk=0, dense=False)
+    h = hashlib.sha1(repr(sorted(map(repr, r0))).encode())
+    for k_ in ("a", "lp", "actor"):
+        v_ = w0[k_]; h.update((v_.cpu().contiguous().numpy() if hasattr(v_, "cpu") else v_).tobytes())
+    print(f"same-games: {len(r0)} games, {len(w0['a'])} decisions, hash {h.hexdigest()[:12]}", flush=True)
+res, rows = hub.play(net, specs, lseats, opps, k=64, record=True, seed=1, dense=False)
 n = len(rows["a"]); print(f"{n:,} rows recorded", flush=True)
 winner = {r["worker"] * 1_000_000 + r["game"]: r["winner"] for r in res}
 import numpy as np
@@ -60,7 +75,7 @@ stop = threading.Event()
 
 def play_loop(count):
     while not stop.is_set():
-        t = time.time(); hub.play(net, specs, [-1] * len(specs), [None] * len(specs), k=64, record=True, seed=2, dense=False)
+        t = time.time(); hub.play(net, specs, lseats, opps, k=64, record=True, seed=2, dense=False)
         count[0] += 1; count.append((time.time() - t, hub.prof["decisions"]))
 
 
@@ -76,7 +91,7 @@ def lockstep(reps):
         box = {}
         t = time.time()
         def go():
-            hub.play(net, specs, [-1] * len(specs), [None] * len(specs), k=64, record=True, seed=3, dense=False); box["t"] = time.time() - t
+            hub.play(net, specs, lseats, opps, k=64, record=True, seed=3, dense=False); box["t"] = time.time() - t
         th = threading.Thread(target=go)
         th.start(); u = one(); th.join()
         out.append((time.time() - t, u, box["t"])); profs.append(dict(hub.prof))
@@ -91,7 +106,7 @@ profs = []
 def play_alone(reps):
     ts = []
     for _ in range(reps):
-        t = time.time(); hub.play(net, specs, [-1] * len(specs), [None] * len(specs), k=64, record=True, seed=3, dense=False); ts.append(time.time() - t)
+        t = time.time(); hub.play(net, specs, lseats, opps, k=64, record=True, seed=3, dense=False); ts.append(time.time() - t)
     print(f"play alone: median {st.median(ts):.3f} s; prof", {k: round(v, 3) for k, v in hub.prof.items() if k in ("batches", "gpu", "cpu", "wait", "gpu_run_ms", "gpu_wall_ms", "worker_cpu", "hub_cpu")}, flush=True)
 
 

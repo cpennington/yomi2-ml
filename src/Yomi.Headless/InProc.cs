@@ -29,10 +29,12 @@ public static class InProc
     static Thread thread;
 
     /// <summary>Starts the hub on its own thread: requests from the pipe handle input, replies to output, repoRoot a
-    /// NUL-terminated UTF-16 path. Returns 0 at once; the hub ends on "quit" (no reply) or when input closes.</summary>
+    /// NUL-terminated UTF-16 path. Returns 0 at once; the hub ends on "quit" (no reply) or when input closes. Returns 2
+    /// if a hub was started in this process before: the hub's state is static, so there is one per process.</summary>
     [UnmanagedCallersOnly]
     public static int Start(IntPtr input, IntPtr output, IntPtr repoRoot)
     {
+        if (thread != null) return 2;
         try
         {
             string root = Marshal.PtrToStringUni(repoRoot);

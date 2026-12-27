@@ -29,6 +29,7 @@ class _Thread:
 
     def __init__(self, stdin, stdout):
         self.stdin, self.stdout = stdin, stdout
+        self.pid = os.getpid()   # the hub's process is this one (updbench sets GPU priorities by pid)
 
     def wait(self, timeout=None):
         return 0   # the hub's thread ends by itself after "quit"; its workers are closed by it
@@ -65,7 +66,10 @@ def start(exe, repo_root):
     to_hub_r, to_hub_w = _winapi.CreatePipe(None, 0)
     from_hub_r, from_hub_w = _winapi.CreatePipe(None, 0)
     START = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p)
-    if START(fn.value)(to_hub_r, from_hub_w, repo_root) != 0:   # the hub owns its two ends from here
+    rc = START(fn.value)(to_hub_r, from_hub_w, repo_root)   # the hub owns its two ends from here
+    if rc == 2:
+        raise RuntimeError("an in-process hub was already started in this process (its state is static): one per process")
+    if rc != 0:
         raise RuntimeError("InProc.Start failed (see stderr)")
     stdin = os.fdopen(msvcrt.open_osfhandle(to_hub_w, 0), "w", encoding="utf-8", newline="\n", buffering=1)
     stdout = os.fdopen(msvcrt.open_osfhandle(from_hub_r, os.O_RDONLY), "r", encoding="utf-8", newline="\n")
