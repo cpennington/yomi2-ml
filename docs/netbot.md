@@ -113,6 +113,22 @@ the old export wins 0.270 vs Hard (256 games); exports now carry the training or
 The headless training harness was not affected. Orange and Diamond gems were never seen in training (they encode as
 Red).
 
+## Mac build: YomiBot.dylib (2026-12-27)
+
+The Mac game (Unity Mono, Intel and Apple Silicon) is signed with entitlements that allow `DYLD_INSERT_LIBRARIES` and
+unsigned libraries, so nothing in the game has to be changed. `yomibot.sh`, set in Steam's launch options, starts the
+game with `YomiBot.dylib` (`native/dropin/mac/loader.c`): the same steps as the winhttp loader and the same managed
+payload. It starts the game's Intel version, through Rosetta on Apple Silicon, because MonoMod 22 patches x86_64 code
+there reliably. `install.sh` copies the two files and shows the launch option.
+
+```
+.venv\Scripts\python.exe python\build_mac_bot.py --net data\netbot\U-r7 --name U-r7
+```
+
+`tests/macbot/run.sh` tests loader, launcher and installer on a Mac with a stand-in for the game (no game code), and
+the `mac-bot` workflow runs it on Apple Silicon and Intel. It does not test the bot in the real game: the Mac game's
+managed DLLs differ from the Windows ones, so play a match on a Mac before a release.
+
 ## Planner mode (2026-12-23)
 
 Off by default. With `Planner = true` (in `YomiBot.ini`, or the BepInEx config's `Planner` section) the bot does not play its first idea at a choice between combats (draws, discards, power-ups,
