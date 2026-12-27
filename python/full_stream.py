@@ -36,6 +36,7 @@ from aux_losses import AuxSum, BeliefAux
 from game_pause import wait_while_gaming
 from nets import Net, is_ln, load_net, load_sd, net_kwargs, save_weights, widen_ln
 from plasticity import Dormancy, redo, shrink_perturb
+from cpu_share import CpuShare
 from ppo_update import Ema, GradNoise, autocast, free_cache, gae, pick_device, ppo_update, refresh_magnet, set_precision, sync
 from runlog import RunLog, games_summary
 
@@ -77,7 +78,7 @@ class GamesInFlight:
 class Played:
     """One iteration's finished games."""
     results: list          # a dict per game (hub.RESULT_FIELDS), with its "label"
-    rows: object           # the learner's decisions (hub.RowsLater); the update decodes them
+    rows: object           # the learner's decisions (hub.decode_rows, or hub.RowsLater that the update decodes); the update empties it
     timing: dict           # t_play: seconds of play; t_wait: seconds the trainer waited for it
     hub_profile: dict
     labels: dict = field(default_factory=dict)   # games per label
@@ -413,7 +414,7 @@ class Trainer:
                                           k=a.k, record=True, feature_limit=a.feature_limit,
                                           **({"record_limit": 0} if a.oracle_from else {}),
                                           seed=a.seed * 1_000_003 + it * 2, dense=False,
-                                          weights=weights, rows_later=True)
+                                          weights=weights, rows_later=self.sooner)
             return results, rows, time.time() - start, self.hub.prof
         return GamesInFlight(groups, worker_group, play)
 
@@ -504,7 +505,7 @@ class Trainer:
         """The PPO update on the played rows: (decisions, ppo_update's stats). The rows' tensors live only in here, so
         returning frees them."""
         a, net, dev, critic, nf = self.a, self.net, self.dev, self.critic, self.NF
-        rows = played.rows()   # decoded here and not when they arrive, so that the next games have started (iteration)
+        rows = played.rows() if callable(played.rows) else played.rows   # YOMI_START_SOONER: decoded here and not when they arrive, so that the next games have started (iteration)
         key, actor = rows["key"], rows["actor"]
         winner_of = {r["worker"] * 1_000_000 + r["game"]: r["winner"] for r in played.results}
         winner = np.array([winner_of.get(k, -1) for k in key])
@@ -531,6 +532,7 @@ class Trainer:
         del values
         parts.done("gae")
         net.train()
+        self.cpu.before_update(net)
         stats = ppo_update(net, self.opt, self.magnet, n, lambda i: (gpu_hub.densify(features, i, nf), legal[i]), actions, logp, targets, advantages,
                            clip=a.clip, alpha=a.alpha, epochs=a.epochs, batch=a.batch, dev=dev, ac=self.ac,
                            critic=critic, opt_c=self.opt_c, hide_from=a.oracle_from, aux=self.aux_loss(),
@@ -669,6 +671,8 @@ class Trainer:
             self.first_eval()
         self.play_net = copy.deepcopy(self.net).eval()   # the weights the games in flight are played with
         self.frozen = None   # the next games' weights, handed to the hub already (freeze)
+        self.sooner = os.environ.get("YOMI_START_SOONER") == "1"   # the next games start before this iteration's rows are decoded
+        self.cpu = CpuShare(self.hub.p.pid)
 
         pending = self.start_play(done + 1) if done < a.iters else None
         stage = ddspan.stage_name(a.out)
@@ -693,7 +697,7 @@ class Trainer:
         a = self.a
         last, evaluating = it == a.iters, it % a.eval_every == 0 or it == a.iters
         self.set_lr(it)
-        if not last and not evaluating:   # the update before is done, so these are the next games' weights: written while this iteration's games end
+        if self.sooner and not last and not evaluating:   # the update before is done, so these are the next games' weights: written while this iteration's games end
             self.frozen = self.freeze()
         with ddspan.span("train.wait_games", iteration=it):
             played = self.take_games(pending)
