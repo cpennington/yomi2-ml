@@ -1723,6 +1723,7 @@ The jobs wait until V has reached r6, so that they do not delay it.
 ### Hypothesis for 1228a-one-char-rook to 1228d-one-char-balbasbeta
 The gap U r22 minus T r22 is at least 0.04 lower (better for U) on the two attacked characters than on the other two, on average: training against such an exploiter protects its character, and the turns are worth their time. Refuted if the difference is under 0.015; between: a second seed. If U is lower than T by about the same on all four, U's gain is general (its opponent mix or its general exploiters) and single-character turns are not needed for it.
 Limits: one seed per run (new exploiters with other seeds differed by 0.00 to 0.01 on whole nets, probably more on one character), one start net.
+Result (2026-12-27): refuted. U minus T: Rook -0.006, Onimaru -0.076 (attacked); Persephone -0.053, BalBasBeta -0.045 (not). The attacked ones are 0.008 worse for U, not 0.04 better: U's gain is general. docs/results/2026-12-27-does-attacking-a-character-protect-it.md
 
 ## 2026-12-26: a strong-net group that does not shrink (python/elite.py --per-island, registry elite_per; no island uses it yet)
 Tags: elite set; investigation wider-elite; Cale: "Why is the strong-net group shrinking? Strong nets are strong nets"
