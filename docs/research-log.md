@@ -1764,6 +1764,31 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: what every exploiter of a single character does differently, worked out on the Mac
+Tags: python/looks.py, python/same_spot.py --json, python/loop_league.py queue_look, python/mac_run.py kind "look"; training itself does not change
+
+Cale: "How much would it slow down training to get interpretability results for each character-specific exploiter peak?" and "Could they be added too the Mac queue?". When an exploiter of one character hands over, the loop puts an analysis at the front of the Mac's queue: that exploiter against the general one it started from, both against the main playing the character. The odds of both at the same positions, then what the general one wins when the other makes its combat cards, all or only those of one situation (as 0418qg did for BalBasBeta). Six gems, copies of the nets as for the yardsticks. Results: `python python/looks.py show`, blobs data/full/exp/look-<island><round>-<character>.json.
+The loop waits for nothing and does not fail if the queue is not there; at most 12 analyses wait at once.
+
+### Hypothesis: the looks of the single-character exploiters
+1. The combat cards carry at least 70% of what an exploiter gained over the general one (89% for BalBasBeta).
+2. The overall mix moves little (under 0.1), the odds at the same positions much more (over 0.25): where, not how often.
+3. For characters that two of the loops attack, the kinds of cards that move most are the same in both. If not, the loops' mains have different weaknesses, which is what three loops are for.
+To be judged after a cycle of each loop (about 15 analyses); 3 needs at least three such characters.
+
+## 2026-12-27: speed: every small gain together (job 1229e-all-together)
+Tags: branch speed/all-together cac6bdc with engine-7b92ba1; not merged
+
+Cale: "If there were 5 changes that gave 3%, that could be 10% all together". Play and update are about equally long, so each change alone was held back by the other half. Together: one copy a batch each way (1229a), the next games before the rows are decoded (1227s), the magnet and the guesser's targets once per update (1229d; an epoch's small last minibatch now runs the magnet itself), the update's two threads at priority "highest" and the workers kept to 12 hardware threads (1229c).
+
+### Hypothesis for 1229e-all-together
+The same games and rows on the GPU, otherwise no speed run. Then a copy of U round 36's main stage with its elite list, 70 iterations, base, all, all, base, base, all: the iteration is 4 to 8 % shorter. The separate gains add up to 4 to 5 %; more would mean that shortening both halves pays off. Passes if it is at least 2 % shorter and every "all" arm is faster than every base arm; then the thread and worker settings move from the test wrapper into the trainer, with tests, before a merge. Refuted under 2 %.
+1229e gave no verdict (2026-12-27): a game started at 12:46, so base-2 never ran and all-2 (2.263 s) ended while the game was loading. The other arms: base 2.105 and 2.038 s, all 2.101 and 1.892 s. The same games and rows: yes.
+
+### Hypothesis for 1229e2-all-together
+The same job again, all six arms new, with the same prediction and the same rule. The arms of 1229e do not count, whichever way they point. If a game interrupts it again, only complete undisturbed sets of three pairs are judged.
+Result (2026-12-27): held, 5.4 % shorter: 1.944, 1.970, 1.956 s an iteration against 2.029, 2.066, 2.106, every arm faster than every base arm. The update beside play took 1.610, 1.598, 1.638 s against 1.876, 1.863, 1.863. More than the separate gains promised at the low end (4 to 5 %), so shortening both halves does pay. Next: the thread and worker settings move into the trainer, with tests, then a merge with a new engine.
+
 ## 2026-12-27: speed: the magnet and the guesser's targets once per update (job 1229d-update-once)
 Tags: branch speed/update-once 3d33c5b (ppo_update.py once, aux_losses.py store and pick, YOMI_UPDATE_ONCE, off by default); not merged
 
@@ -1879,6 +1904,7 @@ U trains alone until about V round 6, when W and X join it. U r30 is its newest 
 
 ### Hypothesis for eh-u30
 From E r25 and F r25, seed 1, the mean win rate of the last 500 iterations is within 0.015 of the 0.463 against U r16: the loop alone stays where it is, also with exploiters that attack one character in turn and with eight gems. If it is 0.02 or more lower, the loop alone still makes progress, and the three loops must beat that pace and not only this baseline. The run from J r46 has no earlier run to compare with; it is the baseline for the same start later.
+Result (2026-12-27): between the two bars. 0.466 from E r25 and 0.423 from F r25, mean 0.445 against 0.463 for U r16: 0.019 lower, more than the 0.015 for "stays where it is" and just under the 0.02 for progress. One seed each, so at best a small gain in fourteen rounds. From J r46 0.429, the baseline for later. docs/results/2026-12-27-new-exploiters-against-u-round-30.md
 
 ### Hypothesis for eh-u30-from-u30-s1 and eh-u16-from-u16-s1
 Cale: "If we've seen holes open up that become exploitable, how can we possible measure for general exploitability?" A win rate below half, as from E, F and J, shows no exploit at all: U against itself is at half. A copy of the target starts at half, so whatever it wins above that is a real lower bound on what can be won against the net. The same 3,000 iterations, seed 1, six gems, from a copy of the target.

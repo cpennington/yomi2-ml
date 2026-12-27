@@ -217,6 +217,8 @@ def main(argv=None):
             hist = [win]   # no snapshot yet: the pool gets the exploiter as it is when it hands over
         elif win >= loop_rule.GOAL:
             shutil.copy(cur, os.path.join(out, "snapshot.pt")); hist = [win]   # the main's turn: its run starts here
+            if char is not None and general:
+                queue_look(a.out, r, names[char], general, cur, a.init)
         else:
             hist = hist + [win]
         turns += 1; save(); yomidb.record_exploit(a.out, r, "reader", win)
@@ -247,6 +249,17 @@ def main(argv=None):
     fmt = lambda x: "-" if x is None else f"{x:.3f}"
     print(f"round {r}: main trained {row['loop_main_iters']} iterations; the exploiter won {fmt(before)} before, {fmt(win)} after; {row.get('loop_main_open')} exploiters still win against it  "
           f"[{row['round_seconds'] / 60:.0f} min]", flush=True)
+
+
+def queue_look(*job):
+    """What does the exploiter do differently, and what is that worth? The Mac works it out (python/looks.py; Cale, 2026-12-27). Training never waits for that or fails with it.
+    A process of its own: an import would pin looks.py and all it needs with the trainer."""
+    import subprocess
+    try:
+        p = subprocess.run([sys.executable, os.path.join("python", "looks.py"), "add", *map(str, job)], capture_output=True, text=True, timeout=120)
+        print(((p.stdout + p.stderr).strip().splitlines() or ["looks.py said nothing"])[-1], flush=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"no analysis queued: {e}", flush=True)
 
 
 def char_names():

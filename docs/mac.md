@@ -63,6 +63,9 @@ between jobs, checks each net's hash, and keeps a copy in `jobs/`, so it goes on
 begun still finishes. A failed job sends its log and is not tried again until the next start; the others go on. Only a running job keeps the Mac awake.
 `bash run.sh train --hours 8` runs the same queue and stops when it is empty or the time is up.
 
+The queue also holds analyses (`"kind": "look"`, python/looks.py): python/same_spot.py on two exploiters of a loop, minutes instead of hours, put first by the
+loops themselves. An analysis that is cut off starts again. `collect` stores the result in the run database only; `python python/looks.py show` prints it.
+
 Results copy themselves to the desktop's shared folder when it is connected (`/Volumes/mac-results`, python/mac_share.py); `bash run.sh send` copies
 what is missing later. On the desktop that folder is `mac-results`, outside the repo.
 

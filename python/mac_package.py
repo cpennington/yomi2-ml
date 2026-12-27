@@ -14,7 +14,7 @@ import argparse, json, os, shutil, subprocess, sys, tempfile
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.environ.get("YOMI_ROOT") or CODE   # where data/ is
 NETS = os.environ.get("YOMI_NETS") or ROOT   # where the nets are, if elsewhere (a copy of the repo without them)
-PY = ["full_stream", "speedtest", "mac_run", "mac_update", "mac_tune"]   # and what they import (pinned.closure)
+PY = ["full_stream", "speedtest", "mac_run", "mac_update", "mac_tune", "same_spot"]   # and what they import (pinned.closure)
 SETS = {"rand": "--games 300", "ai": "--games 40 --ai --seed 5001", "fastai": "--games 60 --ai --fastai --seed 7001"}   # as in speedtest.engine_checks
 
 

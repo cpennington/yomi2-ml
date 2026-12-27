@@ -1,13 +1,14 @@
 """Two exploiters of one target in the same positions: where do they choose differently, and which of those choices win? (2026-12-25, Cale: "let's do that position by position comparison", BalBasBeta)
 
-  python python/same_spot.py --out NAME --char BalBasBeta old=path new=path target=path [before=path] [--games 4096] [--arm-games 8192]
+  python python/same_spot.py --out NAME --char BalBasBeta old=path new=path target=path [before=path] [--games 4096] [--arm-games 8192] [--json FILE]
 
+python/looks.py queues it on the Mac for every exploiter of a single character: old is then the general exploiter it started from.
 1. Positions: old and new each play the target, which always has the character; at every combat card either picks, the odds of old, new and target are read at that same position
    (python/card_habits.py's kinds): the mix, the odds moved between old and new, by situation and by their own character.
 2. Worth: old plays the target and new makes only its combat cards, or only those of one situation (python/swap_test.py's situation_arms). The gain is over old alone on the same deals.
    Two arms take a fifth of old's high blocks and dodges away (hub option thin): if that brings the gain, it is the mix; if not, it is which positions they are played in.
 3. With before (the target's net at the time old beat it): the same two steps for the target's own seat against old, target against before. What did the target change?
-Stored as the blob data/full/exp/NAME.json. Env as python/swap_test.py, with an engine that has the hub's "thin"."""
+Stored as the blob data/full/exp/NAME.json, or with --json in that file once everything is measured (the Mac has no run database). Env as python/swap_test.py, with an engine that has the hub's "thin"."""
 import argparse, json, os, sys
 import numpy as np
 
@@ -30,7 +31,7 @@ def by_group(x, d, group, names, least=100):
     return sorted(out, key=lambda r: -r[2])
 
 
-def positions(nets, plays, char, games, me_has):
+def positions(nets, plays, char, games, me_has, workers=24):
     """Combat-card positions with the odds by kind of all nets {name: path}. plays: [(who acts, against whom)]; me_has: the acting side has the character, else the other side.
     Returns (own character, other's character, game, situations, {name: odds})."""
     import torch
@@ -39,13 +40,14 @@ def positions(nets, plays, char, games, me_has):
     from nets import load_net
     from act_head import read_table
     from card_habits import openers
-    dev = torch.device("cuda"); os.environ.setdefault("YOMI_HUB_LISTEN", "off")
+    from ppo_update import pick_device
+    dev = pick_device(); os.environ.setdefault("YOMI_HUB_LISTEN", "off")
     ph = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json")))["phases"]; T = read_table().numpy(); hub = Hub(); parts = []
     try:
         N = {k: load_net(p, hub.F, hub.A, dev) for k, p in nets.items()}
         for i, (a, b) in enumerate(plays):
             for s in (0, 1):
-                first = SEED + 1_000_000 * (2 * i + s); specs, _ = split([("net", "net", games, first, 1.0)], 24)
+                first = SEED + 1_000_000 * (2 * i + s); specs, _ = split([("net", "net", games, first, 1.0)], workers)
                 specs = [sp + (0.0, 0, force(s if me_has else 1 - s, char)) for sp in specs]
                 _, rows = hub.play(N[a], specs, [s] * len(specs), [nets[b]] * len(specs), record=True, dense=False, seed=first)
                 c, o, key, S, *p = openers(rows, hub.F, ph, list(N.values()), T, dev)
@@ -72,11 +74,11 @@ def contrast(P, new, old, also, names, me_has):
     return dict(rows=len(game), kinds=KINDS, mix={k: v[0].tolist() for k, v in m.items()}, change=d[0].tolist(), change_se=d[1].tolist(), situations=sit, by_char=G)
 
 
-def worth(me, opp, new, char, me_has, games, thin=True):
+def worth(me, opp, new, char, me_has, games, thin=True, workers=24):
     """Prints and returns the arms: me against opp, new making some of me's choices. All arms play the same deals."""
     import hub_eval
     from swap_test import arms, situation_arms, gain
-    ph = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json")))["phases"]; ev = hub_eval.HubEval(); out, base = [], None
+    ph = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json")))["phases"]; ev = hub_eval.HubEval(workers); out, base = [], None
     A = [("none", None, None), ("all", ([], False, []), None)] + [(k, v, None) for k, v in situation_arms(ph).items()]
     if thin:
         from act_head import read_table
@@ -98,19 +100,24 @@ def worth(me, opp, new, char, me_has, games, thin=True):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("nets", nargs="+", help="old=, new=, target= and optionally before="); ap.add_argument("--out", required=True); ap.add_argument("--char", required=True)
-    ap.add_argument("--games", type=int, default=4096, help="recorded games a seat and pair"); ap.add_argument("--arm-games", type=int, default=8192, help="games a seat and arm"); a = ap.parse_args()
-    from dashboard import vocab_names
-    from yomi.db import put_blob
-    n = dict(x.split("=", 1) for x in a.nets); names = vocab_names(os.path.join(HERE, "..", "data"))[0]; c = names.index(a.char); res = dict(nets=n, char=a.char)
+    ap.add_argument("--games", type=int, default=4096, help="recorded games a seat and pair"); ap.add_argument("--arm-games", type=int, default=8192, help="games a seat and arm")
+    ap.add_argument("--json", metavar="FILE", help="the result goes here, not to the run database"); ap.add_argument("--workers", type=int, default=24, help="game workers"); a = ap.parse_args()
+    n = dict(x.split("=", 1) for x in a.nets); names = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json"), encoding="utf-8"))["characters"]; c = names.index(a.char); res = dict(nets=n, char=a.char)
     def save():
-        put_blob(f"data/full/exp/{a.out}.json", res)
+        if not a.json:
+            from yomi.db import put_blob
+            put_blob(f"data/full/exp/{a.out}.json", res)
     print(f"== the exploiters' cards against the target as {a.char}")
-    res["exploiters"] = contrast(positions({k: n[k] for k in ("old", "new", "target")}, [("old", "target"), ("new", "target")], c, a.games, False), "new", "old", "target", names, False); save()
-    print("== old against the target, new making some of its choices"); res["worth"] = worth(n["old"], n["target"], n["new"], c, False, a.arm_games); save()
+    res["exploiters"] = contrast(positions({k: n[k] for k in ("old", "new", "target")}, [("old", "target"), ("new", "target")], c, a.games, False, a.workers), "new", "old", "target", names, False); save()
+    print("== old against the target, new making some of its choices"); res["worth"] = worth(n["old"], n["target"], n["new"], c, False, a.arm_games, workers=a.workers); save()
     if "before" in n:
         print(f"== the target's own cards as {a.char} against old: now (target) and when old beat it (before)")
-        res["target"] = contrast(positions({k: n[k] for k in ("before", "target", "old")}, [("target", "old"), ("before", "old")], c, a.games, True), "target", "before", "target", names, True); save()
-        print("== before against old, target making some of its choices"); res["target_worth"] = worth(n["before"], n["old"], n["target"], c, True, a.arm_games, thin=False); save()
+        res["target"] = contrast(positions({k: n[k] for k in ("before", "target", "old")}, [("target", "old"), ("before", "old")], c, a.games, True, a.workers), "target", "before", "target", names, True); save()
+        print("== before against old, target making some of its choices"); res["target_worth"] = worth(n["before"], n["old"], n["target"], c, True, a.arm_games, thin=False, workers=a.workers); save()
+    if a.json:
+        with open(a.json + ".part", "w", encoding="utf-8") as f:
+            json.dump(res, f)
+        os.replace(a.json + ".part", a.json)
 
 
 if __name__ == "__main__":
