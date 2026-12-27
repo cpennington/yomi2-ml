@@ -50,6 +50,10 @@ done
 [ $fails = 0 ] || { echo "builds failed; stopping"; exit 1; }
 cmp -s $T/bin-src/YomiRulesAssembly.dll $T/bin-dll/YomiRulesAssembly.dll && bad "the two builds have the same rules assembly"
 
+# The rest needs only the builds: four parts at the same time, each with its own output, printed in order when all have ended (2026-12-26).
+part() { local part=$1; shift; ( fails=0; "$@"; echo $fails > $T/part-$part.fails ) > $T/part-$part.out 2>&1 & }
+
+digests() {
 step "enginebench digests: source engine vs DLL"
 sets=("rand:--games 1000" "ai:--games 150 --ai --seed 5001" "fastai:--games 150 --ai --fastai --seed 7001")
 [ -n "$QUICK" ] || sets+=("undo:--games 300 --undo --seed 9001")
@@ -60,6 +64,9 @@ for s in "${sets[@]}"; do
   else bad "$n: digests differ ($(diff $T/src-$n.txt $T/dll-$n.txt | grep -c '^<') games; files $TM/src-$n.txt $TM/dll-$n.txt)"; fi
 done
 
+}
+
+ai_encoder_replay() {
 step "aicheck: ported Hard AI vs the engine's own"
 games=200; [ -n "$QUICK" ] && games=60
 for b in src dll; do
@@ -83,6 +90,9 @@ if [ -f "$REPLAY" ]; then
   else bad "replaycheck: source '$rs', DLL '$rd' (need the same, at least $REPLAY_MIN)"; fi
 else echo "   skipped: no $REPLAY"; fi
 
+}
+
+gpu_checks() {
 step "ppo_update_check: the update vs the reference loop"
 if $PY $CODE/python/ppo_update_check.py > $T/ppo.log 2>&1 && grep -q "ALL IDENTICAL" $T/ppo.log; then ok "all paths identical"
 else bad "ppo_update_check (log $TM/ppo.log)"; tail -5 $T/ppo.log; fi
@@ -91,9 +101,21 @@ step "nets_check: hub network vs nets.Net"
 if YOMI_SPEED_INPUTS=1 YOMI_EXE=$TM/bin-src/Yomi.Headless.exe $PY $CODE/python/nets_check.py --init $NET > $T/nets.log 2>&1 && grep -q PASS $T/nets.log; then ok "logits and value agree"
 else bad "nets_check (log $TM/nets.log)"; tail -5 $T/nets.log; fi
 
+}
+
+python_tests() {
 step "tests/: the python tests (tests/run_all.py), among them the dashboard card against the planner"
 if $PY $CODE/tests/run_all.py > $T/tests.log 2>&1; then ok "$(grep -c '^ok' $T/tests.log) tests"
 else bad "tests (log $TM/tests.log)"; grep -A8 "^FAIL" $T/tests.log | head -20; fi
+
+}
+
+part 1 digests; part 2 ai_encoder_replay; part 3 gpu_checks; part 4 python_tests
+wait
+for n in 1 2 3 4; do
+  cat $T/part-$n.out; f=$(cat $T/part-$n.fails 2>/dev/null)
+  if [ -n "$f" ]; then fails=$((fails + f)); else bad "part $n stopped before its end"; fi
+done
 
 if [ -n "$SMOKE" ]; then
   step "smoke test: one league round at toy sizes on this tree's pinned files"

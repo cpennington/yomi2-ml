@@ -1633,7 +1633,7 @@ Result (2026-12-26): held. New 2.45 and 2.32 s an iteration, old 2.89 and 2.51 (
 ## 2026-12-26: the league script finds the PAUSE file from the repo's folder
 Tags: python/league_two_pop.py, tests/test_league_pause.py; branch tidy/league-pause
 
-The league script now looks for data/full/PAUSE under YOMI_ROOT, not under the folder it was started from. Nothing changes for the supervisor, which starts it in the repo; a league started from another folder now also waits while a game runs. No effect on what is trained.
+The league script looked for data/full/PAUSE beside its own folder. The supervisor runs it from a pinned copy (data/code/<hash>), where that file never exists, so a stage started during a pause loaded its nets on the GPU and only the trainer then held. It now looks in the repo (YOMI_ROOT) and waits before it starts the stage. Nothing changes in what is trained.
 
 ## 2026-12-26: speed: the update's forward passes through torch.compile (job 1227h-compile-update)
 Tags: branch speed/compile-update (YOMI_COMPILE=1, off by default); python/ppo_update.py, compile_check.py; triton-windows in the venv; not merged
@@ -1643,6 +1643,10 @@ torch.compile fuses the small operations of the policy, critic and magnet passes
 ### Hypothesis for 1227h-compile-update
 The check passes (logits within 0.05, gradients within 2 %). update_seconds drops 10 to 20 % (about 0.2 to 0.4 s), and the iteration by the part of that where the update is the longer half. Refuted if the check fails or the compiled update is not at least 5 % faster than both eager arms; then the change is dropped.
 Two paths need care with a compiled net: the dormant-unit measure hooks into the policy's forward (a net with a hook now runs uncompiled), and the hand guesser reads the last hidden layer (compared in compile_check.py). Both also have a test on the branch.
+Result (2026-12-26): refuted by the check. Compiled and eager differed by up to 1.78 in the logits and 14 % in a gradient (limits 0.05 and 2 %), on random rows with random adapter weights. The compiled update was 7 to 11 % faster (2.60 and 2.70 s against 2.91 and 2.91). Not merged. docs/results/2026-12-26-compiled-update.md
+
+### Hypothesis for 1227i-compile-vs-fp32
+Bf16 itself rounds, so eager bf16 is also some way from the exact result, and 1227h did not say which of the two was further off. On 4,096 rows recorded with U r27 and its own adapters, compiled bf16 is no further from fp32 than 1.5 times eager bf16's distance on every measure (KL of the policy with a floor of 1e-4, value, last hidden layer, gradients), and it repeats exactly. Refuted if compiled is further than that; then the change is dropped. If it holds, a merge still needs a new prediction, a new speed run and Cale's word.
 
 ## 2026-12-26: three loops of different families that train with each other (islands W and X beside U; built, not switched on)
 Tags: registry.py peers, W, X; supervisor.py; investigation three-loops; Cale: "it might be useful to have 2 or 3 islands each doing the training loop, to give more variety in opponents"

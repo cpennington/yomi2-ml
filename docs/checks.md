@@ -1,6 +1,6 @@
 # Checks: the merge gate
 
-    bash scripts/check.sh            # about 1.5 min: every fast equivalence check
+    bash scripts/check.sh            # about 2.5 min: every fast equivalence check; after the builds, four parts at the same time
     bash scripts/check.sh --smoke    # plus the league smoke test (about 10 more minutes, GPU)
     bash scripts/check.sh --quick    # fewer games in the engine and AI checks
 

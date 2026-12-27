@@ -9,11 +9,17 @@ def test_dashboard_card_equals_planner_status():
     import dash_islands, dashboard
     from yomi import planner
     planner.SOURCE = "db"
-    dash_islands._settled[:] = [0.0, None]
-    card = {c["island"]: c for c in dashboard.settledness()}
+    for _ in range(3):   # read the planner before and after the card: training may finish a round in between, then all are read again
+        status = {i: planner.status(i) for i in planner.ISL}
+        dash_islands._settled[:] = [0.0, None]
+        card = {c["island"]: c for c in dashboard.settledness()}
+        if status == {i: planner.status(i) for i in planner.ISL}:
+            break
+    else:
+        raise AssertionError("the planner's status changed during each of three reads")
     assert set(card) == set(planner.ISL)
     for i in planner.ISL:
-        s = planner.status(i)
+        s = status[i]
         c = card[i]
         assert (c["score"], c["settled"], c["rounds"]) == (s["score"], s["settled"], s["rounds"]), i
         h = s["history"].get(s["last_round"], {})
