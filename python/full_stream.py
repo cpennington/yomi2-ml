@@ -119,7 +119,7 @@ class Trainer:
         if not a.hub:
             raise SystemExit("full_stream.py plays through the hub: pass --hub")
         check_opp_char(a)
-        self.hub = gpu_hub.Hub(workdir=os.path.join(a.out, "_hub"), inproc=True)
+        self.hub = gpu_hub.Hub(workdir=os.path.join(a.out, "_hub"), inproc=True, watchdog=600)
         self.NF, self.NA = self.hub.F, self.hub.A   # the encoder's feature and action counts
         self._setup_nets()
         self.ema = Ema(self.net, a.ema) if a.ema > 0 else None
