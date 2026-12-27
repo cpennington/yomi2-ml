@@ -1653,6 +1653,7 @@ Result (2026-12-26): the games and rows were the same in all seven requests. The
 
 ### Hypothesis for 1227m-hub-tidy-again
 The first run of a job tends to be the odd one, so the same stage runs again in the order new, old, old, new. Over all eight runs the new hub's mean iteration is less than 2 % above the old one's; then it is merged. Otherwise the hub's profile is searched for the cause first.
+Result (2026-12-26): not met. Old 2.829, 2.959, 2.806, 2.831 s; new 2.983, 2.984, 2.895, 2.826 s; means 2.856 and 2.922, the new hub 2.3 % slower. The arms overlap, so it may be chance, but the limit was 2 %: not merged, the profile comes first. The games are the same (1227j).
 
 ## 2026-12-26: the league script finds the PAUSE file from the repo's folder
 Tags: python/league_two_pop.py, tests/test_league_pause.py; branch tidy/league-pause
