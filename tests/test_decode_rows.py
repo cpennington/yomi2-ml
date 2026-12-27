@@ -1,0 +1,41 @@
+"""python/hub.py decode_rows: the sparse and the dense form agree with the bytes, the float16 values are NumPy's, and
+nothing returned shares the buffer's memory (the hub writes over it on its next call)."""
+import os, struct, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(HERE), "python"))
+import numpy as np
+import torch
+import hub
+
+
+def rows(n=300, nf=50, na=20):
+    r = np.random.default_rng(3); nnz = r.integers(1, 12, n).astype("<i4"); tot = int(nnz.sum())
+    col = np.concatenate([np.sort(r.choice(nf, k, replace=False)) for k in nnz]).astype("<u2")
+    val = r.normal(size=tot).astype("<f4"); val[:6] = [1e9, -1e9, 65519.9, 1e-7, 6e-8, -0.0]   # past float16's range and below its normal numbers
+    parts = [np.arange(n, dtype="<i8"), r.integers(0, 2, n).astype("<i4"), r.integers(0, na, n).astype("<i4"), r.normal(size=n).astype("<f4"),
+             r.normal(size=n).astype("<f4"), nnz, col, val, r.integers(0, 256, (n, (na + 7) // 8)).astype("u1")]
+    return n, nf, na, parts, struct.pack("<3i", n, nf, na) + b"".join(p.tobytes() for p in parts)
+
+
+def test_every_array_is_the_buffers():
+    n, nf, na, (key, actor, act, lp, v, nnz, col, val, mask), b = rows()
+    with np.errstate(over="ignore"):
+        half = val.astype(np.float16)
+    out = hub.decode_rows(b, "cpu", False); ptr, c, x = out["fs"]
+    assert np.array_equal(ptr.numpy(), np.concatenate([[0], np.cumsum(nnz)])) and c.dtype == torch.int32 and np.array_equal(c.numpy(), col)
+    assert x.dtype == torch.float16 and np.array_equal(x.numpy().view("u2"), half.view("u2"))
+    assert np.array_equal(out["m"].numpy(), np.unpackbits(mask, axis=1)[:, :na].astype(bool))
+    for k, a in (("key", key), ("actor", actor), ("a", act), ("lp", lp), ("v", v)):
+        assert np.array_equal(np.asarray(out[k]), a), k
+    dense = np.zeros((n, nf), np.float16); dense[np.repeat(np.arange(n), nnz), col] = half
+    assert np.array_equal(hub.decode_rows(b, "cpu")["f"].numpy(), dense)
+
+
+def test_nothing_shares_the_buffer():
+    *_, b = rows(); buf = bytearray(b)
+    for dense in (False, True):
+        buf[:] = b; out = hub.decode_rows(buf, "cpu", dense)
+        flat = [t for v in out.values() for t in (v if isinstance(v, tuple) else (v,)) if hasattr(t, "shape")]
+        before = [np.array(t) for t in flat]
+        buf[12:] = bytes(len(buf) - 12)
+        assert all(np.array_equal(x, np.array(t), equal_nan=True) for x, t in zip(before, flat))
