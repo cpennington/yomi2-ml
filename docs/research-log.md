@@ -1744,6 +1744,16 @@ Result (2026-12-26): refuted. 0.503 and 0.463 against the copy (mean 0.483), 0.4
 Makes the tables for 1227b, no hypothesis of its own.
 2026-12-26: 3,971 positions to learn from and 397 unseen, 86 minutes. It did not wait while a game was played and was held by hand; the solver (OpenerGame.Clock) and opener_train.py now wait for data/full/PAUSE themselves.
 
+## 2026-12-26: does loop U forget old exploits, or go round in a circle? (Cale; job 1227ja-loop-memory)
+Tags: python/exploit_memory.py (new: x@4 lets the mains play only character 4), data/full/cut6/exabU (six-gem copies); no change to any island
+
+Cale: "The main concern would be that if we're forgetting old exploits (and thus getting stuck in a loop)". The training games already answer half: against all 16 exploiters of its own line (T r1 to r8, U r1 to r27) U's win rate rises round after round and never falls back by more than 0.02 (for example 0.44 at round 7 to 0.68 at round 30). But those stay in its pool and are practised. Two things are open: exploiters it never practised against, and whether the weakness a new exploiter finds was there before or was opened by the training since. In island D the later exploiters lost 77 % to round 5 and beat round 30 to 41 (2026-12-22).
+
+The job plays U's mains of rounds 0 (T r8) to 30 against its seven own exploiters, the three with one character also against mains that play only that character, and four that never joined the pool (trained against U r7 and U r16 from E r25 and F r25). Six gems, 1,024 games a pair, standard error 0.016.
+
+### Hypothesis for 1227ja-loop-memory
+No forgetting: against no exploiter does the mean of rounds 26 to 30 lie 0.04 or more below the best mean of five neighbouring rounds before. Going round: against the exploiters of rounds 14, 19, 23 and 27, the mains of rounds 0 to 5 do no better than the main each was trained against. If they do at least 0.05 better against two or more of them, although they are the weaker nets, the loop opens new weaknesses while it closes old ones, and more rounds of the same will not end it.
+
 ## 2026-12-26: new exploiters against U round 30, the baseline for the three loops
 Tags: python/mac_queue.py, runs eh-u30-from-e-s1, eh-u30-from-f-s1 and eh-u30-from-j-s1 on the Mac; no change to any island
 
