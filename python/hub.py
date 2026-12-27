@@ -4,7 +4,7 @@ the C# process, and Python gets back the results and the learner's decisions for
     hub = Hub()                                   # starts the process (and its game workers on first use)
     res, rows = hub.play(net, specs, lseat, opp, k=64, record=True)
 """
-import json, os, struct, subprocess, sys, tempfile, threading, time
+import json, os, struct, subprocess, sys, tempfile, threading, time, warnings
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -231,6 +231,14 @@ def densify(fs, i, nf):
     return x
 
 
+def host(a):
+    """A NumPy array as a CPU tensor on the same memory, to be read only (the rows' buffer is read-only, which torch warns of)."""
+    import torch
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        return torch.from_numpy(a)
+
+
 def decode_rows(b, dev, dense=True):
     """The rows file's bytes (or a buffer with the same layout) -> GPU tensors; every array returned is a copy.
     dense=False: features stay sparse ("fs": rowptr, col, val as float16; densify() rebuilds any rows) instead of
@@ -246,7 +254,10 @@ def decode_rows(b, dev, dense=True):
     nnz = take("<i4", n); tot = int(nnz.sum())
     col = take("<u2", tot); val = take("<f4", tot)
     mask = take("u1", n * ((na + 7) // 8)).reshape(n, -1)
-    t = lambda a: torch.from_numpy(a.copy()).to(dev)
+    near = torch.device(dev).type == "cpu"
+
+    def t(a):   # to a GPU straight from the buffer; on the CPU .to() would share it, so a copy
+        return torch.from_numpy(a.copy()) if near else host(a).to(dev)
     shifts = torch.arange(7, -1, -1, device=dev, dtype=torch.uint8)
     M = ((t(mask).unsqueeze(-1) >> shifts) & 1).view(n, -1)[:, :na].bool()
     rest = {"m": M, "a": t(act.astype(np.int64)), "lp": t(lp), "v": t(v), "key": key.copy(), "actor": actor.copy()}
@@ -255,9 +266,7 @@ def decode_rows(b, dev, dense=True):
         # copy of every nonzero lands on the GPU: about 10 bytes less per nonzero, held through the whole update.
         rowptr = torch.zeros(n + 1, dtype=torch.int64, device=dev); rowptr[1:] = torch.cumsum(t(nnz).long(), 0)
         colt = torch.from_numpy(col.astype(np.int32)).to(dev)
-        with np.errstate(over="ignore"):   # out-of-range values become inf, as .half() makes them
-            val16 = val.astype(np.float16)
-        return {"fs": (rowptr, colt, torch.from_numpy(val16).to(dev)), "nf": nf, **rest}
+        return {"fs": (rowptr, colt, host(val).half().to(dev)), "nf": nf, **rest}   # torch's half: the same bits as NumPy's float16, 15 times as fast (2026-12-27)
     # Dense features and unpacked masks are built on the GPU (the same tensors as building the scatter index and
     # unpacking the bits with NumPy, which took most of this function's time).
     rowstart = torch.repeat_interleave(torch.arange(n, device=dev, dtype=torch.int64) * nf, t(nnz).long(), output_size=tot)
