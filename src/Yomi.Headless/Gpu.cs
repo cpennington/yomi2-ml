@@ -528,9 +528,6 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         return (float*)hOut;
     }
 
-    /// <summary>Forward n rows already on the GPU: row j is row idx[j] of a CSR batch (int rowptr, uint16 col, float
-    /// val), with features at or past limit dropped (limit 0: none). Returns the device output, n x (na + 1), which
-    /// stays on the GPU (see HubBatch.Sample).</summary>
     /// <summary>Send this net's work (and its ensemble members') to stream s with cuBLAS handle b from now on.</summary>
     public void Use(IntPtr s, IntPtr b)
     {
@@ -538,6 +535,9 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         if (Extra != null) foreach (GpuMlp m in Extra) m.Use(s, b);
     }
 
+    /// <summary>Forward n rows already on the GPU: row j is row idx[j] of a CSR batch (int rowptr, uint16 col, float
+    /// val), with features at or past limit dropped (limit 0: none). Returns the device output, n x (na + 1), which
+    /// stays on the GPU (see HubBatch.Sample).</summary>
     public IntPtr EnqueueGather(int n, IntPtr rowptr, IntPtr col16, IntPtr val, IntPtr idx, int limit)
     {
         if (n > maxRows) throw new ArgumentException("too many rows");
