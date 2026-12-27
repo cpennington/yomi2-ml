@@ -1764,6 +1764,14 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: speed: the magnet and the guesser's targets once per update (job 1229d-update-once)
+Tags: branch speed/update-once 3d33c5b (ppo_update.py once, aux_losses.py store and pick, YOMI_UPDATE_ONCE, off by default); not merged
+
+An update step makes about 370 launches (1229b); by a count on the CPU about 70 of them do work that is the same in both epochs: the magnet's pass, as it does not change during an update, and the targets of the hand guesser. Worked out once for all rows before the first epoch, each minibatch only looks them up.
+
+### Hypothesis for 1229d-update-once
+The job first compares, on real rows in bf16: the targets must be the same bits, and the magnet's log-probabilities may differ from today's by no more than today's own do with another batch size, otherwise no speed run. Then a copy of U round 36's main stage with its elite list, 70 iterations, base, once, once, base, base, once: the update beside play is 0.1 to 0.3 s shorter and the iteration 2 to 4 % shorter. Merged only if the iteration is at least 2 % shorter and every once arm is faster than every base arm. Otherwise the speed work on the update ends here.
+
 ## 2026-12-27: exploiters train until they level off (loops U, W, X)
 Tags: python/loop_rule.py LEVEL, CHAR_LEVEL, levelled; python/loop_league.py; from each loop's next exploiter run on
 
