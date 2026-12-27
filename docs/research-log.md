@@ -1741,6 +1741,14 @@ Result (2026-12-26): refuted. 0.503 and 0.463 against the copy (mean 0.483), 0.4
 Makes the tables for 1227b, no hypothesis of its own.
 2026-12-26: 3,971 positions to learn from and 397 unseen, 86 minutes. It did not wait while a game was played and was held by hand; the solver (OpenerGame.Clock) and opener_train.py now wait for data/full/PAUSE themselves.
 
+## 2026-12-26: new exploiters against U round 30, the baseline for the three loops
+Tags: python/mac_queue.py, runs eh-u30-from-e-s1, eh-u30-from-f-s1 and eh-u30-from-j-s1 on the Mac; no change to any island
+
+U trains alone until about V round 6, when W and X join it. U r30 is its newest main now and stands in for "U at the switch". A few more turns of U alone come between; nine rounds of that changed the measure by 0.007 at most. If the main trains more than 1,000 iterations between round 30 and the switch, the net at the switch gets one run from E r25 as a check. U r30 is played from a copy without the six columns of Orange and Diamond (data/full/cut6/U-r30.pt). J r46 is a start of a family that none of the three loops belongs to.
+
+### Hypothesis for eh-u30
+From E r25 and F r25, seed 1, the mean win rate of the last 500 iterations is within 0.015 of the 0.463 against U r16: the loop alone stays where it is, also with exploiters that attack one character in turn and with eight gems. If it is 0.02 or more lower, the loop alone still makes progress, and the three loops must beat that pace and not only this baseline. The run from J r46 has no earlier run to compare with; it is the baseline for the same start later.
+
 ## 2026-12-26: does the one-combat measure see it when a loop stops getting harder to exploit?
 Tags: python/mac_queue.py, runs eh-u16-from-e-s1 and eh-u16-from-f-s1 on the Mac; no change to any island
 
