@@ -257,9 +257,11 @@ extern ""C"" __global__ void scatter(const int* rowptr, const int* col, const fl
     int r = blockIdx.x; if (r >= n) return;
     for (int i = rowptr[r] + threadIdx.x; i < rowptr[r + 1]; i += blockDim.x) x[(long long)r * nf + col[i]] = val[i];
 }
-extern ""C"" __global__ void gather(const int* rowptr, const unsigned short* col, const float* val, const int* idx, float* x,
+extern ""C"" __global__ void gather(const int* rowptr, const unsigned char* block, const int* idx, float* x,
                                    int n, int nf, int limit) {
     int j = blockIdx.x; if (j >= n) return; int g = idx[j]; if (g < 0) return;   // padding row
+    const long long* off = (const long long*)block;   // where this batch's columns and values are (HubBatch)
+    const unsigned short* col = (const unsigned short*)(block + off[0]); const float* val = (const float*)(block + off[1]);
     for (int i = rowptr[g] + threadIdx.x; i < rowptr[g + 1]; i += blockDim.x) {
         int c = col[i]; if (limit > 0 && c >= limit) continue;
         x[(long long)j * nf + c] = val[i];
@@ -552,16 +554,17 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         if (Extra != null) foreach (GpuMlp m in Extra) m.Use(s, b);
     }
 
-    /// <summary>Forward n rows already on the GPU: row j is row idx[j] of a CSR batch (int rowptr, uint16 col, float
-    /// val), with features at or past limit dropped (limit 0: none). Returns the device output, n x (na + 1), which
+    /// <summary>Forward n rows already on the GPU: row j is row idx[j] of a CSR batch (int rowptr; uint16
+    /// columns and float values at the places in block its first two numbers say, see HubBatch), with features at or past
+    /// limit dropped (limit 0: none). Returns the device output, n x (na + 1), which
     /// stays on the GPU (see HubBatch.Sample).</summary>
-    public IntPtr EnqueueGather(int n, IntPtr rowptr, IntPtr col16, IntPtr val, IntPtr idx, int limit)
+    public IntPtr EnqueueGather(int n, IntPtr rowptr, IntPtr block, IntPtr idx, int limit)
     {
         if (n > maxRows) throw new ArgumentException("too many rows");
         Cuda.Memset(dX, 4L * n * nf, stream);
-        IntPtr a0 = rowptr, a1 = col16, a2 = val, a3 = idx, a4 = dX; int a5 = n, a6 = nf, a7 = limit;
+        IntPtr a0 = rowptr, a1 = block, a2 = idx, a3 = dX; int a4 = n, a5 = nf, a6 = limit;
         Cuda.Launch(fGather, (uint)n, 64, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3), (IntPtr)(&a4),
-                    (IntPtr)(&a5), (IntPtr)(&a6), (IntPtr)(&a7));
+                    (IntPtr)(&a5), (IntPtr)(&a6));
         IntPtr x = Body(n);
         Cuda.Linear(blas, x, head, dOut, n, hidden, na + 1);
         BiasAct(dOut, headB, n, na + 1, 0);
@@ -569,7 +572,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         if (Extra != null)
         {
             long tot = (long)n * (na + 1);
-            foreach (GpuMlp m in Extra) { IntPtr o = m.EnqueueGather(n, rowptr, col16, val, idx, limit); AddScale(dOut, o, tot, 1f, 1f); }
+            foreach (GpuMlp m in Extra) { IntPtr o = m.EnqueueGather(n, rowptr, block, idx, limit); AddScale(dOut, o, tot, 1f, 1f); }
             AddScale(dOut, dOut, tot, 1f / (Extra.Count + 1), 0f);
         }
         return dOut;
