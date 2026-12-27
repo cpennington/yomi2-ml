@@ -1630,6 +1630,14 @@ The trainer's code is rearranged, with nothing changed in what it does: 21 of 21
 The new code's median seconds an iteration differ from the old code's by no more than the two old runs differ from each other, or by under 2 %, and iteration 1's decisions and kl differ no more between old and new than between the two old runs (corrected before the job ran: the order of rows in a batch varies with timing, so even the same code does not repeat a seed bit for bit). Slower by more: the branch is not merged until the cause is found.
 Result (2026-12-26): held. New 2.45 and 2.32 s an iteration, old 2.89 and 2.51 (the first run was the slowest); iteration 1 had 211,377 to 214,778 decisions and kl 0.00120 to 0.00126, new and old alike. Merged. docs/results/2026-12-26-trainer-tidy-speed.md
 
+## 2026-12-26: speed: would the hub's batches wait less inside the trainer's process? (job 1227l-gpu-priority)
+Tags: branch speed/share-test 7b0e3c1, python/gpu_share.py; data/speed-compile; a test only, nothing built
+
+Beside the update each hub batch takes about twice as long as alone, because Windows lets the two processes take turns on the GPU. Within one process, a CUDA stream can have a higher priority. The test runs update steps on U r27 without a break beside hub-sized batches (12 nets, about 190 rows): as two processes (as now), and in one process at normal and at top priority.
+
+### Hypothesis for 1227l-gpu-priority
+In one process a top-priority hub batch takes at most 0.75 times as long as with two processes, with the update at least 0.9 times as fast. Refuted otherwise; then the idea of running the hub inside the trainer is dropped. The hub here is a stand-in in Python, so a gain is only the case for building the real one.
+
 ## 2026-12-26: the game hub split into parts (job 1227j-hub-tidy)
 Tags: branch tidy/hub 01ec3f4; src/Yomi.Headless/SelfPlayHub.*.cs; data/speed-hub; not merged yet
 
