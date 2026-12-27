@@ -22,6 +22,8 @@ def main(files):
     bad = 0
     for f in files or sorted(glob.glob(os.path.join(HERE, "test_*.py"))):
         spec = importlib.util.spec_from_file_location(os.path.basename(f)[:-3], f); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        if not any(n.startswith("test_") and fn.__module__ == m.__name__ for n, fn in inspect.getmembers(m, inspect.isfunction)):
+            bad += 1; print(f"FAIL  {os.path.basename(f)}: no test_ function, so nothing in it runs"); continue
         for name, fn in inspect.getmembers(m, inspect.isfunction):
             if not name.startswith("test_") or fn.__module__ != m.__name__:
                 continue

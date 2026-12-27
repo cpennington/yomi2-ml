@@ -1763,6 +1763,14 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: speed: weights and rows on a stream of their own (job 1227p-handoff)
+Tags: branch speed/direct-handoff c1e1a48 (python/hub.py side_stream, nets.py on_cpu; YOMI_HUB_ASIDE=0 for the old way); only with the hub inside the trainer; not merged
+
+Each tensor of the learner's weights was copied off the GPU by itself, and each copy waited behind the update's queued steps. Now they leave in one transfer on a top-priority stream, after a mark set when the frozen copy is done, and the recorded rows arrive on the same stream.
+
+### Hypothesis for 1227p-handoff
+Three requests beside other GPU work give the same weights file, games and rows the old and the new way; otherwise the job stops there. In a copy of U round 33's main stage (80 iterations, old, new, new, old, the hub inside the trainer in all) the mean of the median iterations is at least 3 % shorter, and saving plus decoding (py_save, py_decode) at least 0.1 s shorter. If only the second holds, the update is the limit. If the two take less than 0.1 s the old way, the explanation is wrong and the change is dropped.
+
 ## 2026-12-27: a watchdog for the trainer's hub, and a switch for the hub inside it
 Tags: python/hub.py (Watchdog), full_stream.py, supervisor.py (hub_inside), data/full/INPROC; tests/test_hub_watchdog.py, tests/test_inproc_hub.py
 
