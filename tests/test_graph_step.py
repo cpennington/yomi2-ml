@@ -1,5 +1,5 @@
 """python/graph_step.py: the step ppo_update can record as one CUDA graph must be ppo_update's own step. Here on the CPU, without a graph (the same function takes each step);
-the recorded one is compared on the GPU by python/graph_step_check.py."""
+the recorded one is compared on real rows on the GPU by the check in job 1229g."""
 import os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "python")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
