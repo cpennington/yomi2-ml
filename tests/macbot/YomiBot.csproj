@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The payload of src/Yomi.DropIn with stand-ins for the bot and the game, so it builds without the game. -->
+  <PropertyGroup>
+    <NeedsGame>false</NeedsGame>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>YomiBot</AssemblyName>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <BaseIntermediateOutputPath>obj/bot/</BaseIntermediateOutputPath>
+    <OutputPath>bin/bot/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FakeBot.cs" />
+    <Compile Include="..\..\src\Yomi.DropIn\Entry.cs" />
+    <PackageReference Include="HarmonyX" Version="2.10.2" />
+    <Reference Include="Assembly-CSharp" HintPath="bin\game\Assembly-CSharp.dll" Private="false" />
+    <EmbeddedResource Include="FakeGame.cs" LogicalName="bot/net.bin" />
+  </ItemGroup>
+  <Target Name="EmbedDependencies" AfterTargets="ResolveAssemblyReferences" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' And !$([System.String]::Copy('%(ReferenceCopyLocalPaths.Filename)').StartsWith('System.'))"
+                        LogicalName="lib/%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

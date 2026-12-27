@@ -1,0 +1,28 @@
+# The Mac loader of the bot, tested on Apple Silicon (through Rosetta) and Intel with a stand-in for the game.
+name: mac-bot
+on:
+  push:
+    paths: [native/dropin/mac/**, tests/macbot/**, python/build_mac_bot.py, src/Yomi.DropIn/Entry.cs, .github/workflows/mac-bot.yml]
+permissions:
+  contents: read
+jobs:
+  loader:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - run: pip install ziglang==0.17.1
+      - name: Mono
+        run: |
+          curl -fsSL -o /tmp/mono.pkg https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MRE-6.12.0.206.macos10.xamarin.universal.pkg
+          sudo installer -pkg /tmp/mono.pkg -target /
+          file /Library/Frameworks/Mono.framework/Versions/Current/lib/libmonosgen-2.0.dylib
+      - run: bash tests/macbot/run.sh

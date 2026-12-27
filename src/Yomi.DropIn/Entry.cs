@@ -25,7 +25,8 @@ public static class Entry
         string root = ".";
         try
         {
-            root = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
+            // The Mac loader (native/dropin/mac) says where its files are; on Windows it is the game's folder.
+            root = Environment.GetEnvironmentVariable("YOMIBOT_DIR") is { Length: > 0 } dir ? dir : Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
             logPath = Path.Combine(root, "YomiBot.log");   // started fresh by the loader at each launch
         }
         catch { }

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <NeedsGame>false</NeedsGame>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>Assembly-CSharp</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <BaseIntermediateOutputPath>obj/game/</BaseIntermediateOutputPath>
+    <OutputPath>bin/game/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="FakeGame.cs" /></ItemGroup>
+</Project>
