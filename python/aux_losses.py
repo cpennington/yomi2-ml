@@ -28,8 +28,13 @@ class BeliefAux:
 
     def __init__(self, weight, oracle_from, cols, stats):
         self.weight, self.oracle_from, self.cols, self.stats = weight, oracle_from, cols, stats
+        self.at = None   # store(): the place of each of the update's rows in hidden and prior, -1 for one with nothing to guess
 
     def prepare(self, x):
+        self.rows, self.hidden, self.unseen = self.targets(x)
+
+    def targets(self, x):
+        """(whether there is a hand to guess, the hidden cards, the unseen cards) of each row of x."""
         o = self.oracle_from
         first = x[:, self.cols[0]] > 0
         opener = first | (x[:, self.cols[1]] > 0)
@@ -39,19 +44,42 @@ class BeliefAux:
         # at the second opener the face-down card on the table goes back into the hand to guess
         hidden = (hand + (~first)[:, None] * table - revealed).clamp_min(0).float()
         unseen = (4 * x[:, OFF_UNSEEN + NR:OFF_UNSEEN + 2 * NR]).round().float()
-        self.rows = opener & (hidden.sum(1) > 0) & (hidden <= unseen).all(1)
-        self.hidden, self.unseen = hidden, unseen
+        return opener & (hidden.sum(1) > 0) & (hidden <= unseen).all(1), hidden, unseen
+
+    @staticmethod
+    def redraw(unseen):
+        """The guesser's prior: a redraw from the unseen cards."""
+        return torch.log(unseen.clamp_min(1e-9)) + (unseen <= 0) * -1e9
+
+    # ppo_update(once=...): the targets are worked out once for all rows of the update, then looked up for each minibatch
+    def store(self, batches):
+        """Targets of all rows, from their features in row order (an iterable of batches, each with the hidden columns)."""
+        at, hidden, prior, k = [], [], [], 0
+        for x in batches:
+            rows, hid, unseen = self.targets(x)
+            at.append(torch.where(rows, rows.cumsum(0) - 1 + k, -1)); k += int(rows.sum())
+            hidden.append(hid[rows]); prior.append(self.redraw(unseen[rows]))
+        self.at, self.hidden, self.prior = torch.cat(at), torch.cat(hidden), torch.cat(prior)
+
+    def pick(self, i):
+        """The minibatch is rows i."""
+        at = self.at[i]
+        self.pos = (at >= 0).nonzero().squeeze(1)   # its rows with a hand to guess
+        self.place = at[self.pos]
 
     def loss(self, net):
-        if not self.rows.any():
-            return 0.0
-        hidden, unseen = self.hidden[self.rows], self.unseen[self.rows]
-        prior = torch.log(unseen.clamp_min(1e-9)) + (unseen <= 0) * -1e9
-        z = net.bel(net.last_h[self.rows]).float()
+        if self.at is not None:
+            if not len(self.pos):
+                return 0.0
+            hidden, prior, h = self.hidden[self.place], self.prior[self.place], net.last_h[self.pos]
+        else:
+            if not self.rows.any():
+                return 0.0
+            hidden, prior, h = self.hidden[self.rows], self.redraw(self.unseen[self.rows]), net.last_h[self.rows]
+        z = net.bel(h).float()
         loss = -(hidden * torch.log_softmax(z + prior, -1)).sum()
         cards = hidden.sum()
         with torch.no_grad():
-            self.stats[0] += loss.item()
-            self.stats[1] += -(hidden * torch.log_softmax(prior, -1)).sum().item()
-            self.stats[2] += cards.item()
+            for k, s in enumerate(torch.stack((loss, -(hidden * torch.log_softmax(prior, -1)).sum(), cards)).tolist()):
+                self.stats[k] += s
         return self.weight * loss / cards
