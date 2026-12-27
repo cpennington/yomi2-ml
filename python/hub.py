@@ -33,18 +33,31 @@ class RowsLater:
     buffer of its own, so the hub can play on (its shared memory is written again by the next call) and the caller can
     start the next games before it decodes these (2026-12-27)."""
 
-    def __init__(self, b, dev, dense, done=None):
-        self.b, self.dev, self.dense, self.done = b, dev, dense, done
+    def __init__(self, b, dev, dense, done=None, ready=None):
+        self.b, self.dev, self.dense, self.done, self.ready = b, dev, dense, done, ready   # ready(b): waits until b holds the rows
 
     def __call__(self):
         b, self.b = self.b, None
         if b is None:
             raise RuntimeError("these rows were decoded before")
         try:
+            if self.ready is not None:
+                self.ready(b)
             return decode_rows(b, self.dev, self.dense)
         finally:
             if self.done is not None:
                 self.done(b)
+
+
+def written(m, limit=60):
+    """Waits until the hub has written the rows behind its reply (the last 4 bytes of the shared memory: 0 not yet, 1 done, 2 failed)."""
+    end = time.monotonic() + limit
+    while not (flag := m[-4]):
+        if time.monotonic() > end:
+            raise TimeoutError(f"the hub did not write its rows in {limit} s")
+        time.sleep(0.001)
+    if flag != 1:
+        raise RuntimeError("the hub could not write its rows (see its log)")
 
 
 class Watchdog:
@@ -167,14 +180,15 @@ class Hub:
         return self._call({"cmd": "forward", "weights": w, "input": csr_path, "out": out_path})
 
     def play(self, net, specs, lseat, opp, k=64, record=True, feature_limit=0, greedy=False, seed=1,
-             gather=(float(os.environ.get("HUB_GATHER_FRAC", "0.5")), float(os.environ.get("HUB_GATHER_MS", "0.5"))), chunk=int(os.environ.get("HUB_CHUNK", "64")), dense=True, record_limit=None, learner_ens=None, weights=None, rows_later=False):
+             gather=(float(os.environ.get("HUB_GATHER_FRAC", "0.5")), float(os.environ.get("HUB_GATHER_MS", "0.5"))), chunk=int(os.environ.get("HUB_CHUNK", "64")), dense=True, record_limit=None, learner_ens=None, weights=None, rows_later=False, rows_behind=False):
         """specs [(agent0, agent1, games, first seed)], with per spec the learner's seat (-1: every net seat) and the
         checkpoint playing the other net seat (or None). Returns (result rows, RESULT_FIELDS, worker = spec index;
         rows = dict like play_pool: GPU tensors f (fp16), m, a, lp, v and NumPy key, actor; None if not recorded).
         chunk: games per job, so a worker that is done takes more of the remaining games (0: one job per spec;
         hubs before chunking ignore it). The same games are played either way. dense=False: rows carry sparse
         features "fs" instead of "f" (see decode_rows). weights: what put_weights(net) returned, to have net's weights
-        written before the call. rows_later: rows is a RowsLater, decoded when the caller calls it."""
+        written before the call. rows_later: rows is a RowsLater, decoded when the caller calls it.
+        rows_behind (with rows_later): the hub replies before it has written the rows, and they must be decoded before the next play call but one."""
         dev = next(net.parameters()).device
         lw, token = weights or self.put_weights(net)
         if learner_ens:   # the learner seat plays an ensemble of these checkpoints (net still names the device and, with record, is the one trained)
@@ -187,7 +201,7 @@ class Hub:
             f = self._opp(o); nets[f] = [f, f]; keys.append(f)
         rows_path = os.path.join(self.dir, "rows.bin")
         with ddspan.span("selfplay.play", resource="record" if record else "play", specs=len(specs), games=sum(int(s[2]) for s in specs), k=k) as dds:
-            r = self._play_call(dds, specs, lseat, keys, nets, k, record, feature_limit, greedy, seed, rows_path, gather, chunk, record_limit)
+            r = self._play_call(dds, specs, lseat, keys, nets, k, record, feature_limit, greedy, seed, rows_path, gather, chunk, record_limit, rows_behind and rows_later and record)
             if dds is not None:
                 ddspan.tags(dds, **{k_: v for k_, v in r["prof"].items() if isinstance(v, (int, float))})
         self.prof = r["prof"]; self.worker_profiles = r.get("worker_profiles", [])
@@ -198,6 +212,9 @@ class Hub:
             b, self.rows = self.rows, None; return res, (RowsLater(b, dev, dense) if rows_later else decode_rows(b, dev, dense))
         if r.get("rows_shm"):   # a hub that passes rows through shared memory (older ones write rows_path)
             import mmap
+            if r.get("rows_behind"):
+                m = mmap.mmap(-1, int(r["rows_bytes"]) + 4, tagname=r["rows_shm"], access=mmap.ACCESS_READ)
+                return res, RowsLater(m, dev, dense, lambda m: m.close(), written)
             m = mmap.mmap(-1, int(r["rows_bytes"]), tagname=r["rows_shm"], access=mmap.ACCESS_READ)
             try:
                 return res, (RowsLater(self._copy(m), dev, dense, self.spare.append) if rows_later else decode_rows(m, dev, dense))
@@ -222,7 +239,7 @@ class Hub:
         src = np.frombuffer(m, np.uint8); np.copyto(b[:n], src); del src   # m can only be closed without a view of it
         return b
 
-    def _play_call(self, dds, specs, lseat, keys, nets, k, record, feature_limit, greedy, seed, rows_path, gather, chunk, record_limit):
+    def _play_call(self, dds, specs, lseat, keys, nets, k, record, feature_limit, greedy, seed, rows_path, gather, chunk, record_limit, rows_behind=False):
         dd = ddspan.context(dds)   # the engine's spans go under this call's (src/Yomi.Headless/DdTrace.cs)
         return self._call({"cmd": "play", "nets": nets, "k": k, "record": record, "feature_limit": feature_limit,
                         "greedy": greedy, "seed": int(seed), "rows": rows_path, "gather_frac": gather[0],
@@ -231,6 +248,7 @@ class Hub:
                                   + ([str(s[6])] if len(s) > 6 else [])   # and (2026-12-15) the engine options fixing a seat's character/gem for the job: "--c1 5 --g1 2"
                                   for s, ls, kk in zip(specs, lseat, keys)],
                         **({} if record_limit is None else {"record_feature_limit": int(record_limit)}),
+                        **({"rows_behind": True} if rows_behind and not self.pipe else {}),
                         **({"dd": dd} if dd else {})})
 
     def close(self):

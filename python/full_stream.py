@@ -414,7 +414,7 @@ class Trainer:
                                           k=a.k, record=True, feature_limit=a.feature_limit,
                                           **({"record_limit": 0} if a.oracle_from else {}),
                                           seed=a.seed * 1_000_003 + it * 2, dense=False,
-                                          weights=weights, rows_later=self.sooner)
+                                          weights=weights, rows_later=self.sooner, rows_behind=self.behind)
             return results, rows, time.time() - start, self.hub.prof
         return GamesInFlight(groups, worker_group, play)
 
@@ -672,6 +672,7 @@ class Trainer:
         self.play_net = copy.deepcopy(self.net).eval()   # the weights the games in flight are played with
         self.frozen = None   # the next games' weights, handed to the hub already (freeze)
         self.sooner = os.environ.get("YOMI_START_SOONER") == "1"   # the next games start before this iteration's rows are decoded
+        self.behind = self.sooner and os.environ.get("YOMI_ROWS_BEHIND") == "1"   # and before the hub has written them out
         self.cpu = CpuShare(self.hub.p.pid)
 
         pending = self.start_play(done + 1) if done < a.iters else None

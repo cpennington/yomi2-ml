@@ -71,12 +71,16 @@ public static unsafe partial class SelfPlayHub
         public readonly List<long> Key = new(); public readonly List<int> Actor = new(), Act = new(), Nnz = new();
         public readonly List<float> Lp = new(), V = new(), Val = new(); public readonly List<ushort> Col = new();
         public readonly List<byte> Mask = new();
+        public void Clear() { Key.Clear(); Actor.Clear(); Act.Clear(); Nnz.Clear(); Lp.Clear(); V.Clear(); Val.Clear(); Col.Clear(); Mask.Clear(); }   // keeps the room
         public void AddTo(Rows o)
         {
             o.Key.AddRange(Key); o.Actor.AddRange(Actor); o.Act.AddRange(Act); o.Nnz.AddRange(Nnz); o.Lp.AddRange(Lp);
             o.V.AddRange(V); o.Val.AddRange(Val); o.Col.AddRange(Col); o.Mask.AddRange(Mask);
         }
     }
+
+    sealed class Behind { public readonly Rows Rows = new(); public Task Writing; public System.IO.MemoryMappedFiles.MemoryMappedFile Map; public string Name; public long Cap; }
+    static readonly Behind[] behindSets = [new(), new()]; static int behindTurn;
 
     /// <summary>A batch in flight: its frames, rows per net, GPU buffers and the event that marks it done.</summary>
     sealed class Slot(HubBatch hb)
@@ -378,12 +382,53 @@ public static unsafe partial class SelfPlayHub
         }
         bool have = nets.TryGetValue(key, out var e) && e.net.MaxRows >= maxRows && e.net.Extra == null;
         if (have && e.token == token) return e.net;
-        var sd = GpuMlp.Widen(GpuMlp.ReadWeights(path), NF);
+        var sd = GpuMlp.Prepare(path, NF);
         if (have && e.net.TryLoad(sd)) { nets[key] = (token, e.net); return e.net; }   // same buffers: its graphs still hold
         if (e.net != null) { DropGraphs(e.net); e.net.Dispose(); }
-        var net = NewNet(sd, maxRows, stream, blas, arch);
+        var net = NewNet(sd, maxRows, stream, blas, arch); net.Shape = GpuMlp.ShapeOf(sd);
         nets[key] = (token, net);
         return net;
+    }
+
+    /// <summary>The nets of a call, in keys' order (2026-12-27, speed). A stage draws about 11 opponents a call out of dozens, so most are not loaded; read one after another, into new buffers and with their
+    /// graphs recorded again, they held every game worker up for 0.25 s an iteration. Here the files are read side by side, and a new net takes over the buffers and graphs of a loaded one
+    /// that this call does not use and that has the same shape, if it can the one last used at the same place (a graph holds its place's row list).</summary>
+    static HubNet[] LoadNets(Dictionary<string, (string token, HubNet net)> nets, List<string> keys, JsonElement specs, int maxRows, IntPtr stream, IntPtr blas, string arch)
+    {
+        string Path(int i) => specs.GetProperty(keys[i])[0].GetString(); string Token(int i) => specs.GetProperty(keys[i])[1].GetString();
+        bool Ready(int i) => nets.TryGetValue(keys[i], out var e) && e.token == Token(i) && e.net.MaxRows >= maxRows;
+        var r = new HubNet[keys.Count];
+        var load = Enumerable.Range(0, keys.Count).Where(i => !Path(i).StartsWith("ens:") && !Ready(i)).ToList();
+        var paths = load.Select(Path).ToArray(); var sds = new Dictionary<string, (int[] shape, float[] data)>[load.Count];
+        Parallel.For(0, load.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, j => sds[j] = GpuMlp.Prepare(paths[j], NF));
+        var used = keys.ToHashSet(); int room = Math.Max(KeepNets(), keys.Count);
+        for (int j = 0; j < load.Count; j++)
+        {
+            int i = load[j]; string key = keys[i], shape = GpuMlp.ShapeOf(sds[j]);
+            bool Fits(HubNet n) => n.Extra == null && n.MaxRows >= maxRows && n.Shape == shape;
+            HubNet net = null;
+            if (nets.Remove(key, out var own))   // the learner with new weights
+            {
+                if (Fits(own.net) && own.net.TryLoad(sds[j])) net = own.net; else { DropGraphs(own.net); own.net.Dispose(); }
+            }
+            var free = nets.Where(e => !used.Contains(e.Key)).OrderBy(e => netUsed.GetValueOrDefault(e.Key)).ToList();
+            var take = net != null ? null : free.Where(e => Fits(e.Value.net)).OrderBy(e => e.Value.net.Place == i ? 0 : 1).Select(e => e.Key).FirstOrDefault();   // stable: then the least recently used
+            if (take != null)
+            {
+                net = nets[take].net; nets.Remove(take); netUsed.Remove(take);
+                if (!net.TryLoad(sds[j])) { DropGraphs(net); net.Dispose(); net = null; }
+            }
+            if (net == null)
+            {
+                if (take == null && nets.Count >= room && free.Count > 0)   // no room for one more: the least recently used goes first, so the GPU never holds more than before
+                { string old = free[0].Key; DropGraphs(nets[old].net); nets[old].net.Dispose(); nets.Remove(old); netUsed.Remove(old); }
+                net = NewNet(sds[j], maxRows, stream, blas, arch); net.Shape = shape;
+            }
+            nets[key] = (Token(i), net); sds[j] = null;
+        }
+        for (int i = 0; i < keys.Count; i++) { r[i] = Net(nets, keys[i], specs.GetProperty(keys[i]), maxRows, stream, blas, arch); r[i].Place = i; }   // loaded above, but for the ensembles
+        EvictNets(nets, keys);
+        return r;
     }
 
     // A league stage picks a few of dozens of past checkpoints each call, and every net kept stays on the GPU with its
@@ -531,8 +576,13 @@ public static unsafe partial class SelfPlayHub
             foreach (var (cx, lo, hi) in swapRanges) { int i = col.IndexOf((ushort)cx); float v = i < 0 ? 0 : val[i]; if (v < lo || v > hi) return false; }
             return true;
         }
-        EvictNets(nets, netKeys);
-        var mlp = netKeys.Select(key => Net(nets, key, netSpecs.GetProperty(key), maxRows, stream, blas, arch)).ToArray();
+        HubNet[] mlp;
+        if (Environment.GetEnvironmentVariable("YOMI_HUB_RECYCLE") != "0") mlp = LoadNets(nets, netKeys, netSpecs, maxRows, stream, blas, arch);
+        else
+        {
+            EvictNets(nets, netKeys);
+            mlp = netKeys.Select(key => Net(nets, key, netSpecs.GetProperty(key), maxRows, stream, blas, arch)).ToArray();
+        }
         long modelRows = 0;
         var specNet = oppKey.Select(o => o == null ? -1 : netKeys.IndexOf(o)).ToArray();
         double tNets = t0.Elapsed.TotalSeconds;
@@ -577,7 +627,12 @@ public static unsafe partial class SelfPlayHub
         while (idle.Count < nW) idle.Add(Spawn().w);
         var ws = new List<W>();
         var results = new List<int[]>();
-        var rows = new Rows();   // recorded learner rows
+        // rows_behind (2026-12-27, speed): the rows go to shared memory after the reply, on a thread of their own, while the next call plays. Two sets of rows and memory take turns, so the reader
+        // has until the end of the next call. The memory's last 4 bytes say 1 when all is written, 2 if that failed.
+        bool behind = record && OperatingSystem.IsWindows() && c.TryGetProperty("rows_behind", out var rb) && rb.GetBoolean();
+        Behind turn = null;
+        if (behind) { turn = behindSets[behindTurn ^= 1]; turn.Writing?.Wait(); turn.Rows.Clear(); }
+        var rows = behind ? turn.Rows : new Rows();   // recorded learner rows
         int active = 0, abortingRemote = 0;
         int nRemote = 0, remoteGames = 0, backups = 0, backupWins = 0, remoteDropped = 0, aborted = 0;
         var parked = new List<W>();   // workers of this call with nothing to do (their readers wait on Go)
@@ -1068,7 +1123,28 @@ public static unsafe partial class SelfPlayHub
                 Put(rows.Key); Put(rows.Actor); Put(rows.Act); Put(rows.Lp); Put(rows.V); Put(rows.Nnz); Put(rows.Col); Put(rows.Val); Put(rows.Mask);
                 bw.Flush();
             }
-            if (c.TryGetProperty("rows_pipe", out var rp) && rp.GetBoolean())
+            if (behind)
+            {
+                shmBytes = 12L + 8L * nrows + 4L * nrows * 5 + 2L * rows.Col.Count + 4L * rows.Val.Count + rows.Mask.Count;
+                if (turn.Map == null || turn.Cap < shmBytes + 4)
+                {
+                    turn.Map?.Dispose();
+                    turn.Cap = Math.Max(shmBytes + shmBytes / 4 + 4, turn.Cap);
+                    turn.Name = $"yomi-hub-rows-{Environment.ProcessId}-{++rowsMapGen}";
+                    turn.Map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(turn.Name, turn.Cap);
+                }
+                shmName = turn.Name; long at = shmBytes; var map = turn.Map;
+                using (var flag = map.CreateViewAccessor(at, 4)) flag.Write(0, 0);
+                turn.Writing = Task.Factory.StartNew(() =>
+                {
+                    int ok = 2;
+                    try { using (var view = map.CreateViewStream(0, at)) PutAll(view); ok = 1; }
+                    catch (Exception e) { Log($"rows not written: {e.Message}"); }
+                    Thread.MemoryBarrier();
+                    using var flag = map.CreateViewAccessor(at, 4); flag.Write(0, ok);
+                }, TaskCreationOptions.LongRunning);
+            }
+            else if (c.TryGetProperty("rows_pipe", out var rp) && rp.GetBoolean())
             {
                 // Same bytes on stdout, ahead of the reply: a line {"rows_pipe": bytes}, then the bytes. Where there is no named shared memory (macOS), this keeps
                 // the 150 MB or more of every iteration off the disk.
@@ -1113,7 +1189,7 @@ public static unsafe partial class SelfPlayHub
         }
         return new
         {
-            results, model_rows = modelRows, swap_rows = swapRows, thin_rows = thinRows, learner_rows = learnerRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, worker_profiles = workerProfiles.ToArray(),
+            results, model_rows = modelRows, swap_rows = swapRows, thin_rows = thinRows, learner_rows = learnerRows, rows = nrows, rows_shm = shmName, rows_bytes = shmBytes, rows_behind = behind, worker_profiles = workerProfiles.ToArray(),
             prof = new { cpu_first = CpuMlp.TFirst - cn0[0], cpu_linear = CpuMlp.TLinear - cn0[1], cpu_rest = CpuMlp.TRest - cn0[2], cpu_sample = HubBatch.TSample - cn0[3], total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
                          worker_cpu = (Cpu() - cpu0).TotalSeconds,
                          gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,
