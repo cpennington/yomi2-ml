@@ -410,8 +410,8 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
             for (int k = 0; sd.ContainsKey($"ad.A.{k}"); k++)
             {
                 adS = sd[$"ad.A.{k}"].shape[0];
-                var (bs, bd) = sd[$"ad.B.{k}"];
-                ad.Add((Upload(sd[$"ad.A.{k}"].data), Upload(bd), Upload(Transpose(bd, bs[0], bs[1]))));
+                var (_, bd) = sd[$"ad.B.{k}"];
+                ad.Add((Upload(sd[$"ad.A.{k}"].data), Upload(bd), Upload(Transposed(sd, k))));
             }
             if (adS != 2 * adNc * adRc + 2 * adNg * adRg) throw new InvalidDataException($"adapter slots {adS} != 2*{adNc}*{adRc} + 2*{adNg}*{adRg}");
             dZ = Cuda.Malloc(4L * maxRows * adS);
@@ -468,8 +468,8 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         }
         for (int k = 0; k < ad.Count; k++)
         {
-            Copy(ad[k].a, sd[$"ad.A.{k}"].data); var (bs, bd) = sd[$"ad.B.{k}"];
-            Copy(ad[k].b, bd); Copy(ad[k].bt, Transpose(bd, bs[0], bs[1]));
+            Copy(ad[k].a, sd[$"ad.A.{k}"].data); var (_, bd) = sd[$"ad.B.{k}"];
+            Copy(ad[k].b, bd); Copy(ad[k].bt, Transposed(sd, k));
         }
         for (int i = 0; i < L; i++)
         {
@@ -479,6 +479,22 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         Copy(head, [.. pw, .. sd["v.weight"].data]); Copy(headB, [.. sd["pi.bias"].data, .. sd["v.bias"].data]);
         return true;
     }
+
+    /// <summary>A weights file as the hub loads it: read, widened to nf inputs, and with what costs CPU time worked out ("ad.BT.k", the adapters' B transposed). Touches no GPU, so several can run at once.</summary>
+    public static Dictionary<string, (int[] shape, float[] data)> Prepare(string path, int nf)
+    {
+        var sd = new Dictionary<string, (int[] shape, float[] data)>(Widen(ReadWeights(path), nf));
+        for (int k = 0; sd.TryGetValue($"ad.B.{k}", out var b); k++) sd[$"ad.BT.{k}"] = ([b.shape[1], b.shape[0]], Transpose(b.data, b.shape[0], b.shape[1]));
+        return sd;
+    }
+
+    static float[] Transposed(Dictionary<string, (int[] shape, float[] data)> sd, int k) =>
+        sd.TryGetValue($"ad.BT.{k}", out var t) ? t.data : Transpose(sd[$"ad.B.{k}"].data, sd[$"ad.B.{k}"].shape[0], sd[$"ad.B.{k}"].shape[1]);
+
+    /// <summary>Equal for two nets exactly if one's buffers and recorded graphs can take the other's weights: names and shapes, and the values that set a layout.</summary>
+    public static string ShapeOf(Dictionary<string, (int[] shape, float[] data)> sd) =>
+        string.Join(";", sd.Where(e => !e.Key.StartsWith("ad.BT.")).OrderBy(e => e.Key, StringComparer.Ordinal)
+                           .Select(e => $"{e.Key}[{string.Join(",", e.Value.shape)}]{(e.Key is "ad.dims" or "ln_groups" ? string.Join(",", e.Value.data) : "")}"));
 
     static float[] Transpose(float[] m, int rows, int cols)
     {

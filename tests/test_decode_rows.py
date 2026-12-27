@@ -82,3 +82,24 @@ def test_weights_ahead(tmp_path):
     b = h.put_weights(net); c = h.put_weights(net)
     assert a[0] != b[0] and c[0] == a[0] and len({a[1], b[1], c[1]}) == 3
     assert open(b[0], "rb").read() == open(c[0], "rb").read() != first
+
+
+def test_rows_written_behind_the_reply(tmp_path):
+    """hub.written: the reader waits for the flag after the rows, and a failed write is an error, not old rows."""
+    import mmap, threading, time
+    import hub
+    f = open(tmp_path / "rows", "w+b"); f.write(b"\0" * 20); f.flush(); m = mmap.mmap(f.fileno(), 20)
+    try:
+        def later(): time.sleep(0.05); m[0:4] = b"rows"; m[16] = 1
+        t = threading.Thread(target=later); t.start(); hub.written(m); t.join()
+        assert m[0:4] == b"rows"
+        m[16] = 2
+        try: hub.written(m)
+        except RuntimeError: pass
+        else: raise AssertionError("a failed write must not pass")
+        m[16] = 0
+        try: hub.written(m, limit=0.02)
+        except TimeoutError: pass
+        else: raise AssertionError("rows that never come must not hang")
+    finally:
+        m.close(); f.close()
