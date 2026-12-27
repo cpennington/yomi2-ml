@@ -1764,6 +1764,14 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: speed: every small gain together (job 1229e-all-together)
+Tags: branch speed/all-together cac6bdc with engine-7b92ba1; not merged
+
+Cale: "If there were 5 changes that gave 3%, that could be 10% all together". Play and update are about equally long, so each change alone was held back by the other half. Together: one copy a batch each way (1229a), the next games before the rows are decoded (1227s), the magnet and the guesser's targets once per update (1229d; an epoch's small last minibatch now runs the magnet itself), the update's two threads at priority "highest" and the workers kept to 12 hardware threads (1229c).
+
+### Hypothesis for 1229e-all-together
+The same games and rows on the GPU, otherwise no speed run. Then a copy of U round 36's main stage with its elite list, 70 iterations, base, all, all, base, base, all: the iteration is 4 to 8 % shorter. The separate gains add up to 4 to 5 %; more would mean that shortening both halves pays off. Passes if it is at least 2 % shorter and every "all" arm is faster than every base arm; then the thread and worker settings move from the test wrapper into the trainer, with tests, before a merge. Refuted under 2 %.
+
 ## 2026-12-27: speed: the magnet and the guesser's targets once per update (job 1229d-update-once)
 Tags: branch speed/update-once 3d33c5b (ppo_update.py once, aux_losses.py store and pick, YOMI_UPDATE_ONCE, off by default); not merged
 
