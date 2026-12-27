@@ -12,7 +12,7 @@ card), which give the hidden-state labels.
    explained entropy (1 - CE / CE of the class prior) for classes. "gain" = layer score - input score.
 2. Direct attribution: each last-layer unit's push on the chosen move's logit, h_u * (W[a,u] - mean over legal moves
    W[l,u]), aggregated by move type: how concentrated it is (share of the top 10 / 50 units), which units lead, and how
-   much comes from nearly silent units (dormancy score <= 0.025, as full_stream.Dormancy).
+   much comes from nearly silent units (dormancy score <= 0.025, as plasticity.Dormancy).
 Writes <out>/probes-<tag>.txt, a combined probes.txt table and attrib-<tag>.npz (unit x move-type matrix).
 """
 import argparse, json, os, sys, time
@@ -22,7 +22,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nets import load_net
-from full_stream import Dormancy
+from plasticity import Dormancy
 from hub import Hub, densify
 from hub_eval import split
 
@@ -173,7 +173,7 @@ def run(tag, path, a, dev, table):
     Xp = X[:, :orc]
     d = Dormancy(net)
     with torch.no_grad():
-        acts = [torch.cat(z) for z in zip(*[d._acts(Xp[j:j + 8192]) for j in range(0, len(Xp), 8192)])]
+        acts = [torch.cat(z) for z in zip(*[d.activations(Xp[j:j + 8192]) for j in range(0, len(Xp), 8192)])]
     d.hook.remove()
     n = len(Xp)
     # test rows: a fixed 20% of 256-row blocks (about two games each), drawn across the vs-Hard and self-play rows

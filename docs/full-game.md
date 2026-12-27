@@ -10,7 +10,7 @@ built-in Hard AI (`builtin`), from both seats, over the balanced schedule.
 | Balanced schedule | `Program.cs` `--schedule balanced` | Mixed-radix round robin over ordered character pair × gem pair; the gem stride is coprime to G². |
 | Encoder | `FullEncoder.cs`, `data/full/vocab.json` | 1,413 features, 257 actions (verb × rank, plus choices). |
 | Game workers | `SelfPlayServer.cs` (`selfplay-serve`), started by the hub (`SelfPlayHub.cs`, `python/hub.py`) | K games interleaved per process, binary batched frames (protocol v2). The Python driver for them (`full_bridge.py`, about 35k decisions/s with 16 processes) was removed 2026-12-09: everything plays on the hub. |
-| Trainer | `python/full_stream.py` (network: `python/nets.py`) | PPO-clipped, KL to a magnet, value head, RunLog for the dashboard; games on the GPU hub. (`full_selfplay.py`, the bridge version, was removed 2026-12-06.) |
+| Trainer | `python/full_stream.py`; its docstring lists its modules (network: `python/nets.py`, which games: `python/match_plan.py`, update: `python/ppo_update.py`) | PPO-clipped, KL to a magnet, value head, RunLog for the dashboard; games on the GPU hub. (`full_selfplay.py`, the bridge version, was removed 2026-12-06.) |
 | Warm start | `imitate-dump` (`ImitateDump.cs`), `python/attic/full_imitate.py` | Copies Hard AI's moves from Hard vs Hard games. |
 | Opener search | `OpenerSearch.cs`, `python/attic/full_eval.py --search N` | One-step search at the combat openers (phases 25/26). |
 

@@ -9,7 +9,7 @@ Since 2026-12-13 a run inside data/full stores its rows in the run database (dat
 mini-game solvers) still writes <out_dir>/metrics.jsonl, which the dashboard reads; YOMI_JSONL=1 keeps a file copy of the database rows too.
 Only "step" is required, and every numeric key is chartable.
 """
-import json, os, time
+import functools, json, os, time
 
 
 class RunLog:
@@ -68,6 +68,34 @@ def _jsonable(v):
         if isinstance(v, dict):
             return {k: _jsonable(x) for k, x in v.items()}
         return str(v)
+
+
+@functools.cache
+def _names():
+    """(character names, gem names) by engine number."""
+    root = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "data", "full", "vocab.json")) as f:
+        vocab = json.load(f)
+    gems = vocab["gems"]
+    return vocab["characters"], gems + ["Orange", "Diamond"][max(0, len(gems) - 6):]   # 2026-12-17: the eight-gem island draws Orange and Diamond too (engine gem numbers 6 and 7)
+
+
+def games_summary(res, agents="net vs net", decisions=0):
+    """Per-iteration game mix of the result rows res, in the shape the dashboard aggregates from batch shards."""
+    chars, gems = _names()
+    out = {"games": len(res), "turns": int(sum(r["turns"] for r in res)), "decisions": int(decisions),
+           "errors": 0, "unfinished": int(sum(r["winner"] not in (0, 1) for r in res)),
+           "matchups": {}, "gems": {}, "agents": {agents: len(res)}}
+    for r in res:
+        c0, c1, g0, g1 = chars[r["c0"]], chars[r["c1"]], gems[r["g0"]], gems[r["g1"]]
+        matchup = out["matchups"].setdefault(f"{c0}|{c1}", [0, 0, 0, 0])   # games, seat-0 wins, seat-1 wins, no winner
+        matchup[0] += 1
+        matchup[1 + r["winner"] if r["winner"] in (0, 1) else 3] += 1
+        for g in (g0, g1):
+            out["gems"][g] = out["gems"].get(g, 0) + 1
+        if r.get("label") == "net vs net":   # 2026-12-18: only the learner against its own current net; the gem tallies are derived from this (derive_gems)
+            tally_pair(out, c0, c1, g0, g1, int(r["winner"]))
+    return out
 
 
 def tally_pair(out, c0, c1, g0, g1, winner):

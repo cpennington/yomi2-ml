@@ -110,7 +110,7 @@ The server walks `data/` (skipping `dataset` and `replays`) and reads:
 | `*.log` | stdout of `mini_selfplay.py`, `Yomi.Mini solve`, `Yomi.Mini search` | `iter N  Ts  exploitability last X, average Y`; `iter N  Ts  value(P0) V  exploitability E`; `== <policy> depth N`, `blueprint: exploitability X`, `per-turn subgame solve (...): exploitability X ... [Ts]` |
 | `<run>/curve.json` | `mini_selfplay.py` at the end of a run | `curve[]` |
 | `<variant>/summary.json` | `Yomi.Mini solve` | `curve[]` and the final exploitability (reference line) |
-| `<run>/metrics.jsonl` `games` key | `python/full_stream.py` (`games_summary()`), per iteration | `{"games", "turns", "decisions", "errors", "unfinished", "matchups": {"P0char\|P1char": [games, p0 wins, p1 wins, draws]}, "gems", "agents"}` |
+| `<run>/metrics.jsonl` `games` key | `python/runlog.py` (`games_summary()`), per trainer iteration | `{"games", "turns", "decisions", "errors", "unfinished", "matchups": {"P0char\|P1char": [games, p0 wins, p1 wins, draws]}, "gems", "agents"}` |
 | `*.res` | imitation dataset dump | int32[games, 8]; rows with 0 turns (not yet written) are skipped |
 | `<run>/part-*.jsonl.gz` | `Yomi.Headless batch` | `players` (character, gem, agent), `winner`, `turns`, decision count; a truncated shard end is skipped |
 

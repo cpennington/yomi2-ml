@@ -19,7 +19,7 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from full_stream import Dormancy
+from plasticity import Dormancy
 from interp_probes import collect, labels, action_name, NC, NG
 
 
@@ -51,7 +51,7 @@ def gather(a, dev):
         net, orc, X, M, act, n_all = collect(a.net, c, dev)
         d = Dormancy(net)
         with torch.no_grad():
-            h = torch.cat([d._acts(X[j:j + 8192, :orc])[-1] for j in range(0, len(X), 8192)])
+            h = torch.cat([d.activations(X[j:j + 8192, :orc])[-1] for j in range(0, len(X), 8192)])
         d.hook.remove()
         L = labels(X, orc, act, NC)
         t = X.cpu()

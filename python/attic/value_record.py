@@ -14,7 +14,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # attic: the live modules are one level up
 import full_bridge as fb
 from nets import load_net
-from full_stream import wait_while_gaming
+from game_pause import wait_while_gaming
 
 MAIN = "data/full/league2/r04-main/best.pt"
 SP6 = "data/full/sp6/best.pt"
