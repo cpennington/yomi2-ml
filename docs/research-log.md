@@ -1774,6 +1774,8 @@ Result (2026-12-27): no answer. The same-games check hit its limit of 180 s afte
 
 ### Hypothesis for 1227q-handoff
 As 1227p, with 32 games a request instead of 96 and 600 s for the check.
+Result (2026-12-27): refuted. The check gave the same weights, games and rows, but the new way was no faster: 2.408 and 2.378 s an iteration the old way, 2.499 and 2.390 the new way (2 % longer, within the spread). Saving took 0.057 s and decoding 0.28 s both ways, so waiting behind the update's steps was not what made them slow. The branch is not merged.
+A stage here had 191,000 decisions an iteration instead of 157,000 as in 1227o: probably because U's strong nets are now W's and X's, which round 33's pool does not hold. All four arms had the same.
 
 ## 2026-12-27: a watchdog for the trainer's hub, and a switch for the hub inside it
 Tags: python/hub.py (Watchdog), full_stream.py, supervisor.py (hub_inside), data/full/INPROC; tests/test_hub_watchdog.py, tests/test_inproc_hub.py
