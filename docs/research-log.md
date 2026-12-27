@@ -1674,6 +1674,7 @@ Result (2026-12-26): not tested. The run on real rows stopped with an error (the
 
 ### Hypothesis for 1227k-compile-vs-fp32
 The prediction of 1227i again, with the rows cut to the net's 2,521 inputs (commit 3d88393): on real rows compiled bf16 is no further from fp32 than 1.5 times eager bf16 on every measure, and repeats exactly. Also measured: the compiled code with emulated precision casts, which rounds to bf16 where eager does; it is expected to pass the same limit. If both fail on real rows, the change is dropped. If only the second passes, a speed run of that version comes next.
+Result (2026-12-26): refuted, both fail on real rows: mean KL from fp32 0.0094 against 0.0015 for eager, value 0.22 against 0.04, worst gradient 25 % against 10 %. The version with emulated casts gave exactly the same numbers, so that switch changed nothing here. The compiled update is dropped. docs/results/2026-12-26-compiled-update.md
 
 ## 2026-12-26: three loops of different families that train with each other (islands W and X beside U; built, not switched on)
 Tags: registry.py peers, W, X; supervisor.py; investigation three-loops; Cale: "it might be useful to have 2 or 3 islands each doing the training loop, to give more variety in opponents"
