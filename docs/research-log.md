@@ -1770,6 +1770,10 @@ Each tensor of the learner's weights was copied off the GPU by itself, and each 
 
 ### Hypothesis for 1227p-handoff
 Three requests beside other GPU work give the same weights file, games and rows the old and the new way; otherwise the job stops there. In a copy of U round 33's main stage (80 iterations, old, new, new, old, the hub inside the trainer in all) the mean of the median iterations is at least 3 % shorter, and saving plus decoding (py_save, py_decode) at least 0.1 s shorter. If only the second holds, the update is the limit. If the two take less than 0.1 s the old way, the explanation is wrong and the change is dropped.
+Result (2026-12-27): no answer. The same-games check hit its limit of 180 s after the first request, which was the same all four times; the speed run did not start.
+
+### Hypothesis for 1227q-handoff
+As 1227p, with 32 games a request instead of 96 and 600 s for the check.
 
 ## 2026-12-27: a watchdog for the trainer's hub, and a switch for the hub inside it
 Tags: python/hub.py (Watchdog), full_stream.py, supervisor.py (hub_inside), data/full/INPROC; tests/test_hub_watchdog.py, tests/test_inproc_hub.py
