@@ -1762,6 +1762,10 @@ U trains alone until about V round 6, when W and X join it. U r30 is its newest 
 ### Hypothesis for eh-u30
 From E r25 and F r25, seed 1, the mean win rate of the last 500 iterations is within 0.015 of the 0.463 against U r16: the loop alone stays where it is, also with exploiters that attack one character in turn and with eight gems. If it is 0.02 or more lower, the loop alone still makes progress, and the three loops must beat that pace and not only this baseline. The run from J r46 has no earlier run to compare with; it is the baseline for the same start later.
 
+### Hypothesis for eh-u30-from-u30-s1 and eh-u16-from-u16-s1
+Cale: "If we've seen holes open up that become exploitable, how can we possible measure for general exploitability?" A win rate below half, as from E, F and J, shows no exploit at all: U against itself is at half. A copy of the target starts at half, so whatever it wins above that is a real lower bound on what can be won against the net. The same 3,000 iterations, seed 1, six gems, from a copy of the target.
+Expected: 0.52 to 0.56 against both, and within 0.015 of each other, as with the starts from E and F. If U r30 is 0.02 or more lower than U r16, the loop does close holes in a way the weaker starts cannot see. If the copies end no higher than 0.51, this budget is too small to find anything and the yardstick needs longer runs. Of all starts the highest counts as the bound, not the mean.
+
 ## 2026-12-26: does the one-combat measure see it when a loop stops getting harder to exploit?
 Tags: python/mac_queue.py, runs eh-u16-from-e-s1 and eh-u16-from-f-s1 on the Mac; no change to any island
 
