@@ -23,6 +23,15 @@ def test_a_result_note_has_a_title_a_date_and_jobs():
     assert db_import.parse_result_note("# README\nno date here\n") is None
 
 
+def test_jobs_are_linked_by_number_or_id():
+    jobs = ["0350-a", "0351-b", "0418q-c", "0418s-d", "1219-e", "1227a-f", "1227f-g"]
+    named = lambda text: sorted(db_import.jobs_named(text, jobs))
+    assert named("jobs 0350-0352") == ["0350-a", "0351-b"]
+    assert named("0418q") == ["0418q-c", "0418s-d"]
+    assert named("1227f") == ["1227f-g"] and named("Jobs: 1219-e") == ["1219-e"]
+    assert named("159 of 1219 pool slots, 2026-12-26") == []   # counts and dates
+
+
 def test_the_real_result_notes_parse():
     d = os.path.join(os.path.dirname(__file__), "..", "docs", "results")
     notes = [f for f in os.listdir(d) if f[:2] == "20" and f.endswith(".md")]
