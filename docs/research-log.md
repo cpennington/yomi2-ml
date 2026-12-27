@@ -2008,3 +2008,10 @@ Result (2026-12-27): the update part held by a wide margin, the iteration part d
 
 ### Hypothesis for 1229j-step-graph-x
 The same arms and rule in a copy of X round 4's main stage, which has no character adapters: the update at least 0.2 s shorter, the iteration 0 to 5 %. Today's elite list for X is used in all arms; two of its three nets came after round 4 and are not in the copy's pool, so the elite group is one net here, the same for base and new.
+Not run (2026-12-27): after 1229i play is the limit, so 1229k tests the step together with shorter play on X instead.
+
+### Hypothesis for 1229k-step-graph-behind-x
+A copy of X round 4's main stage (code d3c6622, engine 82c578e; the elite group is one net, as above), three settings with three arms of 55 iterations each, interleaved, evaluated every 10. "base": the four speed parts, as the loops run. "both": base with the recorded step and `behind`. "free": both without the worker limit (YOMI_WORKER_CORES=0). Both against base: play 0.15 to 0.25 s shorter, as in 1229f and U's round 42, and the iteration at least 4 % shorter, because the update now stays below play. Free against both: another 2 % or more, less certain, because the hub's GPU time rose from 0.78 to 1.03 s beside the recorded step and the loop may wait for the GPU rather than the workers. A setting is worth a trial round if its iteration is at least 2 % shorter than base, each of its arms beats every base arm, and KL, entropy and field mean look the same; free is taken over both only if it is at least 1 % shorter. Refuted if both is not at least 2 % shorter than base. The field mean gets a second look: in 1229i the new arms' was a little lower.
+
+### Hypothesis for 1229l-step-graph-behind-u
+The same settings, predictions and rule in a copy of U round 43's main stage (with character adapters).
