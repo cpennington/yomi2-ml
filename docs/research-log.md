@@ -1744,6 +1744,12 @@ Result (2026-12-26): refuted. 0.503 and 0.463 against the copy (mean 0.483), 0.4
 Makes the tables for 1227b, no hypothesis of its own.
 2026-12-26: 3,971 positions to learn from and 397 unseen, 86 minutes. It did not wait while a game was played and was held by hand; the solver (OpenerGame.Clock) and opener_train.py now wait for data/full/PAUSE themselves.
 
+## 2026-12-26: a standing measurement of how exploitable each loop is (Cale)
+Tags: python/yardstick.py, tests/test_yardstick.py, python/mac_queue.py; applies to every active loop island (U, later W and X)
+
+Cale: "My concern is that we just don't know if we're making progress". Agreed as the standing rule: about every five rounds the Mac trains a copy of each active loop's main against that main, always 3,000 iterations, six gems, seed 1. The number is its mean win rate over the last 500 iterations; above one half it is a lower bound on what can be won against the net. When two measurements in a row are not at least 0.01 below the one before, the method is changed instead of running more rounds of it. W and X are measured at their start net first. The first points are U r16 and U r30.
+Now and then one copy trains much longer, to see how much the usual length misses; no number of this kind is an upper bound.
+
 ## 2026-12-26: does loop U forget old exploits, or go round in a circle? (Cale; job 1227ja-loop-memory)
 Tags: python/exploit_memory.py (new: x@4 lets the mains play only character 4), data/full/cut6/exabU (six-gem copies); no change to any island
 
