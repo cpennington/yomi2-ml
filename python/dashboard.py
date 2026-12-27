@@ -1181,7 +1181,7 @@ def save_cache_loop(every=60):
             print("cache not saved:", e, flush=True)
 
 
-WATCHED = ("dashboard.py", "island_docs.py", "gem_chart.py", "panel_members.py", "registry.py", "trainctl.py", "yomi/db.py", "yomi/planner.py")
+WATCHED = ("dashboard.py", "island_docs.py", "gem_chart.py", "panel_members.py", "registry.py", "trainctl.py", "yomi/db.py", "yomi/db_schema.py", "yomi/db_import.py", "yomi/planner.py")
 
 
 def reloader():

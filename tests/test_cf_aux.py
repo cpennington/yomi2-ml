@@ -42,7 +42,7 @@ def test_job_comment_skips_bookkeeping_lines():
 def test_job_import_drops_rows_of_vanished_scripts():
     import sqlite3
     sys.path.insert(0, ROOT)
-    from yomi import db as ydb
+    from yomi import db as ydb, db_import
     d = tempfile.mkdtemp(); q = os.path.join(d, "data", "full", "queue"); os.makedirs(q)
     open(os.path.join(q, "0001-a.sh"), "w").write("# owner-session: s\n# What a tests.\ncd x\n")
     c = sqlite3.connect(":memory:")
@@ -51,7 +51,7 @@ def test_job_import_drops_rows_of_vanished_scripts():
     c.execute("INSERT INTO jobs(id, state, file, result) VALUES('0361-kept', 'done', 'data/full/queue/done/0361-kept.sh', 'r')")
     old = (ydb.ROOT, ydb.F); ydb.ROOT, ydb.F = d, os.path.join(d, "data", "full")
     try:
-        ydb.import_jobs(c)
+        db_import.import_jobs(c)
     finally:
         ydb.ROOT, ydb.F = old
     ids = {r[0] for r in c.execute("SELECT id FROM jobs")}

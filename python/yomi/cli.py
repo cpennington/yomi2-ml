@@ -12,8 +12,8 @@ def main(argv=None):
         return 0
     cmd, rest = argv[0], argv[1:]
     if cmd == "db":
-        from yomi import db
-        return db.main(["db"] + rest) or 0
+        from yomi import db_import
+        return db_import.main(["db"] + rest) or 0
     if cmd in ("plan", "status"):
         from yomi import planner
         sys.argv = ["yomi " + cmd] + ([] if cmd == "status" else ["plan"]) + rest   # the planner reads its own arguments
