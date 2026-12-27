@@ -2,7 +2,7 @@
 
   python python/mac_import.py mac-d43-from-e.zip
 
-Checks that the zip holds only what mac_run packs, that it was trained against the nets this machine has (their hashes are in the job), and that
+An analysis (python/looks.py) goes to the run database only. Checks that the zip holds only what mac_run packs, that it was trained against the nets this machine has (their hashes are in the job), and that
 the folder is new. A resumed run logged some iterations twice: the last row of each counts.
 """
 import hashlib, json, math, os, re, shutil, sys, zipfile
@@ -32,12 +32,8 @@ def rows_of(text):
     return [conf] + [steps[k] for k in sorted(steps)]
 
 
-def read(path):
-    """(job, rows, zip) after the checks that need no database."""
-    z = zipfile.ZipFile(path); names = set(z.namelist())
-    extra = names - set(mac_run.KEEP) - {"job.json", "train.log", "speedtest.json"}
-    if extra or not {"job.json", "metrics.jsonl", "last.pt", "best.pt"} <= names:
-        raise SystemExit(f"not a finished Mac job: unexpected {sorted(extra)}, has {sorted(names)}")
+def checked(z):
+    """The zip's job after the checks of its name and nets."""
     job = json.loads(z.read("job.json"))
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", job["name"]) or job["out"] != "data/full/exp/" + job["name"]:
         raise SystemExit(f"odd job name or folder: {job['name']!r}, {job['out']!r}")
@@ -45,7 +41,16 @@ def read(path):
         f = os.path.join(ROOT, *p.split("/"))
         if not os.path.exists(f) or sha(f) != h:
             raise SystemExit(f"{p} here is not the net the Mac used")
-    rows = rows_of(z.read("metrics.jsonl").decode("utf-8"))
+    return job
+
+
+def read(path):
+    """(job, rows, zip) after the checks that need no database."""
+    z = zipfile.ZipFile(path); names = set(z.namelist())
+    extra = names - set(mac_run.KEEP) - {"job.json", "train.log", "speedtest.json"}
+    if extra or not {"job.json", "metrics.jsonl", "last.pt", "best.pt"} <= names:
+        raise SystemExit(f"not a finished Mac job: unexpected {sorted(extra)}, has {sorted(names)}")
+    job = checked(z); rows = rows_of(z.read("metrics.jsonl").decode("utf-8"))
     if rows[-1]["step"] != job["iters"]:
         raise SystemExit(f"ends at iteration {rows[-1]['step']}, not {job['iters']}")
     if "speedtest.json" in names:
@@ -54,6 +59,10 @@ def read(path):
 
 
 def bring(path):
+    with zipfile.ZipFile(path) as z:
+        if mac_run.LOOK in z.namelist():
+            import looks
+            return looks.keep(checked(z), json.loads(z.read(mac_run.LOOK)), z.read("train.log").decode("utf-8", "replace"))
     job, rows, z = read(path); out = os.path.join(ROOT, *job["out"].split("/"))
     if os.path.exists(out):
         sys.exit(f"{out} exists already")

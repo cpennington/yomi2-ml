@@ -47,8 +47,12 @@ def add(name, target, start, iters, seed, first=False, root=ROOT, share=SHARE, r
     if recipe is None:   # the flags the shell script gets
         recipe = subprocess.run([sys.executable, "python/registry.py", "recipe", "exploiter"], cwd=CODE, capture_output=True, text=True, check=True).stdout.split()
     orders = [j["order"] for j in queued(share)]
-    j = make(min(orders, default=1) - 1 if first else max(orders, default=0) + 1, name, target, start, iters, seed, recipe, root)
-    os.makedirs(os.path.join(q, "nets"), exist_ok=True)
+    put(make(min(orders, default=1) - 1 if first else max(orders, default=0) + 1, name, target, start, iters, seed, recipe, root), root, share)
+
+
+def put(j, root, share):
+    """The job's nets, then its file."""
+    q = os.path.join(share, "queue"); dest = os.path.join(q, j["name"] + ".json"); os.makedirs(os.path.join(q, "nets"), exist_ok=True)
     for p, h in j["nets"].items():
         f = os.path.join(q, "nets", h + ".pt")
         if not os.path.exists(f):
@@ -84,6 +88,8 @@ def collect(share=SHARE):
 def show(share=SHARE):
     for j in queued(share):
         nets = list(j["nets"]); done = os.path.exists(os.path.join(share, j["name"] + ".zip"))
+        if j.get("kind") == "look":
+            print(f"{j['name']}: an analysis (python/looks.py){', done: collect it' if done else ''}"); continue
         print(f"{j['name']}: {j['iters']} iterations against {nets[0]} from {j['args'][j['args'].index('--init') + 1] if '--init' in j['args'] else 'a random start'}{', done: collect it' if done else ''}")
     s = os.path.join(share, "mac-status.json")
     if os.path.exists(s):

@@ -16,6 +16,7 @@ import mac_profile, mac_share, mac_update
 
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAUSE = os.path.join(ROOT, "data", "full", "PAUSE")
+LOOK = "result.json"   # what an analysis (kind "look", python/looks.py on the desktop) leaves instead
 KEEP = ("metrics.jsonl", "best.pt", "last.pt", "best.belief.bin", "last.belief.bin")   # what goes back
 
 
@@ -53,7 +54,7 @@ class JobFailed(SystemExit):
 def sound(job):
     """Does a queue file ask only for what a job may: a run into its own folder, with nets from data/full? Pure."""
     ok = lambda p: re.fullmatch(r"data/full/[\w./-]+\.pt", p) and ".." not in p
-    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", job["name"]) and job["out"] == "data/full/exp/" + job["name"] and all(ok(p) and re.fullmatch(r"[0-9a-f]{64}", h) for p, h in job["nets"].items())
+    return bool(job.get("kind") in (None, "look") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", job["name"]) and job["out"] == "data/full/exp/" + job["name"] and all(ok(p) and re.fullmatch(r"[0-9a-f]{64}", h) for p, h in job["nets"].items())
                 and all(isinstance(x, str) for x in job["args"]) and all(k.startswith("YOMI_") for k in job["env"]))
 
 
@@ -201,7 +202,7 @@ def pack(job, out, log, test, dest):
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     with zipfile.ZipFile(dest + ".tmp", "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("job.json", json.dumps(job, indent=1))
-        for f in KEEP:
+        for f in (*KEEP, LOOK):
             if os.path.exists(os.path.join(out, f)):
                 z.write(os.path.join(out, f), f)
         z.write(log, "train.log")
@@ -222,22 +223,24 @@ def stop(p):
 def run_job(job, workers, precision, end, a, test):
     """True: finished and packed. False: the time is up."""
     out = os.path.join(ROOT, *job["out"].split("/")); os.makedirs(out, exist_ok=True); log = os.path.join(out, "train.log"); state = os.path.join(out, "state.pt")
-    done = os.path.join(out, "last.pt")
+    look = job.get("kind") == "look"; done = os.path.join(out, LOOK if look else "last.pt")
     if not os.path.exists(done):
         cmd = [sys.executable, os.path.join(ROOT, "python", "full_stream.py"), *job["args"], "--out", job["out"], "--workers", str(workers), "--precision", precision, "--resume"]
+        if look:   # from the start each time: it takes minutes
+            cmd = [sys.executable, "-u", os.path.join(ROOT, "python", "same_spot.py"), *job["args"], "--json", done, "--workers", str(workers)]
         print(f"{time.strftime('%H:%M')} {job['name']}: {workers} workers, {precision}{', continuing' if os.path.exists(state) else ''}; progress in {log}", flush=True)
         with open(log, "a", encoding="utf-8") as lf:
             p = subprocess.Popen(cmd, cwd=ROOT, stdout=lf, stderr=subprocess.STDOUT, env=dict(os.environ, YOMI_DB_WRITE="0", YOMI_HUB_LISTEN="off", **job["env"]))
-            prof = mac_profile.Profile(ROOT, out, a.profile_minutes, done=lambda: mac_share.send(ROOT)) if a.profile else None; a.profile = False   # once per run
+            prof = mac_profile.Profile(ROOT, out, a.profile_minutes, done=lambda: mac_share.send(ROOT)) if a.profile and not look else None; a.profile = a.profile and look   # once per run
             try:
                 late = None; shown = 0; was = ""   # late: when the time ran out; then the next checkpoint ends the run
                 while p.poll() is None:
                     time.sleep(a.poll); why = why_wait(pmset("batt"), pmset("therm"), a.on_battery); set_pause(why); awake(not why); tidy(out)
                     now = time.time()
                     if now - shown > 300 or why != was:
-                        shown, was = now, why; last = [x for x in open(log, encoding="utf-8", errors="replace").read().splitlines() if x.startswith("iter ")]
+                        shown, was = now, why; last = [x for x in open(log, encoding="utf-8", errors="replace").read().splitlines() if look or x.startswith("iter ")]
                         print(f"{time.strftime('%H:%M')} {last[-1][:150] if last else 'starting'}", flush=True)
-                        say(f"{job['name']}, {' '.join(last[-1].split()[:2]) if last else 'starting'} of {job['iters']}{', waiting: ' + why if why else ''}")
+                        say(f"{job['name']}, an analysis" if look else f"{job['name']}, {' '.join(last[-1].split()[:2]) if last else 'starting'} of {job['iters']}{', waiting: ' + why if why else ''}")
                     if now > end and late is None:
                         late = now
                     if late and (os.path.exists(PAUSE) or now - late > 900 or (os.path.exists(state) and os.path.getmtime(state) > late)):
