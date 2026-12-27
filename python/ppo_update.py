@@ -167,9 +167,30 @@ class GradNoise:
         return out
 
 
+@torch.no_grad()
+def before_epochs(magnet, n, get_batch, rows, dev, ac, hide_from, aux):
+    """ppo_update(once=rows): the magnet's log-probabilities of all n rows, in row order, and whether aux (None: no) has stored its targets."""
+    logps = []
+
+    def batches():
+        for b in range(0, n, rows):
+            x, m = get_batch(torch.arange(b, min(b + rows, n), device=dev))
+            yield x
+            if hide_from:
+                x = x.clone(); x[:, hide_from:] = 0
+            with ac():
+                logps.append(F.log_softmax(magnet(x, m)[0], -1))
+    if aux is not None:
+        aux.store(batches())
+    else:
+        for _ in batches():
+            pass
+    return torch.cat(logps), aux is not None
+
+
 def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alpha, epochs, batch, dev,
                ac=None, value_coef=0.5, max_grad_norm=1.0, critic=None, opt_c=None, hide_from=0, aux=None,
-               grad_hook=None, QA=None, PO=None, gns=None):
+               grad_hook=None, QA=None, PO=None, gns=None, once=0):
     """One PPO update over n recorded decisions.
 
     get_batch(i) -> (x, m): features and legal mask of rows i (a device index tensor).
@@ -182,10 +203,18 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
     QA, PO (all-actions variant): advantages of every action [n, actions] and the playing policy's probabilities
     [n, actions]; the policy term is then the PPO surrogate in expectation over the playing policy,
     -sum_a PO(a) min(r_a QA_a, clip(r_a) QA_a) with r_a = pi(a) / PO(a), instead of its one-sample estimate.
+    once (rows a batch, 0: off): the magnet's log-probabilities and the hand guesser's targets, which stay the same all
+    update, are worked out for all rows before the first epoch and looked up by each minibatch, instead of again in every
+    epoch. The targets are the same bits; the magnet's may round differently, as with any other batch size (2026-12-27, speed).
+    An epoch's last, smaller minibatch still runs the magnet itself: bf16 products of about 1,000 rows come out differently from
+    those of 2,000 and more (job 1229d), which cancels in the KL only when the net and the magnet have the same batch size.
     Returns the last minibatch's {"kl", "entropy"} (as floats) plus means over all minibatches.
     """
     ac = ac or (lambda critic=False: contextlib.nullcontext())
     sums = {"pg": 0.0, "kl": 0.0, "entropy": 0.0, "value_loss": 0.0}; nb = 0
+    stored = magnet_logps = None
+    if once:
+        magnet_logps, stored = before_epochs(magnet, n, get_batch, once, dev, ac, hide_from, aux if hasattr(aux, "store") else None)
     for ep in range(epochs):
         perm = torch.randperm(n, device=dev)
         for b in range(0, n, batch):
@@ -195,7 +224,9 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
                 with ac(critic=True):
                     vc = critic(x, m)[1]; lc = F.mse_loss(vc.float(), G[i])
                 opt_c.zero_grad(); lc.backward(); torch.nn.utils.clip_grad_norm_(critic.parameters(), max_grad_norm); opt_c.step()
-            if aux is not None:
+            if stored:
+                aux.pick(i)
+            elif aux is not None:
                 aux.prepare(x)
             if hide_from:
                 x = x.clone(); x[:, hide_from:] = 0   # the policy sees public inputs only
@@ -213,7 +244,7 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
                     r = torch.where(po > 0, (logp - torch.log(po.clamp_min(1e-30))).exp(), torch.zeros_like(po))
                     pg = -(po * torch.min(r * qa, r.clamp(1 - clip, 1 + clip) * qa) * m).sum(-1).mean()
                 with torch.no_grad():
-                    mlogp = F.log_softmax(magnet(x, m)[0], -1)
+                    mlogp = magnet_logps[i] if once and len(i) == batch else F.log_softmax(magnet(x, m)[0], -1)   # an epoch's last, smaller minibatch: as the net's own pass, see once
                 pi = logp.exp()
                 kl = (pi * (logp - mlogp) * m).sum(-1).mean()
                 ent = -(pi * logp * m).sum(-1).mean()

@@ -365,6 +365,8 @@ class Supervisor:
                 env["YOMI_GEMS8"] = "1"
         if not panel and Supervisor.hub_inside(I, n):
             env["YOMI_HUB_INPROC"] = "1"
+        if not panel:
+            env.update(Supervisor.speed_parts(I, n))
         return env
 
     @staticmethod
@@ -374,7 +376,24 @@ class Supervisor:
             w = open(f"{F}/INPROC").read().split()
         except OSError:
             return False
+        return Supervisor.named(w, I, n)
+
+    @staticmethod
+    def named(w, I, n):
+        """["UWX"]: these islands; ["U", "36"]: only in that round."""
         return bool(w) and I in w[0] and (len(w) < 2 or w[1] == str(n))
+
+    SPEED = {"sooner": ("YOMI_START_SOONER", "1"), "once": ("YOMI_UPDATE_ONCE", "16384"), "priority": ("YOMI_UPDATE_PRIORITY", "2"), "cores": ("YOMI_WORKER_CORES", "1")}
+
+    @staticmethod
+    def speed_parts(I, n):
+        """data/full/SPEED switches the trainer's speed parts (job 1229e2), one a line: the part, its islands and maybe one round ("once UWX", "cores U 40"). Without the file, or
+        without a part's line, that part is off. The fifth part, one copy a batch, is in the engine: off = the engine published before it."""
+        try:
+            lines = [l.split() for l in open(f"{F}/SPEED").read().splitlines()]
+        except OSError:
+            return {}
+        return dict(Supervisor.SPEED[w[0]] for w in lines if w and w[0] in Supervisor.SPEED and Supervisor.named(w[1:], I, n))
 
     def round(self, I):
         with ddspan.span("league.round", resource=f"island {I}", root=True, island=I, round=self.next_round(I)) as s:
