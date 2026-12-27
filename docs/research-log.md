@@ -1770,6 +1770,7 @@ In 1227r the update took 0.97 s alone and 1.89 s beside play, play 1.92 s alone 
 
 ### Hypothesis for 1227s-start-sooner
 Rows decoded later and weights written ahead give the same games and rows, otherwise the job stops. A copy of U round 36's main stage, 70 iterations, base, sooner, pipe, pipe, sooner, base, the hub inside the trainer. Sooner: the iteration at least 5 % shorter than base. Pipe (YOMI_HUB_PIPE=1 on top): at least 3 % shorter than sooner, otherwise it stays off.
+Result (2026-12-27): both refuted. Games and rows were the same. Base 2.190 and 2.174 s, sooner 2.138 and 2.214, pipe 2.187 and 2.225. Play got 0.08 s shorter with sooner and the trainer waited 0.08 s for games instead of 0.27 s, but the update took 0.11 s longer: starting the games earlier only moves more of the update beside them. Not merged. Less work for the GPU or the driver is what is left, not a different order of the same work.
 
 ## 2026-12-27: speed: faster decoding of the rows, more opponent nets kept loaded (job 1227r-decode-keep)
 Tags: branch speed/fast-decode 692e1ad (python/hub.py decode_rows); YOMI_HUB_KEEP_NETS; decoding merged
