@@ -2001,3 +2001,9 @@ First a check on the GPU, and no speed run if it fails: without the hand guesser
 ### Hypothesis for 1229h-graph-check
 The check alone, no timed arms (code d3c6622): nothing of the step before keeps its autograd graph alive any more, so the recording goes through, and the two bars of 1229g hold: the same bits without the guesser, at most 1.5 times the reordering difference with it. Refuted if either fails.
 Result (2026-12-27): held, the recording goes through and the job calls it the same step. With the guesser the weights differ by 0.0939 of the change, another order of the rows gives 0.0956. Alone on the GPU the update took 1.12 and 1.09 s against 1.41 and 1.40, with about 0.6 GB more reserved.
+
+### Hypothesis for 1229i-step-graph-u
+The recorded step in a copy of U round 43's main stage (code d3c6622, engine 82c578e): base, new, new, base, base, new, 70 iterations an arm, evaluated every 10, YOMI_STEP_GRAPH the only difference, the four speed parts on and `behind` off. The update beside play gets at least 0.2 s shorter and the iteration 2 to 6 % shorter. Play (1.98 s) is already longer than the update (1.90 s), so the gain needs play to speed up too, as the update takes less CPU. Worth a trial round if the iteration is at least 2 % shorter, every new arm beats every base arm, and KL, entropy and field mean look the same. Refuted if the update is not at least 0.2 s shorter.
+
+### Hypothesis for 1229j-step-graph-x
+The same arms and rule in a copy of X round 4's main stage, which has no character adapters: the update at least 0.2 s shorter, the iteration 0 to 5 %. Today's elite list for X is used in all arms; two of its three nets came after round 4 and are not in the copy's pool, so the elite group is one net here, the same for base and new.
