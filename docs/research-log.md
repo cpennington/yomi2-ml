@@ -1620,6 +1620,7 @@ Expected: at least 0.686 (0.015 more than T). Then the exploiters' share of the 
 Refuted: under 0.676. Then U's gain comes from its turns (each side trains until the other falls behind, single-character exploiters) and T's time goes to loops.
 In between: V goes on to round 10.
 Limits: one run; U also faces its single-character exploiters with that character only, which V does not have. T r22 is a stronger start than T r8, so there may be less left to gain.
+Result (2026-12-27): undecided, 0.679 over rounds 4 to 6 (T r22 0.674). V is paused after round 6 instead of going on to round 10. docs/results/2026-12-27-t-with-the-loops-opponent-mix.md
 
 ## 2026-12-26: full_stream.py split into modules: same numbers, same speed? (job 1227g-trainer-tidy-speed)
 Tags: branch tidy/trainer-modules (Cale: beauty and legibility without losing training efficiency); python/full_stream.py, match_plan.py, game_pause.py, plasticity.py, aux_losses.py; not merged yet
