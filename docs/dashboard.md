@@ -1,15 +1,20 @@
 # Training dashboard
 
-A live local web page that charts every training, solve and search run under `data/`. Standard library
-only, so there is nothing to install.
+A live local web page that charts every training, solve and search run in the run database
+(`data/full/yomi.db`). Standard library only, so there is nothing to install.
 
 ```powershell
 py -3 python/dashboard.py
 ```
 
-Then open http://localhost:8765. The page polls every 5 seconds and redraws only when a file changed.
+Then open http://localhost:8765. The page polls every 5 seconds and redraws only what changed.
 Use `--host 0.0.0.0` to look at it from a phone or laptop on the same network, `--port` to change the
-port, and `--dump` to print the parsed data as JSON (handy for checking a new log format).
+port, and `--dump` to print the parsed data as JSON (all of the scan).
+
+The code: `python/dashboard.py` is the web server, `dash_scan.py` puts together all runs, game batches and queue
+jobs, `dash_islands.py` what is shown about the league's islands, `dash_gems.py` the best-gem chart, `dashdelta.py`
+what changed since the page last asked, and `dash_files.py` parses files that are not in the database yet. The page
+is `python/dashboard.html`.
 
 ## What it shows
 
@@ -82,11 +87,7 @@ Per mini-game variant (tabs; a tab with a running job is marked live):
   round as the mean of its evals, every eval, or an EWMA with a 1, 3 or 10-round half-life drawn over the faint raw evals), the held-out panel after each round (mean, held-out only or one
   opponent), the exploiters' best result, ladder Elo for island A, and a round-by-round table.
 
-A run counts as live when its file changed in the last 3 minutes.
-
-The parsed logs are saved in `data/dashboard-cache.pkl` (about 60 MB, rewritten at most once a minute while files change)
-and loaded at start, so a restart reads only what changed (7 seconds instead of over 2 minutes). Editing `dashboard.py`
-invalidates it.
+A run counts as live when the database says that it is running and a row arrived in the last 3 minutes.
 
 The page polls `/api/delta?since=<version>`, which answers with only the runs, batches, islands and other sections that
 changed since the version it has (`python/dashdelta.py`), and it does not poll while its tab is hidden. Before
@@ -96,13 +97,14 @@ changed since the version it has (`python/dashdelta.py`), and it does not poll w
 the time of the last check itself). To stay light on a phone it sends full points only for live runs and the
 runs named in `?full=id,id` (the page asks for its ticked runs and the open tab's latest), every other run's
 last point plus `lastv`/`maxv` (last and best value of each metric), and the per-batch game count tables only
-with `?games=1` (while the Game data tab is open); `?full=*` sends every run in full. A growing
-`metrics.jsonl` is read incrementally from where the last poll stopped, and one scan is shared by all pages
-for 2 seconds.
+with `?games=1` (while the Game data tab is open); `?full=*` sends every run in full. One scan is
+shared by all pages; when it is over 15 seconds old, a background thread makes the next.
 
 ## How runs get on it
 
-The server walks `data/` (skipping `dataset` and `replays`) and reads:
+The trainers write their rows to the run database themselves (`python/runlog.py`), so their runs need nothing. Other
+files get in with `python -m yomi sync`, which walks `data/` (skipping `dataset` and `replays`) and stores what
+`python/dash_files.py` reads from:
 
 | File | Written by | Parsed lines |
 |---|---|---|
@@ -117,7 +119,7 @@ The server walks `data/` (skipping `dataset` and `replays`) and reads:
 A `foo.log` next to a `foo/` run directory is the same run; the fuller source wins. The variant is the
 first directory named like `v1` or `v1-grave-h4`, otherwise a `vN` in the file name (`search/v1-fixed.log`).
 
-To watch a run live, either tee its stdout into a `.log` under `data/`:
+To get a run in, either tee its stdout into a `.log` under `data/` and run `python -m yomi sync`:
 
 ```powershell
 py -3 python/mini_selfplay.py ... | Tee-Object data/mini/v1/my-run.log

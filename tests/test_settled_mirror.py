@@ -6,10 +6,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def test_dashboard_card_equals_planner_status():
-    import dashboard
+    import dash_islands, dashboard
     from yomi import planner
     planner.SOURCE = "db"
-    dashboard._settled[:] = [0.0, None]
+    dash_islands._settled[:] = [0.0, None]
     card = {c["island"]: c for c in dashboard.settledness()}
     assert set(card) == set(planner.ISL)
     for i in planner.ISL:
