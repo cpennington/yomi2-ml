@@ -1759,6 +1759,7 @@ The job plays U's mains of rounds 0 (T r8) to 30 against its seven own exploiter
 
 ### Hypothesis for 1227ja-loop-memory
 No forgetting: against no exploiter does the mean of rounds 26 to 30 lie 0.04 or more below the best mean of five neighbouring rounds before. Going round: against the exploiters of rounds 14, 19, 23 and 27, the mains of rounds 0 to 5 do no better than the main each was trained against. If they do at least 0.05 better against two or more of them, although they are the weaker nets, the loop opens new weaknesses while it closes old ones, and more rounds of the same will not end it.
+Result (2026-12-26): held on both, no forgetting (largest fall 0.011) and no circle (early mains do 0.01 to 0.07 worse against the later exploiters). Weaknesses with single characters were there from the start and stayed until an exploiter attacked the character. docs/results/2026-12-26-does-the-loop-forget.md
 
 ## 2026-12-26: new exploiters against U round 30, the baseline for the three loops
 Tags: python/mac_queue.py, runs eh-u30-from-e-s1, eh-u30-from-f-s1 and eh-u30-from-j-s1 on the Mac; no change to any island
