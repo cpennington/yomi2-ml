@@ -1777,6 +1777,13 @@ A hub batch's inputs go to the GPU in six copies and its answers come back in fo
 ### Hypothesis for 1229a-one-copy
 Four requests on the GPU give the same games and rows with both engines, otherwise the job stops. A copy of U round 36's main stage, 80 iterations, old, new, new, old, the hub inside the trainer: the hub's upload time (about 0.23 s) falls by at least 0.12 s and the iteration is at least 3 % shorter. If only the upload time falls, calls into the driver are not what holds play and update back, and no more of them are cut.
 Result (2026-12-27): refuted. Games and rows were the same. The upload took 0.090 s instead of 0.252, but the iteration 2.251 and 2.159 s against 2.242 and 2.208: 0.9 % shorter, not 3. In all four arms the trainer waited 0.000 s for games: the update (2.12 to 2.22 s beside play, 1.18 s alone) set the pace, so saving time in play gives nothing back here. Not merged, and no more driver calls are cut.
+Note: these copies read today's elite list (W r1 and X r1), whose nets round 36's pool does not hold, so the elite games became self-play: 190,000 decisions an iteration instead of 156,000, and a longer update than in a real round. Real rounds are not affected (U r38: 154,000). 1227s had the real mix and gained nothing either.
+
+## 2026-12-27: speed: what stretches the update beside play (job 1229b-update-profile)
+Tags: data/speed-compile/update_profile.py (torch's profiler around ppo_update); no change to training
+
+### Hypothesis for 1229b-update-profile
+The update takes 1.0 to 1.2 s alone and 1.9 to 2.2 s beside play. Profiled in 10 of 41 iterations, 4 alone and 6 beside play. If the GPU is idle for a good part of the update beside play while the trainer waits often (about eight stops in each of some 76 steps), the stops are the cause and can be removed with the same maths. If the GPU is busy nearly all the time, the two share a full GPU, only cheaper GPU work helps, and the speed work on this part ends. Only shares count: the profiler slows what it watches.
 
 ## 2026-12-27: speed: the next games start before the last rows are decoded (job 1227s-start-sooner)
 Tags: branch speed/start-sooner c6d8258 (python/hub.py RowsLater, put_weights; full_stream.py freeze); YOMI_HUB_PIPE; not merged
