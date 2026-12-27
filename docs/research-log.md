@@ -1787,6 +1787,7 @@ The same games and rows on the GPU, otherwise no speed run. Then a copy of U rou
 
 ### Hypothesis for 1229e2-all-together
 The same job again, all six arms new, with the same prediction and the same rule. The arms of 1229e do not count, whichever way they point. If a game interrupts it again, only complete undisturbed sets of three pairs are judged.
+Result (2026-12-27): held, 5.4 % shorter: 1.944, 1.970, 1.956 s an iteration against 2.029, 2.066, 2.106, every arm faster than every base arm. The update beside play took 1.610, 1.598, 1.638 s against 1.876, 1.863, 1.863. More than the separate gains promised at the low end (4 to 5 %), so shortening both halves does pay. Next: the thread and worker settings move into the trainer, with tests, then a merge with a new engine.
 
 ## 2026-12-27: speed: the magnet and the guesser's targets once per update (job 1229d-update-once)
 Tags: branch speed/update-once 3d33c5b (ppo_update.py once, aux_losses.py store and pick, YOMI_UPDATE_ONCE, off by default); not merged
