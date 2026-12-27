@@ -528,7 +528,8 @@ class Trainer:
                            clip=a.clip, alpha=a.alpha, epochs=a.epochs, batch=a.batch, dev=dev, ac=self.ac,
                            critic=critic, opt_c=self.opt_c, hide_from=a.oracle_from, aux=self.aux_loss(),
                            grad_hook=self.mask_adapter_grads if a.adapter_keys in ("mine", "pair") and hasattr(net, "ad") else None,
-                           gns=GradNoise() if a.gns else None)
+                           gns=GradNoise() if a.gns else None,
+                           once=int(os.environ.get("YOMI_UPDATE_ONCE", "0")))   # rows a batch of the magnet's pass before the epochs (0: in every minibatch, as before)
         parts.done("ppo_update")
         return n, stats
 
