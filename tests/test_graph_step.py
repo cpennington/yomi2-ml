@@ -1,0 +1,66 @@
+"""python/graph_step.py: the step ppo_update can record as one CUDA graph must be ppo_update's own step. Here on the CPU, without a graph (the same function takes each step);
+the recorded one is compared on the GPU by python/graph_step_check.py."""
+import os, sys
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "python")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import torch, torch.nn as nn
+from aux_losses import BeliefAux
+from belief import NR
+from graph_step import GraphStep
+from nets import Net
+from ppo_update import autocast, ppo_update
+from test_update_once import COLS, N, NA, NF, ORC, TableMagnet, rows
+
+CPU = torch.device("cpu")
+
+
+def sparse(x):
+    at = x.nonzero(); ptr = torch.zeros(len(x) + 1, dtype=torch.long); ptr[1:] = (x != 0).sum(1).cumsum(0)
+    return ptr, at[:, 1].int(), x[at[:, 0], at[:, 1]].half()
+
+
+def update(graph, batch=128, guesser=True, room=None):
+    from hub import densify
+    x, m, a, lp, g = rows(); fs = sparse(x); stats = [0.0, 0.0, 0.0]; adv = g.flip(0)
+    torch.manual_seed(2); net = Net(NF, NA, 32, 2); net.bel = nn.Linear(32, NR); opt = torch.optim.Adam(net.parameters(), lr=1e-3)
+    ac = autocast(CPU, "fp32"); step = None
+    if graph:
+        step = GraphStep(net, opt, batch=batch, clip=0.2, alpha=0.5, value_coef=0.5, max_grad_norm=1.0, ac=ac, hide_from=ORC, dev=CPU, capture=False)
+        if room is not None:
+            begin = step.start
+            def start(*k): begin(*k); step.need = room
+            step.start = start
+    torch.manual_seed(3); outs = []
+    for _ in range(2):   # two updates: the second uses the first one's step again
+        aux = BeliefAux(0.5, ORC, COLS, stats) if guesser else None
+        if step: step.rows(fs, m, NF)
+        outs.append(ppo_update(net, opt, TableMagnet(), N, lambda i: (densify(fs, i, NF), m[i]), a, lp, g, adv, clip=0.2, alpha=0.5, epochs=2, batch=batch, dev=CPU, ac=ac, hide_from=ORC,
+                               aux=aux, once=400, graph=step))
+    return net.state_dict(), outs, stats, step
+
+
+def near(p, q, tol=2e-5):
+    for k in p[0]: assert (p[0][k] - q[0][k]).abs().max() < tol, k
+    for x, y in zip(p[1], q[1]):
+        assert x.keys() == y.keys() and all(abs(x[k] - y[k]) < 1e-4 for k in x), (x, y)
+    assert all(abs(x - y) <= 1e-4 * max(1, abs(x)) for x, y in zip(p[2], q[2])), (p[2], q[2])
+
+
+def test_the_same_step():
+    for guesser in (True, False):
+        a, b = update(False, guesser=guesser), update(True, guesser=guesser)
+        near(a, b)
+        assert b[3].steps == 2 * 2 * (N // 128) - 1, "all full minibatches but the first, which makes the optimizer's state"
+        assert not guesser or a[2][2] > 50
+
+
+def test_minibatches_with_too_many_hands_take_the_usual_step():
+    a, b = update(False), update(True, room=3)
+    near(a, b); assert b[3].steps < 2 * 2 * (N // 128) - 1
+
+
+def test_a_wrong_step_would_show():
+    a, b = update(False), update(True, guesser=False)
+    try: near(a, b)
+    except AssertionError: return
+    raise AssertionError("the comparison misses a step without the guesser's loss")

@@ -285,6 +285,22 @@ def densify(fs, i, nf):
     return x
 
 
+def densify_into(fs, i, x, hide=0):
+    """densify(fs, i, x's width) into x; the columns from hide on stay zero (0: none)."""
+    import torch
+    rowptr, col, val = fs
+    start = rowptr[i]; cnt = rowptr[i + 1] - start
+    tot = int(cnt.sum())
+    x.zero_()
+    if tot:
+        r = torch.repeat_interleave(torch.arange(len(i), device=val.device), cnt, output_size=tot)
+        first = torch.cumsum(cnt, 0) - cnt
+        src = torch.arange(tot, device=val.device) - first[r] + start[r]
+        x[r, col[src].long()] = val[src].float()
+        if hide:
+            x[:, hide:] = 0
+
+
 # Rows are read from a read-only buffer, which torch warns of (host). One filter for good: warnings.catch_warnings makes Python forget
 # which warnings it has shown, so one of NumPy's filled the log of every iteration (2026-12-27).
 warnings.filterwarnings("ignore", message="The given NumPy array is not writable")

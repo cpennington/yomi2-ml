@@ -190,7 +190,7 @@ def before_epochs(magnet, n, get_batch, rows, dev, ac, hide_from, aux):
 
 def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alpha, epochs, batch, dev,
                ac=None, value_coef=0.5, max_grad_norm=1.0, critic=None, opt_c=None, hide_from=0, aux=None,
-               grad_hook=None, QA=None, PO=None, gns=None, once=0):
+               grad_hook=None, QA=None, PO=None, gns=None, once=0, graph=None):
     """One PPO update over n recorded decisions.
 
     get_batch(i) -> (x, m): features and legal mask of rows i (a device index tensor).
@@ -208,6 +208,7 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
     epoch. The targets are the same bits; the magnet's may round differently, as with any other batch size (2026-12-27, speed).
     An epoch's last, smaller minibatch still runs the magnet itself: bf16 products of about 1,000 rows come out differently from
     those of 2,000 and more (job 1229d), which cancels in the KL only when the net and the magnet have the same batch size.
+    graph (with once): a graph_step.GraphStep that has this update's rows; it takes the full minibatches' steps as one recorded piece of GPU work.
     Returns the last minibatch's {"kl", "entropy"} (as floats) plus means over all minibatches.
     """
     ac = ac or (lambda critic=False: contextlib.nullcontext())
@@ -215,10 +216,16 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
     stored = magnet_logps = None
     if once:
         magnet_logps, stored = before_epochs(magnet, n, get_batch, once, dev, ac, hide_from, aux if hasattr(aux, "store") else None)
+        if graph is not None:
+            graph.start(A, LPo, G, ADV, magnet_logps, aux)
+    else:
+        graph = None
     for ep in range(epochs):
         perm = torch.randperm(n, device=dev)
         for b in range(0, n, batch):
             i = perm[b:b + batch]
+            if graph is not None and graph.run(i):
+                kl, ent = graph.last; nb += 1; continue
             x, m = get_batch(i)
             if critic is not None:
                 with ac(critic=True):
@@ -264,6 +271,8 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
             with torch.no_grad():
                 sums["pg"] += pg.detach(); sums["kl"] += kl.detach(); sums["entropy"] += ent.detach(); sums["value_loss"] += vl.detach()
             nb += 1
+    if graph is not None:
+        graph.finish(sums)
     out = {"kl": kl.item(), "entropy": ent.item()} if nb else {}
     out.update({f"mean_{k}": float(v) / nb for k, v in sums.items()} if nb else {})
     if gns is not None:

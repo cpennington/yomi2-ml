@@ -470,6 +470,7 @@ class Trainer:
         start, parts = time.time(), PartTimer(self.dev)
         redo_now = bool(a.redo_every) and it % a.redo_every == 0
         dormancy = Dormancy(net) if redo_now or (a.dormant_every and (it == 1 or it % a.dormant_every == 0)) else None
+        self.watching = dormancy is not None   # its hook sees no steps that a graph replays
         decisions, stats = self.ppo(it, played, parts)
         free_cache(self.dev)   # hand this iteration's freed blocks back, so the GPU peak isn't held between updates
         if self.ema is not None:
@@ -533,14 +534,27 @@ class Trainer:
         parts.done("gae")
         net.train()
         self.cpu.before_update(net)
+        if self.graph is not None:
+            self.graph.rows(features, legal, nf)
         stats = ppo_update(net, self.opt, self.magnet, n, lambda i: (gpu_hub.densify(features, i, nf), legal[i]), actions, logp, targets, advantages,
                            clip=a.clip, alpha=a.alpha, epochs=a.epochs, batch=a.batch, dev=dev, ac=self.ac,
                            critic=critic, opt_c=self.opt_c, hide_from=a.oracle_from, aux=self.aux_loss(),
                            grad_hook=self.mask_adapter_grads if a.adapter_keys in ("mine", "pair") and hasattr(net, "ad") else None,
                            gns=GradNoise() if a.gns else None,
+                           graph=self.graph if not self.watching else None,
                            once=int(os.environ.get("YOMI_UPDATE_ONCE", "0")))   # rows a batch of the magnet's pass before the epochs (0: in every minibatch, as before)
         parts.done("ppo_update")
         return n, stats
+
+    def step_graph(self):
+        """The recorded step (python/graph_step.py) with YOMI_STEP_GRAPH=1, or None where this stage's update is not the plain one it holds."""
+        a = self.a
+        if os.environ.get("YOMI_STEP_GRAPH") != "1" or self.dev.type != "cuda" or not int(os.environ.get("YOMI_UPDATE_ONCE", "0")):
+            return None
+        if self.critic is not None or self.cfaux is not None or a.gns or a.gae_lambda >= 1 or a.lr_final is not None or a.lr_sched or (a.adapter_keys in ("mine", "pair") and hasattr(self.net, "ad")):
+            print("step graph: off, this stage's update is not the plain one", flush=True); return None
+        from graph_step import GraphStep
+        return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev)
 
     def aux_loss(self):
         a = self.a
@@ -674,6 +688,7 @@ class Trainer:
         self.sooner = os.environ.get("YOMI_START_SOONER") == "1"   # the next games start before this iteration's rows are decoded
         self.behind = self.sooner and os.environ.get("YOMI_ROWS_BEHIND") == "1"   # and before the hub has written them out
         self.cpu = CpuShare(self.hub.p.pid)
+        self.graph = self.step_graph()
 
         pending = self.start_play(done + 1) if done < a.iters else None
         stage = ddspan.stage_name(a.out)
