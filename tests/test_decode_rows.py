@@ -39,3 +39,17 @@ def test_nothing_shares_the_buffer():
         before = [np.array(t) for t in flat]
         buf[12:] = bytes(len(buf) - 12)
         assert all(np.array_equal(x, np.array(t), equal_nan=True) for x, t in zip(before, flat))
+
+
+def test_warnings_stay_shown_once():
+    """Decoding leaves Python's list of shown warnings alone, and says nothing of the read-only buffer itself."""
+    import warnings
+    *_, b = rows()
+    seen = []; show = warnings.showwarning; warnings.showwarning = lambda m, *a, **k: seen.append(str(m))
+    try:
+        for _ in range(3):
+            hub.decode_rows(b, "cpu", False)
+            warnings.warn("shown once")
+    finally:
+        warnings.showwarning = show
+    assert seen == ["shown once"], seen

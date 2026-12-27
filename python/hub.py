@@ -231,12 +231,15 @@ def densify(fs, i, nf):
     return x
 
 
+# Rows are read from a read-only buffer, which torch warns of (host). One filter for good: warnings.catch_warnings makes Python forget
+# which warnings it has shown, so one of NumPy's filled the log of every iteration (2026-12-27).
+warnings.filterwarnings("ignore", message="The given NumPy array is not writable")
+
+
 def host(a):
-    """A NumPy array as a CPU tensor on the same memory, to be read only (the rows' buffer is read-only, which torch warns of)."""
+    """A NumPy array as a CPU tensor on the same memory, to be read only."""
     import torch
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)
-        return torch.from_numpy(a)
+    return torch.from_numpy(a)
 
 
 def decode_rows(b, dev, dense=True):

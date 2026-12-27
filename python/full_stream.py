@@ -551,7 +551,7 @@ class Trainer:
         results, t_play = played.results, played.timing["t_play"]
         by_label = {label: [r for r in results if r["label"] == label] for label in sorted({r["label"] for r in results})}
         row = {"decisions": decisions, "play_seconds": t_play, "decisions_per_s": decisions / t_play, "kl": stats["kl"], "entropy": stats["entropy"],
-               "p0_win": float(np.mean([r["winner"] == 0 for r in by_label.get(match_plan.SELF_PLAY, [])])),
+               "p0_win": float(np.mean([r["winner"] == 0 for r in by_label[match_plan.SELF_PLAY]])) if by_label.get(match_plan.SELF_PLAY) else float("nan"),   # an exploiter plays no self-play
                "draws": float(np.mean([r["winner"] not in (0, 1) for r in results])),
                "games": games_summary(results, match_plan.SELF_PLAY, decisions),
                # matchups by game type (self-play / past nets / Hard AI), for a pure self-play matchup chart: label -> "A|B": [games, wins of A, wins of B, draws]

@@ -1763,6 +1763,11 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: a NumPy warning in every iteration of an exploiter's log
+Tags: python/hub.py host, python/full_stream.py p0_win; logs only, training is the same
+
+An exploiter plays no games against itself, so its share of wins as first player was the mean of an empty list, and NumPy warned of it once a stage. Since 1227r's faster decoding the warning came every iteration (U round 38: 450 times): the decoder switched torch's own warning off with warnings.catch_warnings, which also makes Python forget what it has shown. Now one filter for torch's message is set once, and the share is NaN without taking a mean.
+
 ## 2026-12-27: speed: one upload and one download a batch (job 1229a-one-copy)
 Tags: branch speed/one-copy 7b92ba1 (HubGpu.cs, the gather kernel in Gpu.cs, SelfPlayHub.cs); not merged
 
