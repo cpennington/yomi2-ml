@@ -31,3 +31,16 @@ The arguments of U round 33's main stage with its own opponents and evaluations,
 | inside | 2.142, 2.160 | 2.135, 2.160 | 1.977, 1.904 | 0.0112, 0.0115 | 157,693, 157,560 | 0.919 0.903 0.896 0.916; 0.918 0.904 0.877 0.918 |
 
 The iteration is 10.4 % shorter, just past the 10 % asked for, and all four stages ended normally. kl and decisions lie within 5 % of the two-process arms, the field means within 0.03, GPU memory at about 5 GB in all. Here play is still the longer half, and the update gets longer by 0.27 s, unlike in the bench. The bench's 25 % overstated the gain. Why is not settled; the bench's update took longer (2.6 s against 1.7 s).
+
+## In a real round (2026-12-27)
+U round 39's main stage ran with the hub inside the trainer, rounds 35 to 38 with two processes (medians of the iterations from 10 on):
+
+| round | iteration (s) | play (s) | update (s) | wait (s) | kl | decisions an iteration |
+|---|---|---|---|---|---|---|
+| 35 | 2.486 | 2.449 | 2.067 | 0.383 | 0.0142 | 154,500 |
+| 36 | 2.531 | 2.490 | 2.076 | 0.410 | 0.0126 | 154,700 |
+| 37 | 2.441 | 2.401 | 2.052 | 0.330 | 0.0125 | 155,000 |
+| 38 | 2.483 | 2.447 | 2.084 | 0.355 | 0.0136 | 153,700 |
+| 39, inside | 2.188 | 2.047 | 2.145 | 0.000 | 0.0133 | 154,200 |
+
+12 % shorter than the mean of the four, with the same kl, decisions and field mean, no game at the move cap and no crash. Now on for all three loops (`data/full/INPROC` is `UWX`). Limits: one round, and no exploiter stage with it yet.
