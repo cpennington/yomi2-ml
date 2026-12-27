@@ -84,7 +84,7 @@ def collect(share=SHARE):
 def show(share=SHARE):
     for j in queued(share):
         nets = list(j["nets"]); done = os.path.exists(os.path.join(share, j["name"] + ".zip"))
-        print(f"{j['name']}: {j['iters']} iterations against {nets[0]} from {nets[1] if len(nets) > 1 else 'a random start'}{', done: collect it' if done else ''}")
+        print(f"{j['name']}: {j['iters']} iterations against {nets[0]} from {j['args'][j['args'].index('--init') + 1] if '--init' in j['args'] else 'a random start'}{', done: collect it' if done else ''}")
     s = os.path.join(share, "mac-status.json")
     if os.path.exists(s):
         print(f"the Mac, {(time.time() - os.path.getmtime(s)) / 60:.0f} minutes ago: {json.load(open(s, encoding='utf-8'))['text']}")
