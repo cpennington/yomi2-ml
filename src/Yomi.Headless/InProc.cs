@@ -43,8 +43,10 @@ public static class InProc
             thread = new Thread(() =>
             {
                 try { SelfPlayHub.Run(new Dictionary<string, string>(), root, reader, writer); }
+                // An error ends the hub; closing both pipes makes python/hub.py's next call raise EOFError, so the trainer
+                // ends with an error and its stage is run again, as when a hub process exits.
                 catch (Exception e) { Console.Error.WriteLine("selfplay-hub (in process): " + e); }
-                finally { try { writer.Dispose(); } catch { } }
+                finally { try { writer.Dispose(); } catch { } try { reader.Dispose(); } catch { } }
             }) { IsBackground = true, Name = "selfplay-hub" };
             thread.Start();
             return 0;

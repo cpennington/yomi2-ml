@@ -8,7 +8,7 @@ takes about twice as long as alone. In one process they share one CUDA context, 
 
 Start() returns an object with the parts of subprocess.Popen that Hub uses: stdin, stdout, wait(), kill().
 """
-import ctypes, glob, json, msvcrt, os, _winapi
+import ctypes, glob, msvcrt, os, subprocess, threading, _winapi
 
 _fxr = None
 
@@ -32,7 +32,18 @@ class _Thread:
         self.pid = os.getpid()   # the hub's process is this one (updbench sets GPU priorities by pid)
 
     def wait(self, timeout=None):
-        return 0   # the hub's thread ends by itself after "quit"; its workers are closed by it
+        """Until the hub's thread has ended: after "quit" it closes its workers, then its end of the reply pipe."""
+        t = threading.Thread(target=self._drain, daemon=True); t.start(); t.join(timeout)
+        if t.is_alive():
+            raise subprocess.TimeoutExpired("selfplay-hub (in process)", timeout)
+        return 0
+
+    def _drain(self):
+        try:
+            while self.stdout.read(1 << 16):
+                pass
+        except Exception:
+            pass
 
     def kill(self):
         try:
