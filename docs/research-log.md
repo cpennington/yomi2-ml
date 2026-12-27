@@ -1645,6 +1645,10 @@ SelfPlayHub.cs is split into ten files with no change meant in what it does. On 
 
 ### Hypothesis for 1227j-hub-tidy
 In all seven requests the new hub gives the same games and recorded rows as the old one (if the old hub repeats itself on them). In the stage the new hub's play and iteration time are within the spread of the two old runs or less than 2 % above their mean, with a similar number of decisions and kl in iteration 1. Refuted if a request differs where the old hub repeats itself, or if both new runs are slower than both old ones by more than 2 %; then it is not merged until the cause is found.
+Result (2026-12-26): the games and rows were the same in all seven requests. The speed is not settled. Play held (new 2.80 and 2.79 s, old 2.61 and 2.82), but the iteration was 3.1 % above the old mean (new 2.98 and 2.98, old 2.83 and 2.96), and only 0.8 % above the slower old run. The first old run was faster in every part, the update included, which is the same code in all four.
+
+### Hypothesis for 1227m-hub-tidy-again
+The first run of a job tends to be the odd one, so the same stage runs again in the order new, old, old, new. Over all eight runs the new hub's mean iteration is less than 2 % above the old one's; then it is merged. Otherwise the hub's profile is searched for the cause first.
 
 ## 2026-12-26: the league script finds the PAUSE file from the repo's folder
 Tags: python/league_two_pop.py, tests/test_league_pause.py; branch tidy/league-pause
