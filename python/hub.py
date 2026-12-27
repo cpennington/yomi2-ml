@@ -4,7 +4,7 @@ the C# process, and Python gets back the results and the learner's decisions for
     hub = Hub()                                   # starts the process (and its game workers on first use)
     res, rows = hub.play(net, specs, lseat, opp, k=64, record=True)
 """
-import json, os, struct, subprocess, sys, tempfile
+import json, os, struct, subprocess, sys, tempfile, threading, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -17,8 +17,72 @@ import ddspan   # Datadog APM spans, off unless data/full/DDTRACE exists (python
 from nets import save_weights   # the hub weights format lives in python/nets.py
 
 
+def awake_seconds():
+    """A clock that stops while the machine sleeps: on Windows QueryUnbiasedInterruptTime (time.monotonic counts sleep
+    there); elsewhere time.monotonic, which already leaves sleep out on Linux and macOS."""
+    if os.name == "nt":
+        import ctypes
+        t = ctypes.c_ulonglong()
+        ctypes.windll.kernel32.QueryUnbiasedInterruptTime(ctypes.byref(t))
+        return t.value / 1e7
+    return time.monotonic()
+
+
+class Watchdog:
+    """Ends the process with an error (exit code 70) when one hub call has run `limit` seconds of awake time with no
+    reply, so the supervisor runs the stage again instead of waiting on a stuck hub forever (2026-12-27). full_stream
+    asks for 600 s; other callers get none. YOMI_HUB_WATCHDOG (seconds, 0 off) overrides both. Works for the hub process
+    and the hub in this process. While data/full/PAUSE exists the clock starts over, and time asleep does not count
+    (awake_seconds). Each call has its own token, and start, stop and the pause reset change it under one lock, so a
+    call that has ended can never be timed."""
+
+    def __init__(self, limit=0, poll=15.0, on_fire=None):
+        env = os.environ.get("YOMI_HUB_WATCHDOG")
+        self.limit = float(env) if env else float(limit or 0)
+        self.poll, self.on_fire, self.closed = poll, on_fire, False
+        self.lock, self.call = threading.Lock(), None   # call: (what, since), a new tuple for each call and reset
+        if self.limit > 0:
+            threading.Thread(target=self._watch, daemon=True, name="hub-watchdog").start()
+
+    def start(self, what):
+        with self.lock:
+            self.call = (what, awake_seconds())
+
+    def stop(self):
+        with self.lock:
+            self.call = None
+
+    def _watch(self):
+        while not self.closed:
+            time.sleep(min(self.poll, self.limit / 4))
+            paused = os.path.exists(engine.PAUSE_FILE)
+            with self.lock:
+                c = self.call
+                if c is None or self.closed:
+                    continue
+                if paused:
+                    self.call = (c[0], awake_seconds())
+                    continue
+                if awake_seconds() - c[1] <= self.limit:
+                    continue
+            self._fire(c[0])
+
+    def _fire(self, what):
+        try:
+            print(f"selfplay-hub: no reply to {what} in {self.limit:.0f} s (hub watchdog): ending this process", file=sys.stderr, flush=True)
+        except Exception:
+            pass
+        if self.on_fire:   # a hub process (and so its workers) goes too, but the exit never waits more than 5 s for it
+            t = threading.Thread(target=self.on_fire, daemon=True); t.start(); t.join(5)
+        os._exit(70)
+
+
+def inproc_hub_started(p):
+    return not isinstance(p, subprocess.Popen)
+
+
 class Hub:
-    def __init__(self, workdir=None, exe=None, inproc=False):
+    def __init__(self, workdir=None, exe=None, inproc=False, watchdog=0):
         self.dir = workdir or tempfile.mkdtemp(prefix="yomi-hub-")
         os.makedirs(self.dir, exist_ok=True)
         # Off Windows there is no named shared memory for the rows: they come through stdout, not a file (YOMI_ROWS_PIPE=1 tests that on Windows)
@@ -29,13 +93,27 @@ class Hub:
         else:
             self.p = subprocess.Popen([exe or engine.exe_path(), "selfplay-hub"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       **({"bufsize": 1 << 20} if self.pipe else {"text": True, "bufsize": 1}))
+        # watchdog: seconds a hub call may go without a reply before this process ends (Watchdog); the trainer's 600.
+        # Ending the process is enough for the hub inside it; a hub process is killed too.
+        self.watchdog = Watchdog(watchdog, on_fire=None if inproc_hub_started(self.p) else self.p.kill)
+        self.watchdog.start("startup")
         hello = json.loads(self.p.stdout.readline())
+        self.watchdog.stop()
         self.F, self.A = hello["features"], hello["actions"]
         self.opp_files = {}
         self.version = 0
         self.prof = {}
 
     def _call(self, msg):
+        if msg.get("cmd") == "quit":
+            return self._reply(msg)
+        self.watchdog.start(msg.get("cmd"))
+        try:
+            return self._reply(msg)
+        finally:
+            self.watchdog.stop()
+
+    def _reply(self, msg):
         s = json.dumps(msg) + "\n"
         self.p.stdin.write(s.encode() if self.pipe else s); self.p.stdin.flush()
         line = self.p.stdout.readline()
@@ -120,6 +198,7 @@ class Hub:
                         **({"dd": dd} if dd else {})})
 
     def close(self):
+        self.watchdog.closed = True
         try:
             self._call({"cmd": "quit"})
         except Exception:

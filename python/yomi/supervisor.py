@@ -363,7 +363,18 @@ class Supervisor:
             env["YOMI_GEM_INPUTS"] = "1"
             if not panel:
                 env["YOMI_GEMS8"] = "1"
+        if not panel and Supervisor.hub_inside(I, n):
+            env["YOMI_HUB_INPROC"] = "1"
         return env
+
+    @staticmethod
+    def hub_inside(I, n):
+        """data/full/INPROC names the islands whose trainer runs the game hub inside its own process ("U", "UWX"), with a second word only in that round ("U 36"); without the file none does."""
+        try:
+            w = open(f"{F}/INPROC").read().split()
+        except OSError:
+            return False
+        return bool(w) and I in w[0] and (len(w) < 2 or w[1] == str(n))
 
     def round(self, I):
         with ddspan.span("league.round", resource=f"island {I}", root=True, island=I, round=self.next_round(I)) as s:

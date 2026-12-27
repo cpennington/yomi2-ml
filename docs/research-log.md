@@ -1762,6 +1762,12 @@ Before, the character was judged by the four newest exploiters together and the 
 
 Expected: in a row every attacked character goes from under half to at least half against its exploiter within three turns of the main, and the standing measurement (yardstick.py) falls by at least 0.01 from U r30 to the first one after a full row. Refuted if two measurements after full rows do not fall. The three loops start with this rule, so a gain of U after the switch comes from both changes together; W and X against their own start nets, and U's points before the switch, help to tell them apart, not a clean comparison.
 
+## 2026-12-27: a watchdog for the trainer's hub, and a switch for the hub inside it
+Tags: python/hub.py (Watchdog), full_stream.py, supervisor.py (hub_inside), data/full/INPROC; tests/test_hub_watchdog.py, tests/test_inproc_hub.py
+
+A hub call of the trainer that gets no reply for 10 minutes now ends the process, and the supervisor runs the stage again; until now a hung hub would have held the training up for good. A pause and sleep do not count. Other users of the hub have no limit.
+data/full/INPROC names the islands whose trainer runs the hub in its own process, for good ("U") or for one round ("U 36"). First one round of U; if its iterations are shorter than its last rounds' and kl, decisions, field mean and caps look as before, then all loops.
+
 ## 2026-12-26: a standing measurement of how exploitable each loop is (Cale)
 Tags: python/yardstick.py, tests/test_yardstick.py, python/mac_queue.py; applies to every active loop island (U, later W and X)
 

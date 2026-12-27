@@ -31,3 +31,15 @@ def test_only_callers_that_ask_get_the_hub_in_their_process(tmp_path):
         for k, v in (("YOMI_HUB_INPROC", old[2]), ("YOMI_ROWS_PIPE", old[3])):
             os.environ.pop(k, None)
             if v is not None: os.environ[k] = v
+
+
+def test_the_switch_names_islands_and_maybe_one_round(tmp_path):
+    from yomi import supervisor as S
+    old = S.F; S.F = str(tmp_path); on = lambda I, n, **k: S.Supervisor.rules_env(I, n=n, **k).get("YOMI_HUB_INPROC")
+    try:
+        assert on("U", 36) is None
+        (tmp_path / "INPROC").write_text("UW\n"); assert on("U", 36) == on("W", 1) == "1" and on("V", 6) is None and on("U", 36, panel=True) is None
+        (tmp_path / "INPROC").write_text("U 36\n"); assert on("U", 36) == "1" and on("U", 37) is None
+        (tmp_path / "INPROC").write_text(""); assert on("U", 36) is None
+    finally:
+        S.F = old
