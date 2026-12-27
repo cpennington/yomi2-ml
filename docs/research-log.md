@@ -1966,3 +1966,13 @@ Why: Cale's idea that gains of 3 % or less each add up. Measured in 1229e2: 5.4 
 Difference from the arms of 1229e2: the job confined the workers at each of the first 8 updates, the trainer does at the first 3 and then every 50th, so workers started later are caught too (listing the processes takes 30 ms).
 Limit: 5.4 % was measured with all parts on together, on copies of one stage of U; no part's share in it is known, and no real round has run with them.
 Switched on (2026-12-27, afternoon): merged; the engine is 7b92ba1 for every island (one copy a batch; the same games and rows as b79e90a on four requests on the GPU, in 1229e and 1229e2); the four other parts for U's round 41 only. If that round is at least 3 % faster than rounds 39 and 40 with normal KL, decisions and field mean, no new cap counts and no error, they go on for U, W and X.
+Result (2026-12-27): U's round 41 took 2.021 s an iteration against 2.194 and 2.153 in rounds 39 and 40, 7.0 % shorter (2.226 s with the evaluations against 2.384 and 2.383). KL 0.0122 (0.0133, 0.0131), entropy 0.172, 155,206 decisions, field mean 0.903, no caps, no error. All four parts are on for U, W and X from their next stage.
+
+## 2026-12-27: speed: opponent nets loaded side by side, rows written behind the reply (job 1229f-load-nets)
+Tags: branch speed/load-nets 82c578e with its engine (YOMI_HUB_RECYCLE, YOMI_ROWS_BEHIND); not merged
+
+Cale asked for more small wins. In U's rounds 39 to 41 the hub spent 0.21 to 0.26 s of each main iteration loading the opponents' nets and 0.08 s writing the rows, while the game workers stood idle. "new" reads the net files side by side, reuses the GPU buffers and graphs of nets a call does not need, and replies before the rows are written.
+
+### Hypothesis for 1229f-load-nets
+The same games on the GPU, otherwise no speed run. Then a copy of U round 36's main stage with the four speed parts on, evaluated every 10 iterations, 60 iterations an arm, base, new, new, base, base, new: the hub's time for nets falls from about 0.23 s to 0.10 s or less, play is at least 0.2 s shorter and the iteration 3 to 5 % shorter. Merged if the iteration is at least 2 % shorter and every new arm beats every base arm. Refuted if the time for nets stays above 0.15 s or the iteration gains less than 2 %.
+The last stage changes job size, games at once and gather time from iteration to iteration. It only explores: a setting at least 0.05 s better than today's by 3 standard errors gets a test of its own.
