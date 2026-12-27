@@ -2000,3 +2000,4 @@ First a check on the GPU, and no speed run if it fails: without the hand guesser
 
 ### Hypothesis for 1229h-graph-check
 The check alone, no timed arms (code d3c6622): nothing of the step before keeps its autograd graph alive any more, so the recording goes through, and the two bars of 1229g hold: the same bits without the guesser, at most 1.5 times the reordering difference with it. Refuted if either fails.
+Result (2026-12-27): held, the recording goes through and the job calls it the same step. With the guesser the weights differ by 0.0939 of the change, another order of the rows gives 0.0956. Alone on the GPU the update took 1.12 and 1.09 s against 1.41 and 1.40, with about 0.6 GB more reserved.
