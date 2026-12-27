@@ -1735,6 +1735,7 @@ Result (2026-12-26): held on carrying over, not on the price in games. The gap o
 New exploiters of 3,000 iterations from E r25 (1227d) and F r25 (1227e), seed 1, against the reply copy of 3,971 combats (reply-3971-s1), next to the same pair against U r16 on the Mac (eh-u16-from-e-s1 and -f-s1). The read is the mean win rate of the last 500 iterations over the two starts.
 Expected: at least 0.03 lower than against U r16 (U r7 against T r8 differ by 0.03 with 0.3 points a combat between them; here it is 1.76 points). Then training on solved combats makes a net harder to exploit in real games, and the loss of 0.033 against U r16 is a price to work on.
 Refuted if it is no lower than against U r16: then the tables (hidden hands dealt evenly, U r16's own prices) describe another game than the real one, and they need hands as players hold them before any more training on them.
+Result (2026-12-26): refuted. 0.503 and 0.463 against the copy (mean 0.483), 0.489 and 0.438 against U r16 (0.463): the copy is 0.020 easier to exploit. docs/results/2026-12-26-exploiters-against-later-loop-and-solved-combats.md
 
 ### 1227a-combat-tables-u16
 Makes the tables for 1227b, no hypothesis of its own.
@@ -1746,6 +1747,7 @@ Tags: python/mac_queue.py, runs eh-u16-from-e-s1 and eh-u16-from-f-s1 on the Mac
 ### Hypothesis for eh-u16
 On the one-combat measure U has been flat since round 7 (U r16 against U r7 -0.02, se 0.08), while U r16 beats U r9 about 60% of the time in eight-gem games. New exploiters decide which is right about exploitability: 3,000 iterations from E r25 and from F r25 against U r16, six-gem games, as for U r7 and T r8. U r16 is played from a copy without the six columns of Orange and Diamond, which are zero in these games (data/full/cut6/U-r16.pt).
 Expected: the mean win rate of the last 500 iterations over the two starts is within 0.015 of the one against U r7 (seed 1: 0.490 and 0.450; two seeds of the same pair differ by up to 0.006 against T r8). Refuted if it is 0.03 or more lower: then the later rounds did make the net harder to exploit and the one-combat measure misses it. In between is undecided and gets a second seed.
+Result (2026-12-26): held. 0.489 and 0.438 (mean 0.463) against 0.490 and 0.450 (0.470) for U r7: no clear gain in nine rounds. docs/results/2026-12-26-exploiters-against-later-loop-and-solved-combats.md
 
 ## 2026-12-25: one combat solved as a game of its own (endgame benchmark, second step)
 Tags: src/Yomi.ReplayReview/OpenerGame.cs (--combat), python/combat_gap.py, tests/test_combat_gap.py, job 0419c-combat-gap; no change to any island
