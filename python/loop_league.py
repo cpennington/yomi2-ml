@@ -17,7 +17,7 @@ it: it shows whether the ranking finds better targets than chance (Cale, 2026-12
 has levelled off (loop_rule.levelled, looser for a single character; Cale, 2026-12-27) and joins the pool only then. The main still plays every character in all its other games. Which character an exploiter attacks is in the row
 "<island>/loop-chars" (snaps: {its folder: character number}; hist: what the runs attacked, -1 the whole main; hists["queue"]: the characters still to come; hists["level"]: what an exploiter that
 has not handed over yet won after each turn of its run; cont: the last exploiter of the whole main).
-With --together N (2026-12-28, Cale) the main waits until N exploiters of the row have levelled off, each on a character of its own, and then trains against all of them at once: they share --focus-share
+With --together N (2026-12-28, Cale; 1: one at a time, but with the fixed share) the main waits until N exploiters of the row have levelled off, each on a character of its own, and then trains against all of them at once: they share --focus-share
 of its games equally. After each of its turns they are all measured; the main goes on while any wins half or more. "<island>/loop-group": snaps {exploiter: its win rate}, hist [1] once the main trains.
 The state between turns is the row "<island>/loop-turns" of the exploiters' state table: cont (the current exploiter), win_rate (its last measured rate), hist (the rates since this side took over),
 gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (starts used).
@@ -137,7 +137,7 @@ def parse(argv=None):
     ap.add_argument("--lr", type=float, default=3e-5, help="the main's learning rate")
     ap.add_argument("--ema", type=float, default=0.99)
     ap.add_argument("--char-exploiters", nargs="*", default=[], help="character names, or all: exploiters attack one of these at a time; none: the whole main")
-    ap.add_argument("--together", type=int, default=1, help="with --char-exploiters: the main trains against this many of the row's exploiters at once")
+    ap.add_argument("--together", type=int, default=0, help="with --char-exploiters: the main trains against this many of the row's exploiters at once, with --focus-share of its games; 0: off, drawn like any other")
     ap.add_argument("--focus-share", type=float, default=0.3, help="with --together: the part of the main's games they get, shared equally")
     ap.add_argument("--trainer", nargs=argparse.REMAINDER, default=[], help="everything after this goes to every stage (--hub, --workers, --precision, --oracle-from ...)")
     ap.add_argument("--out", required=True)
@@ -188,7 +188,7 @@ def main(argv=None):
     level = [float(x) for x in (cs.get("hists") or {}).get("level", [])]   # what the exploiter won after each turn of a run that has not handed over yet
     general = cur if cur and folder(cur) not in char_of else cs.get("cont") or ""   # the exploiter that attacked the whole main last
     general = general if general and os.path.exists(general) else ""
-    gkey = yomidb.exploit_key(a.out, "loop-group"); gs = yomidb.load_exploit(gkey); several = a.together > 1 and bool(a.char_exploiters)
+    gkey = yomidb.exploit_key(a.out, "loop-group"); gs = yomidb.load_exploit(gkey); several = a.together > 0 and bool(a.char_exploiters)
     group, closed = ({p: v for p, v in (gs.get("snaps") or {}).items() if os.path.exists(p)}, bool(gs.get("hist"))) if several else ({}, False)   # the exploiters attacked together; closed: the main trains against them
     max_turns = max(MAX_TURNS, a.together * loop_rule.CHAR_LEVEL[2]) if several else MAX_TURNS
     names = char_names() if a.char_exploiters else []; chars = list(range(len(names))) if a.char_exploiters == ["all"] else [names.index(c) for c in a.char_exploiters]

@@ -287,12 +287,26 @@ def test_an_exploiter_that_never_wins_does_not_hold_up_the_others(tmp_path):
         back()
 
 
+def test_one_at_a_time_with_a_fixed_share(tmp_path):
+    left = {}
+    lo, turn, back = together(tmp_path, [3, 0], lambda p, t, c=None: left.get(c, 0.3) if lo.calls[-1][0].endswith("reader-main") else 0.6, n=1)
+    try:
+        for _ in range(4): n, c, a = turn(1)
+        assert n == "r01-reader-main" and not focus_of(a); left[3] = 0.55
+        assert [turn(2)[1] for _ in range(2)] == [3, 3]; f = ["isl/r02-league-exploiter2/snapshot.pt"]
+        n, c, a = turn(2); assert n == "r02-reader-main" and focus_of(a) == f and abs(lo.state["isl/loop-turns"]["hist"][-1] - 0.55) < 1e-9
+        left[3] = 0.45; n, c, a = turn(3); assert n == "r03-reader-main" and focus_of(a) == f
+        assert turn(4)[1] == 0, "beaten: the next character"
+    finally:
+        back()
+
+
 def test_the_switch_for_attacking_together():
     import registry as R
     from yomi import supervisor as S
     keep = R.sealed_paths, R.guests, R.refresh; R.sealed_paths, R.guests, R.refresh = (lambda: set()), (lambda *a, **k: []), (lambda: None); R.use_fixture([], stages=[]); real = open
     try:
-        for text, want in (("X 4 0.3", 4), ("W 4 0.3", 1), ("X", 1), (None, 1)):
+        for text, want in (("X 4 0.3", 4), ("W 1 0.3\nX 4 0.3\n", 4), ("X 1 0.3", 1), ("W 4 0.3", 0), ("X", 0), (None, 0)):
             def fake(p, *a, **k):
                 import io
                 if str(p).endswith("/CHAREXP"): return io.StringIO("UWX all")

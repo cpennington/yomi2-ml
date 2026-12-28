@@ -281,11 +281,11 @@ class Supervisor:
             except OSError:
                 ce = []
             ce = ce[1:] if ce and I in ce[0] else []
-            try:   # 2026-12-28 (Cale): data/full/TOGETHER names the islands whose main trains against several single-character exploiters at once: "X 4 0.3" = four, with 0.3 of the games
-                tg = open(f"{F}/TOGETHER").read().split()
+            try:   # 2026-12-28 (Cale): data/full/TOGETHER names the islands whose main trains against several single-character exploiters at once: "X 4 0.3" = four, with 0.3 of the games; "W 1 0.3" = one at a time, but with a fixed 0.3; a line each
+                tg = next((x for x in map(str.split, open(f"{F}/TOGETHER").read().splitlines()) if len(x) == 3 and I in x[0]), [])
             except OSError:
                 tg = []
-            tg = ["--together", tg[1], "--focus-share", tg[2]] if len(tg) == 3 and I in tg[0] and ce else []
+            tg = ["--together", tg[1], "--focus-share", tg[2]] if tg and ce else []
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
                     *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), *tg, "--out", T,
                     "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", str(registry.public_inputs(I, n)), "--belief-aux", "0.5"]

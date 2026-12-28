@@ -132,7 +132,7 @@ Result: sp3 is pulled down toward its weaker anchor (vs Hard 0.53 -> 0.46). sp4 
 Hard, field 0.71-0.75. exp1g beats sp5 0.68.
 
 ### 2026-12-03: GAE and the wide imitation start (sp6)
-Tags: net sp6 (in BASE of every later pool except F and L; in the field)
+Tags: net sp6 (in 0.065 of every later pool except F and L; in the field)
 Commits: 8834596, 0d192d7, 2c95845, 9102e62
 Change: Per-move credit with GAE (lambda 0.95). Imitation scaled to 60,000 Hard-vs-Hard games (6.4M decisions,
 8 epochs, value weight 0.05): imit60 (512 wide) and imit60w (1024 wide). sp6 starts from imit60w with MLP 1024x3,
@@ -149,7 +149,7 @@ to the league. league3 adds `--league-uniform 0.3` (a floor so beaten opponents 
 Result: Exploiter win rate falls 0.673 -> 0.576 over 8 rounds. The main's field score dips slightly (0.86 -> 0.84).
 
 ### 2026-12-04: bigger encoder; steady vs reader populations (twopop)
-Tags: polh-old/-hist/-summ; twopop r1-4 (r04s and r04r are in BASE)
+Tags: polh-old/-hist/-summ; twopop r1-4 (r04s and r04r are in 0.065)
 Commits: 20780db, e5c94a4, 609c74b, fa6ba3a, 0f772e2, b4f40ad
 Change: Encoder widened to 2,413 then 2,503 inputs (old checkpoints load with zero weights on the new columns).
 `league_two_pop.py` runs two populations per round from league2 r4. "steady" has `--feature-limit 1413` and
@@ -195,7 +195,7 @@ trained with the policy. Stage configs show both off (0) for A r18-26 and on fro
 Tags: island A r28-37, B r1-5, C r1-5
 Commits: b16bf8a, 1b8adef, 60996d9, f7b0403
 Change: `scripts/league.sh` supervisor runs islands in turn, plus a test queue. Island B starts from sp6 and C from
-exp/vshard (the vs-Hard specialist). Every pool = BASE (sp6, twopop r04 steady/reader) + the island's own earlier
+exp/vshard (the vs-Hard specialist). Every pool = 0.065 (sp6, twopop r04 steady/reader) + the island's own earlier
 mains and exploiters + the other islands' finished mains (migration). The panel runs after every round. Hard AI was
 cut from 34% to 10% of main-stage games (Cale, compute: Hard games used about 2/3 of worker CPU) from A r28 and
 B/C r1.
@@ -263,7 +263,7 @@ loops). Cale chose a fresh league with a new recipe ("Era 3") instead of distill
   `data/full/lr-schedule*.json`).
 - **Mix:** league 40% (weighted by difficulty, uniform floor 0.3), Hard 10%, 2,048 games, 24 workers. The magnet is
   the previous round's best.
-- **Pool:** imitln + BASE + A/B/C mains + D's own rounds (D draws on the old islands but is "isolated": its mains go
+- **Pool:** imitln + 0.065 + A/B/C mains + D's own rounds (D draws on the old islands but is "isolated": its mains go
   into no other pool).
 - **Exploiters:** 400 iterations, alpha 0.02, fixed pool = the previous main, oracle critic on.
 - **ReDo** (`--redo-init active`) was built for a plain-body variant (imitplain) but was never run in an island.
@@ -310,7 +310,7 @@ Tags: island E r1-9 (net imitE), island F r1-11 (net randln)
 Commits: 524b68c, bccc36b; queue job 0183z-imit-e
 Change: Both use D's Era 3 recipe with fixed 500 main / 400 exploiter stages from r1 and their own LR schedule from
 3e-4 (lr-schedule-e/f.json).
-- E: imitE = the imitln recipe with new game seeds (20000001 + i*1000) and net seed 1. Pool like D's (BASE, A-C,
+- E: imitE = the imitln recipe with new game seeds (20000001 + i*1000) and net seed 1. Pool like D's (0.065, A-C,
   own rounds).
 - F: randln = random LayerNorm init, no imitation. Fully isolated (`nobase`): pool = randln + its own rounds only, and
   its mains go into no other pool. Hard 10% stays in the mix.
@@ -341,7 +341,7 @@ Tags: none yet (applies to D, E, F, G, H rounds divisible by 3)
 Commits: 91abdc5, 86a854f
 Change: Every 3rd round of an island (`MIGRATE_EVERY = 3`), its pool also gets, from each island of another lineage
 (G and H share E's), the latest finished main and the one 4 rounds earlier (`GUEST_BACK = 4`). The first version
-(91abdc5, "F plays BASE, A-C, D/E from round 12") was replaced a minute later.
+(91abdc5, "F plays 0.065, A-C, D/E from round 12") was replaced a minute later.
 Why: Cale wants pollination across all islands while keeping separate styles.
 Note: As of 2026-12-13, no stored stage pool contains guests. E r9 and G r6 started after this commit without them,
 probably because the pinned code had not yet updated. The next qualifying round will show whether it works.
@@ -353,7 +353,7 @@ Change:
 - Three mains from three random LN starts (randln, randln2, randln3), with F's recipe except:
   - The oracle critic is ON in the mains (`no_critic: false`; D-H run `--no-critic`).
   - The LR schedule is 3e-4 -> 3e-5 over 18,000 iterations, because three mains share it.
-  - Pool: no BASE, but every other island's finished reader mains (share_all) plus all of L's own nets. L's nets go
+  - Pool: no 0.065, but every other island's finished reader mains (share_all) plus all of L's own nets. L's nets go
     into no other pool.
 - Each main has a main exploiter (400 iterations). There are 2 league exploiters vs all mains.
 - From L r3, league exploiters continue across rounds in 400-iteration chunks. They snapshot into the pool and reset
@@ -558,13 +558,13 @@ Not a change to training. G and H (forks of E, capped at 8 rounds) were dead end
 
 ## 2026-12-15: island I, a random start with character and gem adapters from round 1
 
-**Change.** A new island I (folder data/full/adapt, panel and dashboard letter I) started the way F was: a random LayerNorm net (data/full/randln4/net.pt: the randln architecture, new weights, torch seed 4), no Hard imitation, isolated, no BASE nets (nobase), lineage "I" (it takes guests from other lineages every third round and its mains are guests of theirs). Unlike F, the policy has the character and gem adapters from round 1: data/full/adapt.reader-args = `--no-critic --dormant-every 50 --redo-every 100 --redo-init active --char-adapters --adapter-rank 16,8` (F's reader args plus D's adapters: rank 16 per character, 8 per gem). Everything else is the current procedure of every island: 500-iteration stages with the 3e-4 to 3e-5 schedule over 6000 iterations (data/full/lr-schedule-i.json), 65% league share with the AlphaStar weights and no fixed Hard share (as on the other islands today), main exploiters that reset to random nets at 500 iterations a chunk, move-cap rules, the time-to-exploit stopping signal (after 4 reset cycles), and the pool-thinning and character-opponent switches off like the others. `python -m yomi charopps` and `thin` can switch them on per island. In the supervisor the island is trained first until it has 6 rounds (no score yet).
+**Change.** A new island I (folder data/full/adapt, panel and dashboard letter I) started the way F was: a random LayerNorm net (data/full/randln4/net.pt: the randln architecture, new weights, torch seed 4), no Hard imitation, isolated, no 0.065 nets (nobase), lineage "I" (it takes guests from other lineages every third round and its mains are guests of theirs). Unlike F, the policy has the character and gem adapters from round 1: data/full/adapt.reader-args = `--no-critic --dormant-every 50 --redo-every 100 --redo-init active --char-adapters --adapter-rank 16,8` (F's reader args plus D's adapters: rank 16 per character, 8 per gem). Everything else is the current procedure of every island: 500-iteration stages with the 3e-4 to 3e-5 schedule over 6000 iterations (data/full/lr-schedule-i.json), 65% league share with the AlphaStar weights and no fixed Hard share (as on the other islands today), main exploiters that reset to random nets at 500 iterations a chunk, move-cap rules, the time-to-exploit stopping signal (after 4 reset cycles), and the pool-thinning and character-opponent switches off like the others. `python -m yomi charopps` and `thin` can switch them on per island. In the supervisor the island is trained first until it has 6 rounds (no score yet).
 **Why.** Cale: start an island from a random start with adapters on from the beginning, with all current procedures, to test adapters earlier than D's round 24, where they showed no gain (they only made the main a bit harder to exploit, 0.53 against 0.59).
 **Expected.** Compare I with F round by round (same start type, same procedures, adapters the only difference by design; the net weights and game seeds differ, so one seed pair is noisy: judge on panel, vs Hard and exploitability over several rounds). If the E Hard-AI share is restored (open with Cale), I follows the same setting.
 
 ## 2026-12-15: L split into three islands J, K, M
 
-**Change.** L's three mains continue as separate single-population islands: J from league/r23-m1-main (folder data/full/lm1), K from r23-m2-main (lm2), M from r23-m3-main (lm3), round counter from 24, with L's own trainer options (`--no-critic --dormant-every 50`, data/full/lm?.reader-args), a constant learning rate of 3e-5 (where L's shared 18,000-iteration schedule had ended), and the current procedures of every island: AlphaStar mix (65% league, no fixed Hard share), a main exploiter per island with random resets at 500-iteration chunks, move-cap rules, the time-to-exploit stopping signal. Each island's pool is all of L's nets up to round 23 (its own history and its siblings', mains and exploiter snapshots, league-exploiter snapshots) plus its own new rounds, no BASE (nobase), and guests from the other lineages every third round; each is its own lineage, so J, K, M, D, E, F, I exchange guests. L no longer plays every other island's mains every round (share_all is not set for J, K, M; the guests replace it), and L's own mains are no longer a separate guest source (they are J, K, M now). L is taken out of data/full/ISLANDS: its 23 rounds stay in the database, on disk and in the pools as history. The league exploiters (they attacked all three mains at once) stop with L; cross-island exploiters replace them (a separate change).
+**Change.** L's three mains continue as separate single-population islands: J from league/r23-m1-main (folder data/full/lm1), K from r23-m2-main (lm2), M from r23-m3-main (lm3), round counter from 24, with L's own trainer options (`--no-critic --dormant-every 50`, data/full/lm?.reader-args), a constant learning rate of 3e-5 (where L's shared 18,000-iteration schedule had ended), and the current procedures of every island: AlphaStar mix (65% league, no fixed Hard share), a main exploiter per island with random resets at 500-iteration chunks, move-cap rules, the time-to-exploit stopping signal. Each island's pool is all of L's nets up to round 23 (its own history and its siblings', mains and exploiter snapshots, league-exploiter snapshots) plus its own new rounds, no 0.065 (nobase), and guests from the other lineages every third round; each is its own lineage, so J, K, M, D, E, F, I exchange guests. L no longer plays every other island's mains every round (share_all is not set for J, K, M; the guests replace it), and L's own mains are no longer a separate guest source (they are J, K, M now). L is taken out of data/full/ISLANDS: its 23 rounds stay in the database, on disk and in the pools as history. The league exploiters (they attacked all three mains at once) stop with L; cross-island exploiters replace them (a separate change).
 **Why.** Cale: split the three L mains into separate islands. At equal rounds L's mains trailed F by 3 to 4 points on the panel and 5 to 8 against Hard AI, and the joint league's one unique piece was the league exploiters.
 **Expected.** Three more islands competing for training time (each is trained before the scored ones until it has 6 rounds, so E and F slow down for a while). The three mains should keep improving at about L's pace; compare them with F and each other.
 
@@ -2152,10 +2152,23 @@ Cale: "Let's try the fallback directly, using one of the islands". The fallback 
 
 What changes in X: the main waits until four of the row's exploiters have levelled off (each starts from the general exploiter, as before). Then it trains against all four, which share 30 % of its games equally whatever their win rates; the other opponents keep their proportions in the remaining 70 %. After each turn of 500 iterations all four are measured, and the main goes on while any of them wins half or more. Three turns that lower the sum of what they win beyond half by less than 0.02 count as stuck, as before. A row of six gives a group of four and one of two; then the exploiter of the whole main, met as before. The exploiter against Rook, in play when this starts, is the first of the four if it still wins.
 
-X and not U: X has three more characters waiting, so it starts now; its round 16 is on the Mac's list as the point before; U keeps its series (rounds 16, 30, 40, 46, next 61) under the old way. W is the comparison.
+X and not U: X has three more characters waiting, so it starts now; its round 16 is on the Mac's list as the point before; U keeps its series (rounds 16, 30, 40, 46, next 61) under the old way and is the comparison.
 
 ### Hypothesis for loop X attacking four characters at once
-Closing: the main needs at most 1,000 iterations per character on average over its first two groups. One at a time it was 1,620 for Argagarg and 2,930 for Menelker in U, 1,310 for River in W, and Rook in X still won 0.611 after 2,000.
-Exploitability (a copy of the main, 3,000 iterations): X falls by at least 0.01 more from round 16 to round 31 than W from round 10 to round 25. Strength: the mean against the sealed nets of other families does not fall by more than 0.01.
+Closing: the main needs at most 1,000 iterations per character on average over its first two groups. One at a time it was 2,370 on average over the last seven: Troq 1,150, Jaina 2,450, Argagarg 1,620 and Menelker 2,930 in U, Setsuki 3,120 and River 1,810 in W, Persephone 3,500 in X; Rook in X still won 0.611 after 2,000.
+Exploitability (a copy of the main, 3,000 iterations): X falls by at least 0.01 more from round 16 to round 31 than U from round 46 to round 61 (W was to be the comparison; it got a change of its own the same day, below). Strength: the mean against the sealed nets of other families does not fall by more than 0.01.
 Refuted if the characters close faster and the copy finds as much as before: then new weaknesses are as easy to find as old ones, and speed is not what is missing.
-Limits: one loop, one seed; X and W differ in more than this rule; they train against each other, so a gain in X also reaches W; a group takes longer to collect, up to eight hours without a new main.
+Limits: one loop, one seed; X and U differ in more than this rule (X is weaker and has more to gain); the loops train against each other, so a gain in X also reaches the others; a group takes longer to collect, up to eight hours without a new main.
+
+## 2026-12-28: loop W gives its one exploiter a fixed 30 % of the games
+Tags: island W, switch data/full/TOGETHER ("W 1 0.3"), python/loop_league.py (--together 1); investigation attack-together; U stays as it is
+
+Cale: "Can we also increase the fraction that the single exploiter gets on one island, so see if that cuts the learning time down?" W still attacks one character at a time, in the same order. The exploiter in play gets 30 % of the main's games from the first turn until it wins less than half, instead of 4 to 13 % by difficulty; the other opponents share the remaining 70 % in their old proportions. The exploiter of the whole main is met as before. It starts with W's round 18, in the middle of the run against Gwen (0.792, 0.744, 0.685, 0.616 so far), then Grave and BalBasBeta.
+
+With X (30 % for four together, 7.5 % each) and U (as before) this tells apart what a larger share does and what attacking several at once does.
+
+### Hypothesis for loop W giving its exploiter 30 % of the games
+Speed: against Grave, BalBasBeta and the next row's characters the exploiter's win rate falls by at least 0.12 in a turn of 500 iterations of the main, over the turns that start above 0.6; since single characters are attacked until the exploiter levels off it was 0.065. The main then needs at most 1,000 iterations per character on average, against 2,370.
+Strength: the mean against the sealed nets of other families does not fall by more than 0.01 over the first three characters, and the older exploiters do not win more than before (loop_main_open stays at 3 or less at the end of a run).
+Refuted if a turn moves it by less than 0.09: then the main is short of time to change (step size, pull), not of games.
+Limits: one loop; characters differ (Rook in X fell by 0.04 a turn, Argagarg in U by 0.10); a net that answers one exploiter quickly may only learn that exploiter, which the next exploitability number of W (round 25 against round 10) has to show.
