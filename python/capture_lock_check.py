@@ -14,7 +14,10 @@ def run(path, seconds):
     dev = torch.device("cuda"); set_precision("bf16"); ac = autocast(dev, "bf16")
     hub = gpu_hub.Hub(inproc=True); net = load_net(path, hub.F, hub.A, dev); play_net = copy.deepcopy(net)
     play = lambda games, **k: hub.play(play_net, [("net", "net", games, 700_000 + 1000 * i) for i in range(8)], [-1] * 8, [None] * 8, k=64, seed=11, **k)
-    res, rows = play(40, record=True, dense=False); first = [r["winner"] for r in play(10, greedy=True)[0]]
+    res, rows = play(40, record=True, dense=False); winners = lambda: {(r["worker"], r["game"]): r["winner"] for r in play(10, greedy=True)[0]}   # results come in the order the workers finish
+    first, second = winners(), winners(); alone = sum(second[k] != w for k, w in first.items())
+    print(f"control, the hub alone twice: {alone} of {len(first)} greedy games changed", flush=True)
+    if len(first) != 80 or first.keys() != second.keys() or alone > 4: print("failed: the games are not the same with nothing beside them, so this check cannot tell"); os._exit(1)
     fs, legal, n, nf = rows["fs"], rows["m"], len(rows["a"]), hub.F; A, LP = rows["a"].long(), rows["lp"]
     G = torch.where(torch.rand(n, device=dev) < 0.5, 1.0, -1.0); opt = torch.optim.Adam(net.parameters(), lr=1e-6, fused=True)
     step = GraphStep(net, opt, batch=1024, clip=0.2, alpha=0.1, value_coef=0.5, max_grad_norm=1.0, ac=ac, hide_from=2521, dev=dev)
@@ -27,7 +30,7 @@ def run(path, seconds):
     def games():
         try:
             while time.time() < end and not failed:
-                other = sum(r["winner"] != w for r, w in zip(play(10, greedy=True)[0], first)); changed.append(other)
+                now = winners(); other = sum(now.get(k) != w for k, w in first.items()); changed.append(other)
                 if other > 4: raise RuntimeError(f"{other} of {len(first)} games changed")   # batches of another make-up may round a rare game differently
                 calls[0] += 1
         except BaseException as e: failed.append(f"hub: {type(e).__name__}: {e}")
