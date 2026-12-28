@@ -24,7 +24,7 @@ DB = os.path.join(F, "yomi.db")
 # --- connections and paths ------------------------------------------------------------------------------------
 def _open(path, **options):
     db = sqlite3.connect(path, timeout=30, **options)
-    for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=30000"):
+    for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=30000", "journal_size_limit=268435456"):   # the log file goes back to 256 MB after a long reader
         db.execute(f"PRAGMA {pragma}")
     return db
 
