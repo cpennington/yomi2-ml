@@ -2172,3 +2172,5 @@ Speed: against Grave, BalBasBeta and the next row's characters the exploiter's w
 Strength: the mean against the sealed nets of other families does not fall by more than 0.01 over the first three characters, and the older exploiters do not win more than before (loop_main_open stays at 3 or less at the end of a run).
 Refuted if a turn moves it by less than 0.09: then the main is short of time to change (step size, pull), not of games.
 Limits: one loop; characters differ (Rook in X fell by 0.04 a turn, Argagarg in U by 0.10); a net that answers one exploiter quickly may only learn that exploiter, which the next exploitability number of W (round 25 against round 10) has to show.
+
+First reading (2026-12-28, W round 18): the Gwen exploiter fell from 0.616 to 0.494 in 300 iterations (the stage ended early because it was beaten), 0.20 per 500, against 0.048, 0.059 and 0.069 in the three turns before with the drawn share. It got 0.300 of the games, as meant. One turn, at the end of a run; Grave and BalBasBeta are the test.
