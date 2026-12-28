@@ -2108,6 +2108,8 @@ Cale: "Can we estimate how similar play is between the three looping islands?" T
 On the combat cards each pair of loops differs by at least 0.25 of the odds, and by at least twice as much as U r46 from U r50. The pairs are closer now than their starting nets were (U r30, W r0, X r0), by at least 0.02 on average: they meet the same elite nets. An exploiter of one loop wins less against the other two: general ones under 0.50 there, and single-character ones keep less than half of what they win beyond the net's own play with that character. Refuted, that is the loops are close to one player: under 0.15 of the odds, or the exploiters keep more than three quarters of their gain on the other loops.
 Limit: the exploiters meet mains of a later round than their victim, which have trained on, in the other loops as well as in their own.
 
+Result (2026-12-28, [note](results/2026-12-28-how-alike-the-loops-play.md)): held but for one cell. Combat cards differ by 0.44 (U, W), 0.50 (W, X) and 0.53 (U, X) against 0.085 for U r46 and U r50; 0.030 closer than the starting nets. Single-character exploiters keep at most a third or so of their gain on another loop; W r1's general exploiter wins 0.518 against X r13.
+
 ## 2026-12-28: towards a release of U r50 (job 1230e-u50-vs-u7)
 Tags: python/gem_check.py, python/mismatch_sweep.py, python/card_habits.py, python/net_compare.py; no change to training
 
