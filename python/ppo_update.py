@@ -21,6 +21,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+import capture_lock
+
 
 PRECISIONS = ["fp32", "tf32", "bf16", "bf16-critic"]
 
@@ -38,7 +40,8 @@ def pick_device():
 def sync(dev):
     """Wait until the device has finished what it was given (for timing)."""
     if dev.type == "cuda":
-        torch.cuda.synchronize()
+        with capture_lock.held():   # not while the hub in this process records a graph
+            torch.cuda.synchronize()
     elif dev.type == "mps":
         torch.mps.synchronize()
 
@@ -46,7 +49,8 @@ def sync(dev):
 def free_cache(dev):
     """Hand cached, unused device memory back."""
     if dev.type == "cuda":
-        torch.cuda.empty_cache()
+        with capture_lock.held():
+            torch.cuda.empty_cache()
     elif dev.type == "mps":
         torch.mps.empty_cache()
 

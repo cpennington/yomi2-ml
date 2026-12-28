@@ -66,10 +66,23 @@ public static unsafe class Cuda
     delegate int dMallocHost(out IntPtr p, nuint bytes);
     delegate int dFreeHost(IntPtr p);
 
-    public static IntPtr Malloc(long bytes) { Check(F<dMalloc>(rt, "cudaMalloc")(out var p, (nuint)bytes), "cudaMalloc"); return p; }
-    public static IntPtr MallocHost(long bytes) { Check(F<dMallocHost>(rt, "cudaMallocHost")(out var p, (nuint)bytes), "cudaMallocHost"); return p; }
-    public static void Free(IntPtr p) => F<dFree>(rt, "cudaFree")(p);
-    public static void FreeHost(IntPtr p) => F<dFreeHost>(rt, "cudaFreeHost")(p);
+    public static IntPtr Malloc(long bytes) { using var _ = Alone(); Check(F<dMalloc>(rt, "cudaMalloc")(out var p, (nuint)bytes), "cudaMalloc"); return p; }
+    public static IntPtr MallocHost(long bytes) { using var _ = Alone(); Check(F<dMallocHost>(rt, "cudaMallocHost")(out var p, (nuint)bytes), "cudaMallocHost"); return p; }
+    public static void Free(IntPtr p) { using var _ = Alone(); F<dFree>(rt, "cudaFree")(p); }
+    public static void FreeHost(IntPtr p) { using var _ = Alone(); F<dFreeHost>(rt, "cudaFreeHost")(p); }
+
+    // One recorder at a time (2026-12-27): inside the trainer's process the hub shares its CUDA context, and while one side records a graph, a context-wide call of the other
+    // fails with error 900 (job 1229l). Both take this semaphore around their recordings and around allocating and freeing; the trainer's side is python/capture_lock.py.
+    static Semaphore context;
+    [ThreadStatic] static int alone;
+    /// <summary>Called before the in-process hub starts: makes the semaphore the trainer opens by name. A hub process of its own has none.</summary>
+    public static void ShareContext()
+    {
+        if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("YOMI_CAPTURE_LOCK") != "0") context = new Semaphore(1, 1, $"Local\\yomi-cuda-{Environment.ProcessId}");
+    }
+    /// <summary>Holds the semaphore until disposed; a thread that has it may take it again.</summary>
+    public static AloneScope Alone() { if (context != null && alone++ == 0) context.WaitOne(); return default; }
+    public readonly struct AloneScope : IDisposable { public void Dispose() { if (context != null && --alone == 0) context.Release(); } }
     public static void H2D(IntPtr dst, IntPtr src, long bytes, IntPtr s) => Check(pMemcpy(dst, src, (nuint)bytes, 1, s), "H2D");
     public static void D2H(IntPtr dst, IntPtr src, long bytes, IntPtr s) => Check(pMemcpy(dst, src, (nuint)bytes, 2, s), "D2H");
     public static void Memset(IntPtr p, long bytes, IntPtr s) => Check(pMemset(p, 0, (nuint)bytes, s), "memset");
@@ -109,7 +122,7 @@ public static unsafe class Cuda
     delegate int dStreamWaitEvent(IntPtr s, IntPtr e, uint flags);
     public static void StreamWaitEvent(IntPtr s, IntPtr e) => Check(F<dStreamWaitEvent>(rt, "cudaStreamWaitEvent")(s, e, 0), "cudaStreamWaitEvent");
     public static void GraphLaunch(IntPtr exec, IntPtr s) => Check(pGraphLaunch(exec, s), "cudaGraphLaunch");
-    public static void GraphExecDestroy(IntPtr exec) => F<dGraphDestroy>(rt, "cudaGraphExecDestroy")(exec);
+    public static void GraphExecDestroy(IntPtr exec) { using var _ = Alone(); F<dGraphDestroy>(rt, "cudaGraphExecDestroy")(exec); }
 
     // events: a point in a stream's work to wait for or poll
     delegate int dEventCreate(out IntPtr e, uint flags);

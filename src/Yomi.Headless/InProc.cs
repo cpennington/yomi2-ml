@@ -40,6 +40,7 @@ public static class InProc
             string root = Marshal.PtrToStringUni(repoRoot);
             var reader = new StreamReader(new FileStream(new SafeFileHandle(input, true), FileAccess.Read, 1 << 16), new UTF8Encoding(false));
             var writer = new StreamWriter(new FileStream(new SafeFileHandle(output, true), FileAccess.Write, 1 << 16), new UTF8Encoding(false)) { AutoFlush = false };
+            Cuda.ShareContext();
             thread = new Thread(() =>
             {
                 try { SelfPlayHub.Run(new Dictionary<string, string>(), root, reader, writer); }

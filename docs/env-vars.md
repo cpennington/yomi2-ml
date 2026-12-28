@@ -45,6 +45,8 @@ The hub (selfplay-hub) and its game workers.
 | `YOMI_HUB_GRAPHS` | on | `=0`: no CUDA graphs for the hub's forward passes |
 | `YOMI_HUB_PIPE` | off | `=1`: overlap batches in the hub loop (timed no faster) |
 | `YOMI_HUB_RECYCLE` | on | `=0`: a net that is not loaded gets new GPU buffers and graphs, read one after another; on: files are read side by side and a net takes over the buffers and graphs of a loaded one of the same shape that the call does not use |
+| `YOMI_CAPTURE_LOCK` | on | with the hub inside the trainer, the two never record a CUDA graph at the same moment (python/capture_lock.py); `=0` turns the lock off, only for the test python/capture_lock_check.py |
+| `YOMI_HUB_REGRAPH` | off | `=1`: the hub records every graph again before each use; only for python/capture_lock_check.py |
 | `YOMI_ROWS_BEHIND` | off | `=1`, with `YOMI_START_SOONER=1`: the hub replies before it has written the recorded rows out, so the next games start sooner still (Windows; the supervisor's `behind` in `data/full/SPEED`) |
 | `YOMI_HUB_KEEP_NETS` | by GPU memory: 8 from 10 GB, 5 from 6 GB, else 3 | opponent nets kept loaded on the GPU |
 | `YOMI_CUDA_DIR` | `<repo>/cuda`, else torch's lib folder in `.venv` | where the CUDA DLLs are (also publish_engine.py and the worker launcher) |

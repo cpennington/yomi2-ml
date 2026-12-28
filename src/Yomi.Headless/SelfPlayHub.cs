@@ -51,6 +51,9 @@ public static unsafe partial class SelfPlayHub
         public BlockingCollection<(Frame f, Exception e)> Inbox;
     }
 
+    /// <summary>YOMI_HUB_REGRAPH=1 records every graph again before each use: only for python/capture_lock_check.py, which wants as many recordings as possible.</summary>
+    static readonly bool Regraph = Environment.GetEnvironmentVariable("YOMI_HUB_REGRAPH") == "1";
+
     /// <summary>Games [Off, Off + N) of spec Spec. Played once, or by a remote worker and a local backup copy.</summary>
     sealed class Job(int spec, int off, int n)
     {
@@ -1058,8 +1061,10 @@ public static unsafe partial class SelfPlayHub
                     {
                         int b = Bucket(n, Math.Min(net.MaxRows, hb.CapRows));
                         var key = (hb, net, ni, b, lim, greedy, nLanes);
-                        if (!graphs.TryGetValue(key, out var exec))
+                        if (graphs.TryGetValue(key, out var exec) && Regraph) { Cuda.Sync(ls); Cuda.GraphExecDestroy(exec); graphs.Remove(key); exec = IntPtr.Zero; }
+                        if (exec == IntPtr.Zero)
                         {
+                            using var alone = Cuda.Alone();
                             Cuda.BeginCapture(ls);
                             hb.Sample(net.EnqueueGather(b, hb.DRow, hb.DIn, hb.DIdx(ni), lim), b, ni, greedy, ls);
                             graphs[key] = exec = Cuda.EndCapture(ls);

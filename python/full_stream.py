@@ -28,6 +28,7 @@ import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ddspan   # Datadog APM spans (off unless data/full/DDTRACE exists)
+import capture_lock
 import hub as gpu_hub
 import loop_rule
 import match_plan
@@ -553,6 +554,8 @@ class Trainer:
             return None
         if self.critic is not None or self.cfaux is not None or a.gns or a.gae_lambda >= 1 or a.lr_final is not None or a.lr_sched or (a.adapter_keys in ("mine", "pair") and hasattr(self.net, "ad")):
             print("step graph: off, this stage's update is not the plain one", flush=True); return None
+        if os.environ.get("YOMI_HUB_INPROC") == "1" and not capture_lock.shared():
+            print("step graph: off, the hub in this process has no recording lock (an older engine)", flush=True); return None
         from graph_step import GraphStep
         return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev)
 

@@ -12,6 +12,8 @@ the only difference in the arithmetic, and it changes no more than rounding."""
 import torch
 import torch.nn.functional as F
 
+import capture_lock
+
 
 class GraphStep:
     """run(i) takes one step on rows i (True), or returns False if the caller must take it. start(...) once an update, finish() after it."""
@@ -36,7 +38,7 @@ class GraphStep:
             share = float((aux.at >= 0).float().mean())
             need = min(self.batch, (int(share * self.batch + 6 * (share * self.batch) ** 0.5) + 256) // 256 * 256)   # six standard deviations of a random minibatch's count
         if self.graph is not None and (need > self.room or (aux is None) != (self.hidden is None) or self.lrs != [g["lr"] for g in self.opt.param_groups]):
-            self.graph = None   # recorded again
+            with capture_lock.held(): self.graph = None   # recorded again; dropping the old one gives its memory back
         self.need = need
         if self.graph is not None:
             self.sums.zero_(); self.guess_sums.zero_()
@@ -62,7 +64,7 @@ class GraphStep:
         for g in self.opt.param_groups: g["capturable"] = True   # while recording only; the fused step's counters are on the GPU either way
         graph = torch.cuda.CUDAGraph()
         try:
-            with torch.cuda.graph(graph, capture_error_mode="thread_local"):   # the hub's thread goes on allocating and launching meanwhile
+            with capture_lock.held(), torch.cuda.graph(graph, capture_error_mode="thread_local"):   # the hub launches meanwhile, but neither records nor allocates
                 self._step()
         finally:
             for g, c in zip(self.opt.param_groups, old): g["capturable"] = c
