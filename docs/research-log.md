@@ -2068,9 +2068,12 @@ Why: a round is now one turn of 300 to 500 iterations, so three loops asked for 
 
 ### Hypothesis for 1230a-exploiter-graph-check
 Code ef31328 (branch speed/critic-graph): the recorded update step takes the exploiters' critic step into the same recording (YOMI_STEP_GRAPH=critic); until now the exploiters were left out. In ten exploiter stages of 2026-12-27 the update took 0.17 to 0.39 s longer than play. Real rows from U round 44's second exploiter, two updates today's way and two recorded: the recorded step is the same step. Without the hand guesser the policy's and the critic's weights differ no more than between two runs of today's update (expected zero); with it the same holds for the critic, and the policy differs at most 1.5 times as much as another order of the rows within each minibatch does. If it fails, the speed jobs 1230b and 1230c end at once.
+Result (2026-12-28): held. The critic's weights are the same bits with the guesser, the policy differs by 0.0372 against 0.0374 for another order of the rows.
 
 ### Hypothesis for 1230b-exploiter-graph-u
 A copy of U round 44's second exploiter from its own start net, 100 iterations an arm, evaluated every 20: base, new, new, base, `behind` off, engine a7b7b29 in all. With the recording the update is at least 0.25 s shorter and the mean iteration at least 6 % shorter, because the update is the longer half there. Judged with 1230c: a trial in real rounds if on both copies the mean iteration is at least 3 % shorter, both new arms beat both base arms, and KL, entropy and evaluations look like the base arms'. Otherwise refuted.
+Result (2026-12-28): refuted. The update got 0.52 s shorter (0.969 and 0.964 s against 1.481 and 1.487) but play 0.29 s longer (1.751 and 1.665 against 1.421 and 1.418): the hub's work on the GPU took 0.94 s instead of 0.62 beside the denser update. The mean iteration was 11 % longer (1.852 and 1.769 s against 1.627 and 1.621; medians 1.697 and 1.693 against 1.522 and 1.530). KL, entropy and evaluations as in the base arms. The recording stays off for the exploiters too.
 
 ### Hypothesis for 1230c-exploiter-graph-x
 The same on a copy of X round 7's second exploiter, with the rule of 1230b.
+Not run: the rule asks for both copies, and 1230b already failed.
