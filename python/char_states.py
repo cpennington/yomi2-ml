@@ -3,7 +3,7 @@
 River's stances (2026-12-28), and, asked for by Cale the same day, Midori's Dragon Form and Lum's items; BalBasBeta's Long Range is of the same kind. Each state is a set of
 conditions on FullEncoder's columns, read for the side that has the character ("side" 0: the acting player's own, 1: the other's).
 
-Dragon Midori is a character of the engine that the encoder's one-hot does not have: it falls on index 0, Grave's. In a game where the side is known to be Midori the empty Midori column
+Dragon Midori is a character of the engine that the encoder's one-hot does not have: it falls on index 0, Grave's (the nets still know it by its effects: docs/research-log.md, 2026-12-28). In a game where the side is known to be Midori the empty Midori column
 is therefore Dragon Form; elsewhere it is told from Grave by the effect that only Dragon Form has (dragon())."""
 import csv, os
 
