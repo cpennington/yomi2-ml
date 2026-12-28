@@ -19,13 +19,14 @@ def sparse(x):
     return ptr, at[:, 1].int(), x[at[:, 0], at[:, 1]].half()
 
 
-def update(graph, batch=128, guesser=True, room=None):
+def update(graph, batch=128, guesser=True, room=None, critic=False):
     from hub import densify
     x, m, a, lp, g = rows(); fs = sparse(x); stats = [0.0, 0.0, 0.0]; adv = g.flip(0)
     torch.manual_seed(2); net = Net(NF, NA, 32, 2); net.bel = nn.Linear(32, NR); opt = torch.optim.Adam(net.parameters(), lr=1e-3)
+    c = Net(NF, NA, 32, 2) if critic else None; opt_c = torch.optim.Adam(c.parameters(), lr=2e-3) if critic else None
     ac = autocast(CPU, "fp32"); step = None
     if graph:
-        step = GraphStep(net, opt, batch=batch, clip=0.2, alpha=0.5, value_coef=0.5, max_grad_norm=1.0, ac=ac, hide_from=ORC, dev=CPU, capture=False)
+        step = GraphStep(net, opt, batch=batch, clip=0.2, alpha=0.5, value_coef=0.5, max_grad_norm=1.0, ac=ac, hide_from=ORC, dev=CPU, critic=c, opt_c=opt_c, capture=False)
         if room is not None:
             begin = step.start
             def start(*k): begin(*k); step.need = room
@@ -35,8 +36,8 @@ def update(graph, batch=128, guesser=True, room=None):
         aux = BeliefAux(0.5, ORC, COLS, stats) if guesser else None
         if step: step.rows(fs, m, NF)
         outs.append(ppo_update(net, opt, TableMagnet(), N, lambda i: (densify(fs, i, NF), m[i]), a, lp, g, adv, clip=0.2, alpha=0.5, epochs=2, batch=batch, dev=CPU, ac=ac, hide_from=ORC,
-                               aux=aux, once=400, graph=step))
-    return net.state_dict(), outs, stats, step
+                               critic=c, opt_c=opt_c, aux=aux, once=400, graph=step))
+    return {**net.state_dict(), **({f"critic.{k}": v for k, v in c.state_dict().items()} if critic else {})}, outs, stats, step
 
 
 def near(p, q, tol=2e-5):
@@ -52,6 +53,16 @@ def test_the_same_step():
         near(a, b)
         assert b[3].steps == 2 * 2 * (N // 128) - 1, "all full minibatches but the first, which makes the optimizer's state"
         assert not guesser or a[2][2] > 50
+
+
+def test_the_exploiters_step_with_a_critic():
+    for guesser in (True, False):
+        a, b = update(False, guesser=guesser, critic=True), update(True, guesser=guesser, critic=True)
+        near(a, b)
+        assert b[3].steps == 2 * 2 * (N // 128) - 1
+        plain = update(False, guesser=guesser)
+        assert any((a[0][k] != plain[0][k]).any() for k in plain[0]) is False, "the critic does not touch the policy"
+        assert (a[0]["critic.v.weight"] - b[0]["critic.v.weight"]).abs().max() < 2e-5
 
 
 def test_minibatches_with_too_many_hands_take_the_usual_step():
@@ -71,7 +82,7 @@ def test_nothing_of_the_step_before_is_alive_when_recording():
             left.append(sum(isinstance(o, torch.Tensor) and o.grad_fn is not None for o in gc.get_objects()))
         record(self)
     GraphStep._record = spy
-    try: update(True)
+    try: update(True); update(True, critic=True)
     finally: GraphStep._record = record
     assert left and not any(left), left
 

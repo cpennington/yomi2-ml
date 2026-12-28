@@ -551,16 +551,17 @@ class Trainer:
         return n, stats
 
     def step_graph(self):
-        """The recorded step (python/graph_step.py) with YOMI_STEP_GRAPH=1, or None where this stage's update is not the plain one it holds."""
+        """The recorded step (python/graph_step.py) with YOMI_STEP_GRAPH=1 (critic: only in stages with a critic, the exploiters), or None where this stage's update is not the plain one it holds."""
         a = self.a
-        if os.environ.get("YOMI_STEP_GRAPH") != "1" or self.dev.type != "cuda" or not int(os.environ.get("YOMI_UPDATE_ONCE", "0")):
+        asked = os.environ.get("YOMI_STEP_GRAPH")
+        if asked not in ("1", "critic") or (asked == "critic" and self.critic is None) or self.dev.type != "cuda" or not int(os.environ.get("YOMI_UPDATE_ONCE", "0")):
             return None
-        if self.critic is not None or self.cfaux is not None or a.gns or a.gae_lambda >= 1 or a.lr_final is not None or a.lr_sched or (a.adapter_keys in ("mine", "pair") and hasattr(self.net, "ad")):
+        if self.cfaux is not None or a.gns or a.gae_lambda >= 1 or a.lr_final is not None or a.lr_sched or (a.adapter_keys in ("mine", "pair") and hasattr(self.net, "ad")):
             print("step graph: off, this stage's update is not the plain one", flush=True); return None
         if os.environ.get("YOMI_HUB_INPROC") == "1" and not capture_lock.shared():
             print("step graph: off, the hub in this process has no recording lock (an older engine)", flush=True); return None
         from graph_step import GraphStep
-        return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev)
+        return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev, critic=self.critic, opt_c=self.opt_c)
 
     def aux_loss(self):
         a = self.a

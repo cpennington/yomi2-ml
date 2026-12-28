@@ -4,7 +4,8 @@ A step of ppo_update is about 370 GPU operations, each launched from Python or f
 stood idle about half of the update (job 1229b). A CUDA graph holds the same operations, by the same kernels, and is launched once. (torch.compile, dropped on 2026-12-26, writes new
 kernels, which rounded differently.)
 
-Only the plain update of the loops is recorded: the policy with --belief-aux, targets and the magnet worked out once (YOMI_UPDATE_ONCE), no critic, no gradient hook, no noise scale.
+Only the plain update of the loops is recorded: the policy with --belief-aux, targets and the magnet worked out once (YOMI_UPDATE_ONCE), no gradient hook, no noise scale; and, for the
+exploiters, the separate critic's step before it (2026-12-28).
 ppo_update runs everything else as before: other set-ups, an epoch's last smaller minibatch, and a minibatch with more hands to guess than there is room for.
 
 The guesser's rows differ in number from minibatch to minibatch, and a graph has fixed shapes, so they are padded with rows without hidden cards, whose loss and gradient are zero. That is
@@ -18,7 +19,8 @@ import capture_lock
 class GraphStep:
     """run(i) takes one step on rows i (True), or returns False if the caller must take it. start(...) once an update, finish() after it."""
 
-    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, capture=True):
+    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, critic=None, opt_c=None, capture=True):
+        self.critic, self.opts = critic, [opt] if critic is None else [opt_c, opt]
         self.net, self.opt, self.batch, self.ac, self.dev, self.hide = net, opt, batch, ac, dev, hide_from
         self.clip, self.alpha, self.value_coef, self.max_norm = clip, alpha, value_coef, max_grad_norm
         self.capture = capture   # False: runs the same step without a graph (the CPU tests)
@@ -37,11 +39,21 @@ class GraphStep:
         if aux is not None:
             share = float((aux.at >= 0).float().mean())
             need = min(self.batch, (int(share * self.batch + 6 * (share * self.batch) ** 0.5) + 256) // 256 * 256)   # six standard deviations of a random minibatch's count
-        if self.graph is not None and (need > self.room or (aux is None) != (self.hidden is None) or self.lrs != [g["lr"] for g in self.opt.param_groups]):
+        if self.graph is not None and (need > self.room or (aux is None) != (self.hidden is None) or self.lrs != self._lrs()):
             with capture_lock.held(): self.graph = None   # recorded again; dropping the old one gives its memory back
         self.need = need
         if self.graph is not None:
             self.sums.zero_(); self.guess_sums.zero_()
+
+    def _lrs(self):
+        return [g["lr"] for o in self.opts for g in o.param_groups]
+
+    def _ready(self):
+        """Whether the optimizers have their state: they make it in their first step, which must not be part of the recording."""
+        if self.critic is not None:   # its policy head never gets a gradient, so never a state
+            state = self.opts[0].state
+            if not state or not all(p.grad is None or "step" in state.get(p, ()) for p in self.critic.parameters()): return False
+        return all("step" in self.opt.state.get(p, ()) for name, p in self.net.named_parameters() if p.requires_grad and (self.aux is not None or not name.startswith("bel.")))
 
     def _record(self):
         n, nf, dev, s = self.batch, self.nf, self.dev, self.src
@@ -55,26 +67,37 @@ class GraphStep:
             self.hidden, self.prior = torch.zeros(self.room, nr, device=dev), torch.zeros(self.room, nr, device=dev)
         self.sums, self.guess_sums = torch.zeros(4, device=dev), torch.zeros(3, device=dev, dtype=torch.float64 if dev.type != "mps" else torch.float32)
         self.last = torch.zeros(2, device=dev)
-        self.lrs = [g["lr"] for g in self.opt.param_groups]
+        self.lrs = self._lrs()
         self.net.last_h = None   # the step before's: PyTorch refuses to record while its autograd graph lives (ppo_update lets go of the rest)
-        self.opt.zero_grad(set_to_none=True)   # the gradients then live in the graph's own memory
+        if self.critic is not None: self.critic.last_h = None
+        for o in self.opts: o.zero_grad(set_to_none=True)   # the gradients then live in the graph's own memory
         if not self.capture:
             self.graph = self._step; return
-        old = [g["capturable"] for g in self.opt.param_groups]
-        for g in self.opt.param_groups: g["capturable"] = True   # while recording only; the fused step's counters are on the GPU either way
+        groups = [g for o in self.opts for g in o.param_groups]; old = [g["capturable"] for g in groups]
+        for g in groups: g["capturable"] = True   # while recording only; the fused step's counters are on the GPU either way
         graph = torch.cuda.CUDAGraph()
         try:
             with capture_lock.held(), torch.cuda.graph(graph, capture_error_mode="thread_local"):   # the hub launches meanwhile, but neither records nor allocates
                 self._step()
         finally:
-            for g, c in zip(self.opt.param_groups, old): g["capturable"] = c
+            for g, c in zip(groups, old): g["capturable"] = c
         self.net.last_h = None   # the recording's
+        if self.critic is not None: self.critic.last_h = None
         self.graph = graph.replay; self.recorded += 1
 
     def _step(self):
         """ppo_update's step on the fixed inputs, term by term in the same order."""
         t = self.into
-        if not self.capture: self.opt.zero_grad()
+        if not self.capture:
+            for o in self.opts: o.zero_grad()
+        if self.critic is not None:   # it sees the hidden columns, the policy after it does not
+            with self.ac(critic=True):
+                value = self.critic(self.x, t["m"])[1]; lc = F.mse_loss(value.float(), t["g"])
+            lc.backward()
+            torch.nn.utils.clip_grad_norm_(self.critic.parameters(), self.max_norm)
+            self.opts[0].step()
+            if self.hide:
+                with torch.no_grad(): self.x[:, self.hide:] = 0
         with self.ac():
             logits, v = self.net(self.x, t["m"])
             lb = 0.0
@@ -101,7 +124,7 @@ class GraphStep:
             self.sums += torch.stack((pg, kl, ent, vl)); self.last.copy_(torch.stack((kl, ent)))
 
     def run(self, i):
-        if len(i) != self.batch or (self.graph is None and not all("step" in self.opt.state.get(p, ()) for name, p in self.net.named_parameters() if p.requires_grad and (self.aux is not None or not name.startswith("bel.")))):
+        if len(i) != self.batch or (self.graph is None and not self._ready()):
             return False   # the optimizer makes its state in its first step, which must not be part of the recording
         aux = self.aux
         if aux is not None:
@@ -109,7 +132,7 @@ class GraphStep:
             if k > (self.need if self.graph is None else self.room): return False
         if self.graph is None: self._record()
         from hub import densify_into
-        densify_into(self.features, i, self.x, self.hide)
+        densify_into(self.features, i, self.x, self.hide if self.critic is None else 0)
         for name, t in self.src.items(): torch.index_select(t, 0, i, out=self.into[name])
         if aux is not None:
             place = at[pos]

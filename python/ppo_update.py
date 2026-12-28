@@ -278,6 +278,7 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
             if graph is not None:   # nothing of this step's autograd graph may live on: a recording would meet its nodes, which belong to another stream (job 1229g)
                 kl, ent = kl.detach(), ent.detach()
                 logits = v = lb = logp = lp = ratio = pg = pi = vl = loss = net.last_h = None
+                if critic is not None: vc = lc = critic.last_h = None
     if graph is not None:
         graph.finish(sums)
     out = {"kl": kl.item(), "entropy": ent.item()} if nb else {}
