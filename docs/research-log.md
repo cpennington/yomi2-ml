@@ -2117,3 +2117,5 @@ Cale: "let's work towards releasing U-50". The published bot is U r7. U r50 wins
 
 ### Hypothesis for 1230e-u50-vs-u7
 U r50 wins 0.62 to 0.70 against U r7 with the six old gems, and more than half with at least 20 of the 22 characters; at least two thirds of its lead comes from the combat cards. With Orange or Diamond in its own seat it gains more over U r7 with the same gem than with the old gems: at least 0.02 more against Hard AI. Refuted as a release worth making: under 0.55 head to head.
+
+Result (2026-12-28, [note](results/2026-12-28-u-r50-against-u-r7.md)): held. U r50 wins 0.622 against U r7 and more than half with all 22 characters; 78% of the gain from the combat cards; against Hard AI +0.061 with Orange, +0.043 with Diamond, +0.024 with the six older gems.
