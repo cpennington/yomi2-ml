@@ -2107,3 +2107,11 @@ Cale: "Can we estimate how similar play is between the three looping islands?" T
 ### Hypothesis for 1230d-loop-similarity
 On the combat cards each pair of loops differs by at least 0.25 of the odds, and by at least twice as much as U r46 from U r50. The pairs are closer now than their starting nets were (U r30, W r0, X r0), by at least 0.02 on average: they meet the same elite nets. An exploiter of one loop wins less against the other two: general ones under 0.50 there, and single-character ones keep less than half of what they win beyond the net's own play with that character. Refuted, that is the loops are close to one player: under 0.15 of the odds, or the exploiters keep more than three quarters of their gain on the other loops.
 Limit: the exploiters meet mains of a later round than their victim, which have trained on, in the other loops as well as in their own.
+
+## 2026-12-28: towards a release of U r50 (job 1230e-u50-vs-u7)
+Tags: python/gem_check.py, python/mismatch_sweep.py, python/card_habits.py, python/net_compare.py; no change to training
+
+Cale: "let's work towards releasing U-50". The published bot is U r7. U r50 wins 0.594 against U r29, U r7 0.378; against five sealed nets of other families (E r14, F r18, H r8, K r21, R r5) 0.701 and 0.675; against Hard AI 0.861 and 0.848. U r50 has trained with Orange and Diamond since round 11, U r7 never saw them. The two have not met.
+
+### Hypothesis for 1230e-u50-vs-u7
+U r50 wins 0.62 to 0.70 against U r7 with the six old gems, and more than half with at least 20 of the 22 characters; at least two thirds of its lead comes from the combat cards. With Orange or Diamond in its own seat it gains more over U r7 with the same gem than with the old gems: at least 0.02 more against Hard AI. Refuted as a release worth making: under 0.55 head to head.
