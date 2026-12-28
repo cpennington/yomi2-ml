@@ -47,3 +47,20 @@ def test_a_split_covers_every_card_decision_once():
         for v in ([0, 1] if scale == 1 else range(0, 13) if scale == 10 else range(1, 40) if k == "turn" else range(-40, 101)):
             assert sum(all(lo <= v / scale <= hi for _, lo, hi in x[2]) for n, x in A.items() if n.startswith("card, " + k)) == 1, (k, v)
     assert "card, own knocked down 1" in A and "card, its life at most 33" in A and "card, turn from 11" in A
+
+
+def test_river_is_in_one_stance_at_a_time():
+    from swap_test import stance_arms, EFFECTS, FINESSE, HYPER, PHASE0, TURN
+    def fnv(s):
+        h = 2166136261
+        for c in s:
+            h = ((h ^ ord(c)) * 16777619) & 0xFFFFFFFF
+        return h % 128
+    assert (fnv("FS"), fnv("HS")) == (FINESSE, HYPER) and EFFECTS == TURN + 12 + 6   # FullEncoder.Hash; the global block is 12 columns and 6 gems
+    for me, side, hand in ((True, EFFECTS, 62), (False, EFFECTS + 128, 72)):
+        A = stance_arms(["12", "25", "26", "31", "32"], me)
+        for on in ((0, 0), (1, 0), (0, 1)):
+            for n in range(0, 14):
+                x = {side + FINESSE: on[0], side + HYPER: on[1], hand: n / 10}
+                hit = [k for k, v in A.items() if all(lo <= x[c] <= hi for c, lo, hi in v[2])]
+                assert len([k for k in hit if ", its hand" not in k]) == 1 and len(hit) == 2, (on, n, hit)

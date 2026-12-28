@@ -93,8 +93,8 @@ def situations(S, x, d, game, en, tn):
     return out
 
 
-def openers(rows, nf, phases, nets, T, dev):
-    """The combat-card decisions of recorded rows: characters, game, the SITUATION values, and each net's odds by kind."""
+def openers(rows, nf, phases, nets, T, dev, more=()):
+    """The combat-card decisions of recorded rows: characters, game, the SITUATION values (then those of more, given alike), and each net's odds by kind."""
     import torch
     from hub import densify
     from ledger_log import NR, OFF_ZONES
@@ -111,7 +111,7 @@ def openers(rows, nf, phases, nets, T, dev):
             with torch.no_grad():
                 l = net(x, m)[0].float()
             p = torch.softmax(l, 1).cpu().numpy(); k = np.full(p.shape, 11); k[:, :NR] = K[c, g]; ps.append(pool(p, k))   # moves 0 to NR - 1: "play" by rank
-        out.append((c, o, np.asarray(rows["key"])[i.cpu().numpy()], torch.stack([x[:, z].sum(1) * f for _, z, f in SITUATION], 1).cpu().numpy(), *ps))
+        out.append((c, o, np.asarray(rows["key"])[i.cpu().numpy()], torch.stack([x[:, z].sum(1) * f for _, z, f in [*SITUATION, *more]], 1).cpu().numpy(), *ps))
     return [np.concatenate(z) for z in zip(*out)]
 
 

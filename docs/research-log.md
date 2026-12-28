@@ -2119,3 +2119,16 @@ Cale: "let's work towards releasing U-50". The published bot is U r7. U r50 wins
 U r50 wins 0.62 to 0.70 against U r7 with the six old gems, and more than half with at least 20 of the 22 characters; at least two thirds of its lead comes from the combat cards. With Orange or Diamond in its own seat it gains more over U r7 with the same gem than with the old gems: at least 0.02 more against Hard AI. Refuted as a release worth making: under 0.55 head to head.
 
 Result (2026-12-28, [note](results/2026-12-28-u-r50-against-u-r7.md)): held. U r50 wins 0.622 against U r7 and more than half with all 22 characters; 78% of the gain from the combat cards; against Hard AI +0.061 with Orange, +0.043 with Diamond, +0.024 with the six older gems.
+
+## 2026-12-28: panel generation 5: sealed member K-r21 replaced by X-r9 (automatic)
+
+Sealed panel member K-r21 was saturated: the 3 best islands' newest nets beat it 0.71 on average (U 0.74, W 0.72, X 0.68). It is retired (it may join the pools again) and X-r9 is sealed in its place (the best islands' newest mains beat it 0.63); it leaves every pool from the next round. The panel rows from now on are generation 5. Queue job 0000-panel-extend-g5 plays the new member against the nets scored so far; expected: the order of the islands' newest nets does not change by more than 0.02. Rule (python/panel_members.py refresh --auto, run by the supervisor after a panel run): swap when the 3 best islands beat a member 0.70 on average, at most one swap per 40 island rounds.
+
+## 2026-12-28: River's stance in the looks (job 1231a-river-stance)
+Tags: python/swap_test.py stance_arms, python/same_spot.py by_stance, python/card_habits.py openers; investigation character-looks; training does not change
+
+Cale: "For river, are you distinguishing between stance and not stance?" The nets do (Finesse and Hyper Finesse are effects with a column each), the look at W r11's River exploiter did not: it split by hand, life, turn and knockdown. In stance River plays from another hand, so "its hand at most 7", where 0.310 of the 0.396 came from, may be the stance. For River the looks now also read the mixes in base stance, Finesse and Hyper Finesse, and give the exploiter's cards to the general one in one stance at a time, alone and by River's hand.
+
+### Hypothesis for 1231a-river-stance
+The exploiter's cards while River is in a stance (Finesse or Hyper Finesse) bring more per card than those in base stance: their share of the gain is at least 1.25 times their share of the cards. Refuted if it is no more than their share: then the weakness is River's play as a whole. The hand split is the stance if, in base stance alone, small hands gain no more per card than large ones.
+Limit: arms by situation need not add up, and the exploiter's cards in one stance also change how often River gets into it.
