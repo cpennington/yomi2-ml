@@ -2134,3 +2134,5 @@ Cale: "For river, are you distinguishing between stance and not stance?" The net
 ### Hypothesis for 1231a-river-stance
 The exploiter's cards while River is in a stance (Finesse or Hyper Finesse) bring more per card than those in base stance: their share of the gain is at least 1.25 times their share of the cards. Refuted if it is no more than their share: then the weakness is River's play as a whole. The hand split is the stance if, in base stance alone, small hands gain no more per card than large ones.
 Limit: arms by situation need not add up, and the exploiter's cards in one stance also change how often River gets into it.
+
+Result (2026-12-28, [note](results/2026-12-28-river-by-stance.md)): held. The two stances are 0.25 of the cards and 0.57 of the gain (Finesse alone +0.223 from 0.23 of the cards): the exploiter plays high block 0.333 there against 0.078. The hand split was the stance.
