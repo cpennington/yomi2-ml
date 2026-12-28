@@ -12,7 +12,8 @@ turns make a round, then the main trains whoever is losing. The main's weight av
 With --char-exploiters (2026-12-25, after a question of Cale's and queue job 0418qj) an exploiter that starts a run attacks one character of the main: weakest()
 picks it among the named ones, the exploiter trains only against it, its win rate is the one against it, and in the main's turn the main plays that character in the games with that exploiter.
 A run against the whole main comes first. The characters its exploiter does best against, beyond the main itself, are then attacked one after another, ROW of them, each run starting from
-that exploiter; then the whole main again (Cale, 2026-12-26; before that one character and the whole main took turns). An exploiter does not hand over at half: it trains on until it
+that exploiter; then the whole main again (Cale, 2026-12-26; before that one character and the whole main took turns). One more character of the row is drawn at random, at a random place in
+it: it shows whether the ranking finds better targets than chance (Cale, 2026-12-28; hists["random"]: the ones drawn so far). An exploiter does not hand over at half: it trains on until it
 has levelled off (loop_rule.levelled, looser for a single character; Cale, 2026-12-27) and joins the pool only then. The main still plays every character in all its other games. Which character an exploiter attacks is in the row
 "<island>/loop-chars" (snaps: {its folder: character number}; hist: what the runs attacked, -1 the whole main; hists["queue"]: the characters still to come; hists["level"]: what an exploiter that
 has not handed over yet won after each turn of its run; cont: the last exploiter of the whole main).
@@ -21,15 +22,15 @@ gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (s
 
   python python/loop_league.py --init data/full/x/r01-reader-main/best.pt --round 2 --pool ... --elite-list data/full/elite/U.json --out data/full/x
 """
-import argparse, json, os, shutil, sys, time
+import argparse, json, os, random, shutil, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import league_two_pop as L
 import loop_rule
 from registry import FIELD, recipe_argv
 
-TURN_GAMES, MAX_TURNS, CHAR_GAMES, WHOLE = 4096, 8, 1024, -1   # games behind each decision (standard error 0.008); exploiter turns in one round
-ROW = 5   # characters attacked one after another before the whole main is again
+TURN_GAMES, MAX_TURNS, CHAR_GAMES, WHOLE = 4096, 8, 4096, -1   # games behind each decision (standard error 0.008); exploiter turns in one round; games per character in weakest() (0.011 on a difference)
+ROW = 5   # characters attacked one after another before the whole main is again, and one more drawn at random
 
 
 def is_exploiter(path):
@@ -96,6 +97,16 @@ def pick_row(rates, n=ROW):
     """The characters to attack one after another: the n the exploiter does best against, without those it does no better against than the main itself, but at least one.
     rates: as weakest() gives them. Pure."""
     return [c for c, v in rates[:n] if v > 0] or [rates[0][0]]
+
+
+def add_random(row, chars, seed):
+    """(the row with one more character at a random place, that character), drawn from those not in the row; (row, None) when there are none. The same seed gives the same draw, so a turn run again
+    after a crash attacks the same characters. Pure."""
+    rng = random.Random(seed); rest = [c for c in chars if c not in row]
+    if not rest:
+        return list(row), None
+    c, k = rng.choice(rest), rng.randrange(len(row) + 1)
+    return [*row[:k], c, *row[k:]], c
 
 
 def adopt_ema(out):
@@ -169,6 +180,7 @@ def main(argv=None):
         cur, win = first_exploiter(a, r); hist = [win] if cur else []
     ckey = yomidb.exploit_key(a.out, "loop-chars"); cs = yomidb.load_exploit(ckey); char_of, attacked = {k: int(v) for k, v in (cs.get("snaps") or {}).items()}, [int(x) for x in cs.get("hist") or []]
     row_left = [int(x) for x in (cs.get("hists") or {}).get("queue", [])]   # the characters still to be attacked in this row
+    drawn = [int(x) for x in (cs.get("hists") or {}).get("random", [])]
     level = [float(x) for x in (cs.get("hists") or {}).get("level", [])]   # what the exploiter won after each turn of a run that has not handed over yet
     general = cur if cur and folder(cur) not in char_of else cs.get("cont") or ""   # the exploiter that attacked the whole main last
     general = general if general and os.path.exists(general) else ""
@@ -197,8 +209,10 @@ def main(argv=None):
             print(f"round {r}: the exploiter attacks the whole main", flush=True)
         elif chars and begins:
             if not row_left:   # the whole main was attacked last: where did that exploiter win?
-                rates = weakest(a.init, [general or cur], chars, 74_000_000 + r * 10_000 + turns); row_left = pick_row(rates)
+                seed = 74_000_000 + r * 10_000 + turns; rates = weakest(a.init, [general or cur], chars, seed); row_left, extra = add_random(pick_row(rates), chars, seed)
                 print(f"round {r}: what {general or cur} wins against each character beyond the main itself: " + ", ".join(f"{names[c]} {v:+.3f}" for c, v in rates), flush=True)
+                if extra is not None:
+                    drawn.append(extra); print(f"round {r}: drawn at random for this row: {names[extra]}", flush=True)
             char, hist, level = row_left.pop(0), [], []; attacked.append(char); start = general if who != "new" and general else start
             print(f"round {r}: the exploiter attacks {names[char]}; then " + (", ".join(names[c] for c in row_left) or "the whole main"), flush=True)
         elif not chars and char is not None:   # switched off again: the exploiter goes on against the whole main
@@ -212,7 +226,7 @@ def main(argv=None):
         if win >= loop_rule.GOAL and loop_rule.levelled(level, loop_rule.LEVEL if char is None else loop_rule.CHAR_LEVEL) or turns + 1 >= MAX_TURNS:
             level = []
         if attacked:
-            yomidb.save_exploit(ckey, {"cont": cur if char is None else general, "snaps": char_of, "hist": attacked[-30:], "hists": {"queue": row_left, "level": level}})
+            yomidb.save_exploit(ckey, {"cont": cur if char is None else general, "snaps": char_of, "hist": attacked[-30:], "hists": {"queue": row_left, "level": level, "random": drawn[-30:]}})
         if win >= loop_rule.GOAL and level:
             hist = [win]   # no snapshot yet: the pool gets the exploiter as it is when it hands over
         elif win >= loop_rule.GOAL:

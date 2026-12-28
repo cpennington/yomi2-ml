@@ -2087,3 +2087,14 @@ Training to the level, so far: the last turn wins 0.137 more than the first (0.6
 Looks: X r7 Persephone 0.530 to 0.839, the combat cards alone +0.270; U r44 Argagarg 0.348 to 0.794, cards alone +0.396. With the first three that is 87 to 91 % of the gain from the cards, and 0.25 to 0.47 of the odds moved at the same positions.
 W's start net (N r13) against a copy of itself: 0.638 over the last 500 of 3,000 iterations (U r16 0.564, U r30 0.553). It is the easiest to exploit so far; W r10 follows.
 One loading of nets took 1.87 s in U r47, all of it one file's read from disk (1.81 s): not the stall of job 1229q.
+
+## 2026-12-28: one random character in each row, and four times the games behind the ranking (loops U, W, X)
+Tags: python/loop_league.py add_random, CHAR_GAMES; from each loop's next ranking on; the rows under way stay as they are
+
+Cale: "Let's add a random specific exploiter each time, in addition to 4x the eval games". The general exploiter's edge on a character (what it wins beyond the main itself), by which the row is picked, does not go with what the single-character exploiter wins after its first 500 iterations: r = 0.07 over 11 runs (p = 0.82), 0.00 over the 8 picked by the row rule. One reason is noise: with 1,024 games per cell an edge has a standard error of 0.022, and the 22 edges spread by 0.017 (W r4), 0.028 (X r7) and 0.041 (U r35).
+The general exploiter's result is only a lower bound on what can be won against a character: the single-character ones ended 0.18 and 0.20 above it after 500 iterations (Jaina, Troq) and 0.26, 0.31 and 0.45 above it when levelled off (Setsuki, Persephone, Argagarg).
+Change: the ranking plays 4,096 games per cell instead of 1,024 (standard error 0.011, about 3 minutes instead of 45 seconds, once per row), and a sixth character, drawn from those not picked, is attacked at a random place in the row. The draw is in the log ("drawn at random for this row") and in the loop-chars row (hists["random"]).
+Cost: a row is one character longer, so a cycle is up to a fifth longer.
+
+### Hypothesis: the ranking against a random character
+The picked characters' exploiters win at least 0.03 more after their first 500 iterations than the randomly drawn ones (means, at least 6 random ones over the three loops). Refuted if the difference is under 0.01: then the ranking does not find better targets, and characters can as well be taken in turn. Compare the levelled-off rates too, and the plain win rate of the general exploiter against each character, which went with the first 500 iterations on five characters (r = 0.93).
