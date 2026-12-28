@@ -2078,3 +2078,12 @@ One iteration of new-1 took 8.97 s, 7.3 s of it the hub waiting in `netq` (cause
 ### Hypothesis for 1230c-exploiter-graph-x
 The same on a copy of X round 7's second exploiter, with the rule of 1230b.
 Not run: the rule asks for both copies, and 1230b already failed.
+
+## 2026-12-28: the three loops after a day: single-character exploiters, levelling off, W's start
+Tags: islands U (r7 to r48), W (r1 to r11), X (r1 to r13); no change to training
+
+Single-character exploiters find weaknesses faster, which is what they are for (Cale, 2026-12-27). After their first 500 iterations they win 0.683 of the games against their character (10 runs, 0.581 to 0.746); general ones win 0.558 of all games (6 runs, 0.529 to 0.583). The mains bring them below half in 1,985 iterations on average (8 runs, 780 to 3,500) against 1,793 (6 runs, 1,280 to 3,000).
+Training to the level, so far: the last turn wins 0.137 more than the first (0.634 to 0.803, 0.679 to 0.838, 0.683 to 0.771, 0.746 to 0.884, 0.720 to 0.850; the bar was 0.03). The mains still beat all three they have met: Argagarg's 0.803 to 0.460 in 1,620 iterations, Setsuki's 0.771 to 0.482 in 3,120, Persephone's 0.850 to 0.455 in 3,500. No general exploiter has trained under this rule yet.
+Looks: X r7 Persephone 0.530 to 0.839, the combat cards alone +0.270; U r44 Argagarg 0.348 to 0.794, cards alone +0.396. With the first three that is 87 to 91 % of the gain from the cards, and 0.25 to 0.47 of the odds moved at the same positions.
+W's start net (N r13) against a copy of itself: 0.638 over the last 500 of 3,000 iterations (U r16 0.564, U r30 0.553). It is the easiest to exploit so far; W r10 follows.
+One loading of nets took 1.87 s in U r47, all of it one file's read from disk (1.81 s): not the stall of job 1229q.
