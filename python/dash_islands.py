@@ -1,6 +1,6 @@
 """What the dashboard shows about the league's islands, all from the run database: training curves, character matchups, settledness, the Island tab, panel scores and the
 shared exploiters. An island is named by its letter ("U") or by its folder under data/full ("exabU"); a stage folder is "<folder>/rNN-<population>-<role>"."""
-import json, os, re, time
+import contextlib, json, os, re, time
 
 from dash_files import add_wins
 from dashdelta import finite
@@ -110,7 +110,11 @@ def island_matchups_db():
     the round), plus "net vs net", "net vs past net" and "net vs hard" for rounds trained since full_stream.py logs them (2026-12-11). The populations of a round are pooled.
     SQL makes the sums (a temp table maps stages to island and round), and only for the rounds that are not kept yet and each island's last two: all of them were
     950,000 rows and 2.6 s of Python every 15 s."""
-    db = yomidb.connect()
+    with contextlib.closing(yomidb.connect()) as db:   # the temp table's rows open a transaction: left open it holds the database's log back (2026-12-27: 10 GB)
+        return _matchup_sums_of(db)
+
+
+def _matchup_sums_of(db):
     mains = [(sid, top, rnd) for top, rnd, _, role, sid, _ in _stages(db) if role == "main"]
     rounds = {}
     for _, top, rnd in mains:
