@@ -2124,7 +2124,7 @@ Result (2026-12-28, [note](results/2026-12-28-u-r50-against-u-r7.md)): held. U r
 
 Sealed panel member K-r21 was saturated: the 3 best islands' newest nets beat it 0.71 on average (U 0.74, W 0.72, X 0.68). It is retired (it may join the pools again) and X-r9 is sealed in its place (the best islands' newest mains beat it 0.63); it leaves every pool from the next round. The panel rows from now on are generation 5. Queue job 0000-panel-extend-g5 plays the new member against the nets scored so far; expected: the order of the islands' newest nets does not change by more than 0.02. Rule (python/panel_members.py refresh --auto, run by the supervisor after a panel run): swap when the 3 best islands beat a member 0.70 on average, at most one swap per 40 island rounds.
 
-Result (2026-12-28, job 0000-panel-extend-g5): held. The newest nets keep their order and move by less than 0.02: U r51 0.647 to 0.641, W r14 0.575 to 0.593, X r13 0.498 to 0.496. X-r9 is a net of a running loop: read X against it as its own family.
+Result (2026-12-28, job 0000-panel-extend-g5): the order held, one move is over the bar. U r51 0.647 to 0.641, W r14 0.575 to 0.567, X r13 0.498 to 0.475 (corrected the same day: the first figures were taken before the job's last step, the offsets). X-r9 is a net of a running loop: read X against it as its own family.
 
 ## 2026-12-28: River's stance in the looks (job 1231a-river-stance)
 Tags: python/swap_test.py stance_arms, python/same_spot.py by_stance, python/card_habits.py openers; investigation character-looks; training does not change
