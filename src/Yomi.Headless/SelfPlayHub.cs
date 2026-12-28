@@ -406,9 +406,9 @@ public static unsafe partial class SelfPlayHub
         // Where the time goes, printed if a load takes over a second (2026-12-27: some took 5 to 11 s) or for every load with YOMI_HUB_LOADLOG=1.
         Stopwatch whole = Stopwatch.StartNew(), clock = Stopwatch.StartNew(); var part = new double[4]; double At() { double t = clock.Elapsed.TotalSeconds; clock.Restart(); return t; }
         var pause = GC.GetTotalPauseDuration(); int full = GC.CollectionCount(2); long waited = Cuda.AloneMs; TimeSpan cpu0; using (var me = Process.GetCurrentProcess()) cpu0 = me.TotalProcessorTime;
-        bool pooled = !cpu && Environment.GetEnvironmentVariable("YOMI_HUB_POOL") == "1";   // nets on the CPU keep the arrays
+        bool pooled = !cpu && Environment.GetEnvironmentVariable("YOMI_HUB_POOL") != "0";   // nets on the CPU keep the arrays
         var slowest = new double[load.Count];
-        Parallel.For(0, load.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, j => { long t = Stopwatch.GetTimestamp(); sds[j] = GpuMlp.Prepare(paths[j], NF, pooled); slowest[j] = Stopwatch.GetElapsedTime(t).TotalSeconds; });
+        SideBySide.Run(load.Count, j => { long t = Stopwatch.GetTimestamp(); sds[j] = GpuMlp.Prepare(paths[j], NF, pooled); slowest[j] = Stopwatch.GetElapsedTime(t).TotalSeconds; });
         part[0] = At();
         var used = keys.ToHashSet(); int room = Math.Max(KeepNets(), keys.Count);
         for (int j = 0; j < load.Count; j++)
@@ -443,7 +443,7 @@ public static unsafe partial class SelfPlayHub
         if (all > 1 || Environment.GetEnvironmentVariable("YOMI_HUB_LOADLOG") == "1")
         {
             using var me = Process.GetCurrentProcess(); var g = GC.GetGCMemoryInfo(GCKind.Any); int worst = load.Count > 0 ? Array.IndexOf(slowest, slowest.Max()) : -1;
-            Console.Error.WriteLine(FormattableString.Invariant($"hub nets: {all:F3} s for {load.Count} loads: read {part[0]:F3} (slowest {(worst < 0 ? 0 : slowest[worst]):F3} {(worst < 0 ? "" : System.IO.Path.GetFileName(paths[worst]))}), into buffers {part[1]:F3}, new {part[2]:F3}, dropped {part[3]:F3}; process cpu {(me.TotalProcessorTime - cpu0).TotalSeconds:F2}, gc pauses {(GC.GetTotalPauseDuration() - pause).TotalSeconds:F3} with {GC.CollectionCount(2) - full} full, heap {g.HeapSizeBytes >> 20} MB, memory load {g.MemoryLoadBytes >> 20} of {g.HighMemoryLoadThresholdBytes >> 20} MB, waited for the recording lock {(Cuda.AloneMs - waited) / 1000.0:F3}, working set {me.WorkingSet64 >> 20} MB"));
+            Console.Error.WriteLine(FormattableString.Invariant($"hub nets: {all:F3} s for {load.Count} loads: read {part[0]:F3} (slowest {(worst < 0 ? 0 : slowest[worst]):F3} {(worst < 0 ? "" : System.IO.Path.GetFileName(paths[worst]))}, waited for the helpers {SideBySide.Waited:F3}), into buffers {part[1]:F3}, new {part[2]:F3}, dropped {part[3]:F3}; process cpu {(me.TotalProcessorTime - cpu0).TotalSeconds:F2}, gc pauses {(GC.GetTotalPauseDuration() - pause).TotalSeconds:F3} with {GC.CollectionCount(2) - full} full, heap {g.HeapSizeBytes >> 20} MB, memory load {g.MemoryLoadBytes >> 20} of {g.HighMemoryLoadThresholdBytes >> 20} MB, waited for the recording lock {(Cuda.AloneMs - waited) / 1000.0:F3}, working set {me.WorkingSet64 >> 20} MB"));
         }
         return r;
     }
