@@ -5,6 +5,9 @@ winhttp.dll), yomibot.sh and install.sh. Cross-compiles with Zig, so it runs on 
 """
 import argparse, os, shutil, subprocess, sys, zipfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_dropin import gems_line
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAC = os.path.join(ROOT, "native", "dropin", "mac")
 
@@ -27,7 +30,7 @@ Optional YomiBot.ini in the Yomi 2 folder, one setting per line:
   Temperature = 0.5             (1 = as trained; lower = more predictable)
   Enabled = false
 
-Network: {name}. It was trained with the six base-game gems only.
+Network: {name}. {gems}
 """
 
 
@@ -65,7 +68,7 @@ def main():
         with open(os.path.join(dst, f), "w", encoding="utf-8", newline="\n") as o:
             o.write(text)
     with open(os.path.join(dst, "README.txt"), "w", newline="\n") as o:
-        o.write(README.format(folder=folder, name=a.name))
+        o.write(README.format(folder=folder, name=a.name, gems=gems_line(a.net)))
     if a.notices:
         shutil.copyfile(a.notices, os.path.join(dst, "THIRD-PARTY-NOTICES.txt"))
     path = os.path.join(a.out, folder + ".zip")

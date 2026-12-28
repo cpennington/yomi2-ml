@@ -111,7 +111,8 @@ net playing on garbage inputs (it took 2,521 features and used the first 2,515).
 the old export wins 0.270 vs Hard (256 games); exports now carry the training orders (`C`, `G` lines) and width
 (`F`), and NetBot refuses a different width: 0.723 under the same conditions (`Yomi.NetBotCheck ... Hard clientgems`).
 The headless training harness was not affected. Orange and Diamond gems were never seen in training (they encode as
-Red).
+Red). Nets of loop U from round 11 on know them: export those with `--features 2521 --env YOMI_SPEED_INPUTS=1 --env YOMI_GEM_INPUTS=1`
+and check them with `YOMI_GEMS8=1` set too (2026-12-28; it then reports a gem order mismatch, which is expected).
 
 ## Mac build: YomiBot.dylib (2026-12-27)
 

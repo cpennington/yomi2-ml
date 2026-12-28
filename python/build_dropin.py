@@ -23,6 +23,15 @@ def game_dir():
     return r"C:\Program Files (x86)\Steam\steamapps\common\Yomi 2"
 
 
+def gems_line(net):
+    """What the README says about the gems an exported net was trained with (its folder)."""
+    try:
+        eight = b"E YOMI_GEM_INPUTS=1" in open(os.path.join(net, "vocab.txt"), "rb").read().splitlines()
+    except OSError:
+        return ""
+    return "It was trained with all eight gems." if eight else "It was trained with the six base-game gems only."
+
+
 def pe_exports(path):
     """Named exports of a PE file (plain parser)."""
     b = open(path, "rb").read()
@@ -76,6 +85,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--net", default=os.path.join(ROOT, "data", "netbot", "E-r23"), help="folder from export_netbot.py")
     ap.add_argument("--out", default=os.path.join(ROOT, "data", "netbot", "dist"))
+    ap.add_argument("--name", default="", help="the net's name for the README (default: its checkpoint)")
     ap.add_argument("--test", action="store_true", help="also run native/dropin/testhost.c on the game's Mono (no change to the game folder)")
     ap.add_argument("--selftest", action="store_true", help="a separate build that plays part of a game with the planner mode on in the game's Mono, and reports its speed; nothing goes to --out")
     ap.add_argument("--game", default=game_dir(), help="the Yomi 2 folder (default: game.local.props from setup_game.py)")
@@ -128,7 +138,7 @@ def main():
                 "  Planner = true                (planner mode, experimental: looks two combats ahead, thinks up to PlannerSeconds)\n"
                 "  PlannerSeconds = 4            (longest think per choice)\n"
                 "  PlannerThreads = 0            (0 = half the processor's threads, at most 8)\n"
-                f"\nNetwork: {os.path.basename(os.path.dirname(src))}/{os.path.basename(src)}\n")
+                f"\nNetwork: {a.name or os.path.basename(os.path.dirname(src)) + '/' + os.path.basename(src)}. {gems_line(net)}\n")
     if a.test:
         print("test host exit code", run_host(a, build, dll, "test"))
     print(f"{len(names)} winhttp exports, payload {os.path.getsize(payload):,} bytes -> {os.path.join(a.out, 'winhttp.dll')} "
