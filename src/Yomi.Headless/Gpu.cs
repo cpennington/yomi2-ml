@@ -74,6 +74,8 @@ public static unsafe class Cuda
     // One recorder at a time (2026-12-27): inside the trainer's process the hub shares its CUDA context, and while one side records a graph, a context-wide call of the other
     // fails with error 900 (job 1229l). Both take this semaphore around their recordings and around allocating and freeing; the trainer's side is python/capture_lock.py.
     static Semaphore context;
+    /// <summary>Milliseconds waited for the semaphore, all threads (for the hub's log of slow net loads).</summary>
+    public static long AloneMs;
     [ThreadStatic] static int alone;
     /// <summary>Called before the in-process hub starts: makes the semaphore the trainer opens by name. A hub process of its own has none.</summary>
     public static void ShareContext()
@@ -81,7 +83,7 @@ public static unsafe class Cuda
         if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("YOMI_CAPTURE_LOCK") != "0") context = new Semaphore(1, 1, $"Local\\yomi-cuda-{Environment.ProcessId}");
     }
     /// <summary>Holds the semaphore until disposed; a thread that has it may take it again.</summary>
-    public static AloneScope Alone() { if (context != null && alone++ == 0) context.WaitOne(); return default; }
+    public static AloneScope Alone() { if (context != null && alone++ == 0 && !context.WaitOne(0)) { long t = Environment.TickCount64; context.WaitOne(); Interlocked.Add(ref AloneMs, Environment.TickCount64 - t); } return default; }
     public readonly struct AloneScope : IDisposable { public void Dispose() { if (context != null && --alone == 0) context.Release(); } }
     public static void H2D(IntPtr dst, IntPtr src, long bytes, IntPtr s) => Check(pMemcpy(dst, src, (nuint)bytes, 1, s), "H2D");
     public static void D2H(IntPtr dst, IntPtr src, long bytes, IntPtr s) => Check(pMemcpy(dst, src, (nuint)bytes, 2, s), "D2H");
@@ -494,12 +496,21 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     }
 
     /// <summary>A weights file as the hub loads it: read, widened to nf inputs, and with what costs CPU time worked out ("ad.BT.k", the adapters' B transposed). Touches no GPU, so several can run at once.</summary>
-    public static Dictionary<string, (int[] shape, float[] data)> Prepare(string path, int nf)
+    public static Dictionary<string, (int[] shape, float[] data)> Prepare(string path, int nf, bool pooled = false)
     {
-        var sd = new Dictionary<string, (int[] shape, float[] data)>(Widen(ReadWeights(path), nf));
-        for (int k = 0; sd.TryGetValue($"ad.B.{k}", out var b); k++) sd[$"ad.BT.{k}"] = ([b.shape[1], b.shape[0]], Transpose(b.data, b.shape[0], b.shape[1]));
+        var sd = new Dictionary<string, (int[] shape, float[] data)>(Widen(ReadWeights(path, pooled), nf, pooled));
+        for (int k = 0; sd.TryGetValue($"ad.B.{k}", out var b); k++) sd[$"ad.BT.{k}"] = ([b.shape[1], b.shape[0]], Transpose(b.data, b.shape[0], b.shape[1], pooled));
         return sd;
     }
+
+    // Weights read for LoadNets lie in arrays used again (2026-12-27): about 11 nets an iteration are several hundred MB of large arrays, which the garbage collector otherwise has to clear away in full
+    // collections, with all of the hub's threads stopped.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, System.Collections.Concurrent.ConcurrentBag<float[]>> pool = new();
+    /// <summary>An array of exactly n floats with old values in it if pooled, else a new one.</summary>
+    static float[] Rent(int n, bool pooled) => pooled && pool.TryGetValue(n, out var b) && b.TryTake(out var a) ? a : new float[n];
+    static void Return(float[] a) => pool.GetOrAdd(a.Length, _ => new()).Add(a);
+    /// <summary>Gives the arrays of a Prepare(pooled: true) back, once their values are on the GPU. Nothing may use them after.</summary>
+    public static void Return(Dictionary<string, (int[] shape, float[] data)> sd) { foreach (var (_, data) in sd.Values) Return(data); }
 
     static float[] Transposed(Dictionary<string, (int[] shape, float[] data)> sd, int k) =>
         sd.TryGetValue($"ad.BT.{k}", out var t) ? t.data : Transpose(sd[$"ad.B.{k}"].data, sd[$"ad.B.{k}"].shape[0], sd[$"ad.B.{k}"].shape[1]);
@@ -509,9 +520,9 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         string.Join(";", sd.Where(e => !e.Key.StartsWith("ad.BT.")).OrderBy(e => e.Key, StringComparer.Ordinal)
                            .Select(e => $"{e.Key}[{string.Join(",", e.Value.shape)}]{(e.Key is "ad.dims" or "ln_groups" ? string.Join(",", e.Value.data) : "")}"));
 
-    static float[] Transpose(float[] m, int rows, int cols)
+    static float[] Transpose(float[] m, int rows, int cols, bool pooled = false)
     {
-        var t = new float[m.Length];
+        var t = Rent(m.Length, pooled);
         for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) t[(long)c * rows + r] = m[(long)r * cols + c];
         return t;
     }
@@ -522,12 +533,13 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     }
 
     /// <summary>Change the input width (a checkpoint saved before the encoder grew is zero-padded on load).</summary>
-    public static Dictionary<string, (int[] shape, float[] data)> Widen(Dictionary<string, (int[] shape, float[] data)> sd, int nf)
+    public static Dictionary<string, (int[] shape, float[] data)> Widen(Dictionary<string, (int[] shape, float[] data)> sd, int nf, bool pooled = false)
     {
         var (s, w) = sd["body.0.weight"];
         if (s[1] >= nf) return sd;
-        var nw = new float[s[0] * nf];
+        var nw = Rent(s[0] * nf, pooled); Array.Clear(nw);
         for (int r = 0; r < s[0]; r++) Array.Copy(w, r * s[1], nw, r * nf, s[1]);
+        if (pooled) Return(w);
         var o = new Dictionary<string, (int[], float[])>(sd) { ["body.0.weight"] = ([s[0], nf], nw) };
         return o;
     }
@@ -683,7 +695,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
 
     /// <summary>Weights written by python/hub.py save_weights: int32 count, then per tensor int32 name length,
     /// UTF-8 name, int32 ndim, int32 dims, float32 data.</summary>
-    public static Dictionary<string, (int[] shape, float[] data)> ReadWeights(string path)
+    public static Dictionary<string, (int[] shape, float[] data)> ReadWeights(string path, bool pooled = false)
     {
         using var r = new BinaryReader(File.OpenRead(path));
         int n = r.ReadInt32(); var sd = new Dictionary<string, (int[], float[])>();
@@ -692,7 +704,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
             string name = System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadInt32()));
             var shape = new int[r.ReadInt32()]; for (int j = 0; j < shape.Length; j++) shape[j] = r.ReadInt32();
             int cnt = shape.Aggregate(1, (x, y) => x * y);
-            var data = new float[cnt]; r.BaseStream.ReadExactly(MemoryMarshal.AsBytes(data.AsSpan()));
+            var data = Rent(cnt, pooled); r.BaseStream.ReadExactly(MemoryMarshal.AsBytes(data.AsSpan()));
             sd[name] = (shape, data);
         }
         return sd;
