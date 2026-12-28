@@ -385,7 +385,8 @@ class Supervisor:
 
     SPEED = {"sooner": ("YOMI_START_SOONER", "1"), "once": ("YOMI_UPDATE_ONCE", "16384"), "priority": ("YOMI_UPDATE_PRIORITY", "2"), "cores": ("YOMI_WORKER_CORES", "1"),
              "behind": ("YOMI_ROWS_BEHIND", "1"),   # job 1229f; works only with sooner
-             "graph": ("YOMI_STEP_GRAPH", "1")}   # the update's step recorded and replayed (jobs 1229h to 1229l); works only with once
+             "graph": ("YOMI_STEP_GRAPH", "1"),   # the update's step recorded and replayed (jobs 1229h to 1229l); works only with once
+             "oneload": ("YOMI_HUB_RECYCLE", "0")}   # the hub loads the opponents' nets one after another, as before job 1229f: the faster way sometimes stands still for 3 to 12 s
 
     @staticmethod
     def speed_parts(I, n):
