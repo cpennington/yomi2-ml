@@ -127,7 +127,8 @@ there reliably. `install.sh` copies the two files and shows the launch option.
 
 `tests/macbot/run.sh` tests loader, launcher and installer on a Mac with a stand-in for the game (no game code), and
 the `mac-bot` workflow runs it on Apple Silicon and Intel. It does not test the bot in the real game: the Mac game's
-managed DLLs differ from the Windows ones, so play a match on a Mac before a release.
+managed DLLs differ from the Windows ones, so play a match on a Mac before a release. U r7 did on 2026-12-27: one full
+match against a person, no errors or fallbacks in the log.
 
 ## Planner mode (2026-12-23)
 
