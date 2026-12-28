@@ -2098,3 +2098,12 @@ Cost: a row is one character longer, so a cycle is up to a fifth longer.
 
 ### Hypothesis: the ranking against a random character
 The picked characters' exploiters win at least 0.03 more after their first 500 iterations than the randomly drawn ones (means, at least 6 random ones over the three loops). Refuted if the difference is under 0.01: then the ranking does not find better targets, and characters can as well be taken in turn. Compare the levelled-off rates too, and the plain win rate of the general exploiter against each character, which went with the first 500 iterations on five characters (r = 0.93).
+
+## 2026-12-28: how alike do the three loops play? (job 1230d-loop-similarity)
+Tags: python/loop_similarity.py; investigation three-loops; training does not change
+
+Cale: "Can we estimate how similar play is between the three looping islands?" The loops started from three families (U from its own line, W from N r13, X from F r27) to give each other variety, and they meet in training. U r50, W r13 and X r13 play each other; at every position the odds of all three are read, with older rounds and the starting nets beside them. Then eight exploiters, three of the whole main and five of one character, play the net they were trained on and all three mains.
+
+### Hypothesis for 1230d-loop-similarity
+On the combat cards each pair of loops differs by at least 0.25 of the odds, and by at least twice as much as U r46 from U r50. The pairs are closer now than their starting nets were (U r30, W r0, X r0), by at least 0.02 on average: they meet the same elite nets. An exploiter of one loop wins less against the other two: general ones under 0.50 there, and single-character ones keep less than half of what they win beyond the net's own play with that character. Refuted, that is the loops are close to one player: under 0.15 of the odds, or the exploiters keep more than three quarters of their gain on the other loops.
+Limit: the exploiters meet mains of a later round than their victim, which have trained on, in the other loops as well as in their own.
