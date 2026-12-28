@@ -1909,6 +1909,7 @@ Result (2026-12-27): between the two bars. 0.466 from E r25 and 0.423 from F r25
 ### Hypothesis for eh-u30-from-u30-s1 and eh-u16-from-u16-s1
 Cale: "If we've seen holes open up that become exploitable, how can we possible measure for general exploitability?" A win rate below half, as from E, F and J, shows no exploit at all: U against itself is at half. A copy of the target starts at half, so whatever it wins above that is a real lower bound on what can be won against the net. The same 3,000 iterations, seed 1, six gems, from a copy of the target.
 Expected: 0.52 to 0.56 against both, and within 0.015 of each other, as with the starts from E and F. If U r30 is 0.02 or more lower than U r16, the loop does close holes in a way the weaker starts cannot see. If the copies end no higher than 0.51, this budget is too small to find anything and the yardstick needs longer runs. Of all starts the highest counts as the bound, not the mean.
+Result (2026-12-27): held. The mean of the last 500 iterations is 0.564 against U r16 and 0.553 against U r30, 0.011 apart. The starts from E (0.489 and 0.466) and F (0.438 and 0.423) moved the same way. So U closed a little between rounds 16 and 30, less than the 0.02 that would show it by itself; one run each. Both curves still rose at the end, so 3,000 iterations do not find the whole bound.
 
 ## 2026-12-26: does the one-combat measure see it when a loop stops getting harder to exploit?
 Tags: python/mac_queue.py, runs eh-u16-from-e-s1 and eh-u16-from-f-s1 on the Mac; no change to any island
