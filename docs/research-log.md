@@ -2059,3 +2059,18 @@ Tags: python/dash_islands.py, python/yomi/db.py; no change to training
 
 Change: the connection that fills a temp table for the matchup sums is closed after use, and the log file goes back to 256 MB when it can.
 Why: yomi.db-wal had grown to 10 GB and D: was down to 20 GB. Filling the temp table opens a transaction, and an unclosed connection lives on until Python's cycle collector finds it, which in an idle dashboard is not before the next page view. So the last scan of the morning kept its view of the database all day, and nothing written since could be cleared from the log.
+
+## 2026-12-28: exploitability measured every 15 rounds, not every 5
+Tags: python/yardstick.py; no change to training
+
+Change: a copy-of-the-net run for a loop is due 15 rounds after its last one (Cale agreed). Taken out of the Mac's queue: U r35, W r5 and X r5.
+Why: a round is now one turn of 300 to 500 iterations, so three loops asked for about three runs in 5 hours, and the Mac needs about 6 hours for one. The rule that two measurements in a row without a drop of at least a point mean a change of method stays, now over 30 rounds.
+
+### Hypothesis for 1230a-exploiter-graph-check
+Code ef31328 (branch speed/critic-graph): the recorded update step takes the exploiters' critic step into the same recording (YOMI_STEP_GRAPH=critic); until now the exploiters were left out. In ten exploiter stages of 2026-12-27 the update took 0.17 to 0.39 s longer than play. Real rows from U round 44's second exploiter, two updates today's way and two recorded: the recorded step is the same step. Without the hand guesser the policy's and the critic's weights differ no more than between two runs of today's update (expected zero); with it the same holds for the critic, and the policy differs at most 1.5 times as much as another order of the rows within each minibatch does. If it fails, the speed jobs 1230b and 1230c end at once.
+
+### Hypothesis for 1230b-exploiter-graph-u
+A copy of U round 44's second exploiter from its own start net, 100 iterations an arm, evaluated every 20: base, new, new, base, `behind` off, engine a7b7b29 in all. With the recording the update is at least 0.25 s shorter and the mean iteration at least 6 % shorter, because the update is the longer half there. Judged with 1230c: a trial in real rounds if on both copies the mean iteration is at least 3 % shorter, both new arms beat both base arms, and KL, entropy and evaluations look like the base arms'. Otherwise refuted.
+
+### Hypothesis for 1230c-exploiter-graph-x
+The same on a copy of X round 7's second exploiter, with the rule of 1230b.

@@ -13,7 +13,7 @@ import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import registry as R
 
-EVERY, ITERS, WINDOW, NOISE = 5, 3000, 500, 0.01
+EVERY, ITERS, WINDOW, NOISE = 15, 3000, 500, 0.01
 INPUTS = 2515   # the encoder's inputs with six gems; the columns after them are Orange and Diamond's
 
 

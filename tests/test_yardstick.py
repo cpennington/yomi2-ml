@@ -10,9 +10,9 @@ def test_names_go_both_ways_and_other_runs_do_not_count():
     assert Y.parse("eh-u30-from-e-s1") is None and Y.parse("eh-u30-from-u16-s1") is None
 
 
-def test_measured_at_the_start_and_every_five_rounds():
+def test_measured_at_the_start_and_every_fifteen_rounds():
     import yardstick as Y
-    assert Y.due([], 0) == 0 and Y.due([0], 4) is None and Y.due([0], 5) == 5 and Y.due([16, 30], 34) is None and Y.due([16, 30], 37) == 37
+    assert Y.due([], 0) == 0 and Y.due([0], 14) is None and Y.due([0], 15) == 15 and Y.due([16, 30], 44) is None and Y.due([16, 30], 47) == 47
 
 
 def test_two_measurements_without_a_drop_mean_change():
