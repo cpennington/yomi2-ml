@@ -1991,7 +1991,7 @@ Switched on (2026-12-27, evening): merged as 97fa2bf; engine 82c578e for every i
 Result (2026-12-27): not met, `behind` is off again. Without the evaluation iterations U's round 42 took 2.085 s against 2.010 in round 41 and 2.016 in round 43 (after 230 iterations), which has the new engine without `behind`. Play got shorter (1.747 s against 1.978 and 1.984), but the update beside it longer (2.030 against 1.882 and 1.901) and it sets the pace. So the denser play costs the update more than it saves. In 1229f, on the copy of round 36, it still helped by 2.6 % together with the net loading. The faster net loading stays on; it shows no gain in round 43 either.
 
 ## 2026-12-27: speed: the update's step recorded once and replayed (job 1229g-step-graph)
-Tags: branch speed/step-graph 8a4f3a1 (YOMI_STEP_GRAPH, python/graph_step.py), engine 82c578e; not merged
+Tags: branch speed/step-graph (YOMI_STEP_GRAPH, python/graph_step.py; `graph` in data/full/SPEED), engine 82c578e; off until a line in SPEED switches it on
 
 The update beside play sets the pace since 1229f, and the GPU stands idle for about half of it (1229b), because the CPU launches about 370 operations a step one by one. Recorded as a CUDA graph the step is one launch of the same kernels. Only the plain update of the mains.
 
@@ -2018,3 +2018,6 @@ Result (2026-12-27): held for both, refuted for free. Both took 1.586, 1.590 and
 ### Hypothesis for 1229l-step-graph-behind-u
 The same settings, predictions and rule in a copy of U round 43's main stage (with character adapters).
 Result (2026-12-27): no verdict, one of the three arms of "both" crashed at its first recording: PyTorch synchronizes the whole CUDA context before it records, and CUDA refuses that (error 900) while another stream is being recorded, which the hub in the same process does when it loads a new net. So the step can not go into the loops before the two recordings are kept apart. The two arms that ran took 1.876 and 1.864 s an iteration against 1.916, 1.894 and 1.925 for base (2.2 % shorter; with the evaluations 1.7 %), less than the 4 % predicted and than X's 4.2 %: the update fell from 1.62 to 1.20 s, but play hardly (1.851 s against 1.872), as the hub's loop grew from 1.485 to 1.662 s with more waiting for the GPU. Free was 0.3 % shorter than base. KL, entropy and field mean look the same.
+
+### Hypothesis for 1229m-capture-lock
+1229l's crash came from the trainer synchronizing the shared CUDA context while the hub recorded a graph. Both now take one lock around recording, allocating, freeing and synchronizing (python/capture_lock.py, Cuda.Alone in Gpu.cs; engine-lock). For 25 s each way, the hub records a graph for every batch while the trainer records its step for every minibatch: with the lock nothing fails and at most 4 of 80 greedy games change; without it the same run fails. Then a copy of U round 43 is started ten times with the recorded step and `behind`, 6 iterations each: all ten end well. Refuted if anything fails with the lock on. If nothing fails without the lock, the forced run proves little and only the ten starts count.
