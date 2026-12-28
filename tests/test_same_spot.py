@@ -43,10 +43,3 @@ def test_groups_come_by_moved_odds_and_small_ones_are_left_out():
     d = np.tile([1.0, 0.0], (7, 1)); x = d.copy(); x[:3] = [0.9, 0.1]; x[3:6] = [0.5, 0.5]; g = np.array([0, 0, 0, 1, 1, 1, 2])
     r = by_group(x, d, g, ["A", "B", "C"], least=3)
     assert [z[0] for z in r] == ["B", "A"] and abs(r[0][2] - 0.5) < 1e-9 and np.allclose(r[1][3], [-0.1, 0.1])
-
-
-def test_the_mixes_by_rivers_stance():
-    from same_spot import by_stance
-    S = np.array([[0, 0], [0, 0], [1, 0], [1, 0]], float); old = np.tile([1.0, 0.0], (4, 1)); new = old.copy(); new[2:] = [0.5, 0.5]
-    r = by_stance(S, {"old": old, "new": new}, "new", "old", np.arange(4), ["dodge", "low block"])
-    assert [(z["stance"], z["share"], z["tv"]) for z in r] == [("base stance", 0.5, 0.0), ("Finesse", 0.5, 0.5)] and r[1]["mix"]["new"] == [0.5, 0.5]

@@ -98,7 +98,8 @@ def openers(rows, nf, phases, nets, T, dev, more=()):
     import torch
     from hub import densify
     from ledger_log import NR, OFF_ZONES
-    ph = sorted(phases); cols = [OFF_ZONES + 15 * NR + ph.index(p) for p in OPENERS]; K = kind_table(T); out = []
+    from char_states import MIDORI, dragon, dragon_kinds
+    ph = sorted(phases); cols = [OFF_ZONES + 15 * NR + ph.index(p) for p in OPENERS]; K = kind_table(T); D = dragon_kinds(K, KINDS); out = []
     n = len(rows["a"])
     for a in range(0, n, 32768):
         i = torch.arange(a, min(n, a + 32768), device=dev); x = densify(rows["fs"], i, nf); on = (x[:, cols] > 0).any(1)
@@ -106,11 +107,12 @@ def openers(rows, nf, phases, nets, T, dev, more=()):
         if not len(i):
             continue
         c, o, g = x[:, :NC].argmax(1).cpu().numpy(), x[:, NC:2 * NC].argmax(1).cpu().numpy(), x[:, 2 * NC:2 * NC + NG].argmax(1).cpu().numpy(); m = rows["m"][i].bool()
+        dc, do = (dragon(x, s).cpu().numpy() for s in (0, 1)); c[dc] = MIDORI; o[do] = MIDORI   # Dragon Midori sits on Grave's index
         ps = []
         for net in nets:
             with torch.no_grad():
                 l = net(x, m)[0].float()
-            p = torch.softmax(l, 1).cpu().numpy(); k = np.full(p.shape, 11); k[:, :NR] = K[c, g]; ps.append(pool(p, k))   # moves 0 to NR - 1: "play" by rank
+            p = torch.softmax(l, 1).cpu().numpy(); k = np.full(p.shape, 11); k[:, :NR] = K[c, g]; k[dc, :NR] = D[g[dc]]; ps.append(pool(p, k))   # moves 0 to NR - 1: "play" by rank
         out.append((c, o, np.asarray(rows["key"])[i.cpu().numpy()], torch.stack([x[:, z].sum(1) * f for _, z, f in [*SITUATION, *more]], 1).cpu().numpy(), *ps))
     return [np.concatenate(z) for z in zip(*out)]
 

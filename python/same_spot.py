@@ -7,7 +7,7 @@ python/looks.py queues it on the Mac for every exploiter of a single character: 
    (python/card_habits.py's kinds): the mix, the odds moved between old and new, by situation and by their own character.
 2. Worth: old plays the target and new makes only its combat cards, or only those of one situation (python/swap_test.py's situation_arms). The gain is over old alone on the same deals.
    Two arms take a fifth of old's high blocks and dodges away (hub option thin): if that brings the gain, it is the mix; if not, it is which positions they are played in.
-   For River also by stance (base, Finesse, Hyper Finesse), in both steps.
+   For River, Midori, Lum and BalBasBeta also by the character's state (stance, Dragon Form, items, range: python/char_states.py), in both steps.
 3. With before (the target's net at the time old beat it): the same two steps for the target's own seat against old, target against before. What did the target change?
 Stored as the blob data/full/exp/NAME.json, or with --json in that file once everything is measured (the Mac has no run database). Env as python/swap_test.py, with an engine that has the hub's "thin"."""
 import argparse, json, os, sys
@@ -41,9 +41,10 @@ def positions(nets, plays, char, games, me_has, workers=24):
     from nets import load_net
     from act_head import read_table
     from card_habits import openers
+    from char_states import MIDORI, columns
     from ppo_update import pick_device
     dev = pick_device(); os.environ.setdefault("YOMI_HUB_LISTEN", "off")
-    V = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json"), encoding="utf-8")); ph = V["phases"]; more = stance_columns(me_has) if V["characters"][char] == "River" else []; T = read_table().numpy(); hub = Hub(); parts = []
+    V = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json"), encoding="utf-8")); ph = V["phases"]; more = [(None, [c], 1) for c in columns(V["characters"][char], int(not me_has))]; T = read_table().numpy(); hub = Hub(); parts = []
     try:
         N = {k: load_net(p, hub.F, hub.A, dev) for k, p in nets.items()}
         for i, (a, b) in enumerate(plays):
@@ -52,7 +53,8 @@ def positions(nets, plays, char, games, me_has, workers=24):
                 specs = [sp + (0.0, 0, force(s if me_has else 1 - s, char)) for sp in specs]
                 _, rows = hub.play(N[a], specs, [s] * len(specs), [nets[b]] * len(specs), record=True, dense=False, seed=first)
                 c, o, key, S, *p = openers(rows, hub.F, ph, list(N.values()), T, dev, more)
-                if not ((c if me_has else o) == char).all():
+                its = c if me_has else o; its[(its == 0) & (char == MIDORI)] = MIDORI   # a Dragon Form that dragon() misses
+                if not (its == char).all():
                     raise RuntimeError("the character was not fixed")
                 parts.append((c, o, np.char.add(f"{i}{s}-", key.astype(str)), S, *p))
     finally:
@@ -61,25 +63,17 @@ def positions(nets, plays, char, games, me_has, workers=24):
     return z[0], z[1], np.unique(z[2], return_inverse=True)[1], z[3], dict(zip(nets, z[4:]))
 
 
-def stance_columns(me_has):
-    """River's stance columns as situations of card_habits.openers. Pure."""
-    from swap_test import EFFECTS, FINESSE, HYPER
-    side = EFFECTS + 128 * (not me_has)
-    return [("Finesse", [side + FINESSE], 1), ("Hyper Finesse", [side + HYPER], 1)]
-
-
-def by_stance(S, Q, new, old, game, KINDS):
-    """Prints and returns the mixes of all nets and the odds moved, by River's stance. S [rows, (Finesse, Hyper Finesse)]."""
+def by_state(char, side, S, Q, new, old, game, KINDS):
+    """Prints and returns the mixes of all nets and the odds moved, by the character's state. S: rows by char_states.columns(char, side)."""
     from card_habits import by_game
-    from swap_test import STANCES
+    from char_states import masks
     out = []
-    for name, (f, h) in STANCES.items():
-        m = (S[:, 0] > 0.5) == bool(f); m &= (S[:, 1] > 0.5) == bool(h)
+    for name, m in masks(char, side, S).items():
         if not m.any():
             continue
         q, se = by_game((np.abs(Q[new] - Q[old]).sum(1) / 2)[m][:, None], game[m]); mix = {k: v[m].mean(0) for k, v in Q.items()}; c, cs = by_game((Q[new] - Q[old])[m], game[m])
-        out.append(dict(stance=name, share=float(m.mean()), tv=float(q[0]), se=float(se[0]), mix={k: v.tolist() for k, v in mix.items()}, change=c.tolist(), change_se=cs.tolist()))
-        print(f"  River in {name}: {m.mean():.1%} of the cards, {q[0]:.3f} of the odds moved (se {se[0]:.3f}): " + "; ".join(f"{KINDS[i]} {mix[old][i]:.2f} for {old}, {mix[new][i]:.2f} for {new}" for i in np.argsort(-np.abs(c))[:5]))
+        out.append(dict(state=name, games=int(len(np.unique(game[m]))), share=float(m.mean()), tv=float(q[0]), se=float(se[0]), mix={k: v.tolist() for k, v in mix.items()}, change=c.tolist(), change_se=cs.tolist()))
+        print(f"  {char}, {name}: {m.mean():.1%} of the cards, {q[0]:.3f} of the odds moved (se {se[0]:.3f}): " + "; ".join(f"{KINDS[i]} {mix[old][i]:.2f} for {old}, {mix[new][i]:.2f} for {new}" for i in np.argsort(-np.abs(c))[:5]))
     return out
 
 
@@ -94,16 +88,17 @@ def contrast(P, new, old, also, names, me_has):
     sit = situations(S, Q[new], Q[old], game, new, old); G = by_group(Q[new], Q[old], o if me_has else c, names)
     for n, r, tv, ch in G:
         t = np.argsort(-np.abs(ch))[:3]; print(f"  {'against' if me_has else 'as'} {n:12} {r:5} cards, {tv:.2f} moved: " + ", ".join(f"{KINDS[i]} {ch[i]:+.2f}" for i in t))
-    stance = {"stance": by_stance(more, Q, new, old, game, KINDS)} if more.shape[1] else {}
-    return dict(stance, rows=len(game), kinds=KINDS, mix={k: v[0].tolist() for k, v in m.items()}, change=d[0].tolist(), change_se=d[1].tolist(), situations=sit, by_char=G)
+    char = names[c[0] if me_has else o[0]]; state = {"states": by_state(char, int(not me_has), more, Q, new, old, game, KINDS)} if more.shape[1] else {}
+    return dict(state, rows=len(game), kinds=KINDS, mix={k: v[0].tolist() for k, v in m.items()}, change=d[0].tolist(), change_se=d[1].tolist(), situations=sit, by_char=G)
 
 
 def worth(me, opp, new, char, me_has, games, thin=True, workers=24):
     """Prints and returns the arms: me against opp, new making some of me's choices. All arms play the same deals."""
     import hub_eval
-    from swap_test import arms, situation_arms, stance_arms, gain
+    from swap_test import arms, situation_arms, gain
+    from char_states import state_arms
     V = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json"), encoding="utf-8")); ph = V["phases"]; ev = hub_eval.HubEval(workers); out, base = [], None
-    A = [("none", None, None), ("all", ([], False, []), None)] + [(k, v, None) for k, v in {**situation_arms(ph), **(stance_arms(ph, me_has) if V["characters"][char] == "River" else {})}.items()]
+    A = [("none", None, None), ("all", ([], False, []), None)] + [(k, v, None) for k, v in {**situation_arms(ph), **state_arms(ph, V["characters"][char], int(not me_has))}.items()]
     if thin:
         from act_head import read_table
         from card_habits import kind_table

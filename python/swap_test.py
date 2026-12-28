@@ -42,22 +42,6 @@ def situation_arms(phases):
                                           for k, (c, s, parts) in SPLITS.items() for a, b in parts}
 
 
-# River's stances are effects of the player, hashed into one column each (FullEncoder: "FS" and "HS" of 128, own and the other side's). For River's side only: other effects share the columns.
-EFFECTS, FINESSE, HYPER = 1029, 94, 44
-STANCES = {"base stance": (0, 0), "Finesse": (1, 0), "Hyper Finesse": (0, 1)}
-
-
-def stance_arms(phases, river_is_me):
-    """situation_arms by River's stance, then by its hand in each: in stance the hand is another one, so a split by hand size alone mixes the two. Pure."""
-    card, side = situation_arms(phases)["card"][0], EFFECTS + 128 * (not river_is_me); hand = 62 if river_is_me else 72; out = {}
-    is_ = lambda col, v: (col, v - 0.5, v + 0.5)
-    for k, (f, h) in STANCES.items():
-        at = [is_(side + FINESSE, f), is_(side + HYPER, h)]; out[f"card, River in {k}"] = (card, False, at)
-        for w, lo, hi in (("at most 7", -99, 7), ("from 8", 8, 99)):
-            out[f"card, River in {k}, its hand {w}"] = (card, False, at + [(hand, (lo - 0.5) / 10, (hi + 0.5) / 10)])
-    return out
-
-
 def gain(x, base):
     """(mean gain, standard error) of an arm's per-game scores over the base's on the same deals. Pure."""
     d = np.asarray(x, float) - np.asarray(base, float)
