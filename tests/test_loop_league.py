@@ -16,6 +16,11 @@ def test_starts_are_the_best_of_different_families():
     assert LL.family(x) == "D-exploiter" and LL.family(d) == "D"
 
 
+def test_what_several_exploiters_still_win_together():
+    from loop_rule import still_open
+    assert abs(still_open([0.6, 0.7, 0.4]) - 0.8) < 1e-9 and still_open([0.3, 0.49]) == 0.5
+
+
 def test_whose_turn():
     from loop_rule import turn
     assert turn(None, []) == "new" and turn(0.62, [0.62]) == "main" and turn(0.49, [0.49]) == "exploiter" and turn(0.5, [0.5]) == "main"
@@ -219,6 +224,85 @@ def test_the_whole_main_then_a_row_of_characters(tmp_path):
         lo.extra = []; n, a = lo.turn(8); assert "exploiter" in n and oc(a) is None, "switched off again"
     finally:
         LL.char_names, LL.weakest, LL.ROW, LL.add_random = old
+
+
+def together(tmp, row, beat, n=3):
+    """A loop that attacks n characters at once; the row the general exploiter names is `row`. Returns it, a turn that gives (stage, attacked character), and what puts the module back."""
+    old = LL.char_names, LL.weakest, LL.add_random
+    LL.char_names, LL.weakest, LL.add_random = (lambda: ["Aa", "Bb", "Cc", "Dd", "Ee"]), (lambda t, nets, chars, seed: [(c, 0.1) for c in row]), (lambda row, chars, seed: (row, None))
+    lo = Loop(tmp, beat, ["--char-exploiters", "all", "--together", str(n)])
+    def turn(rnd):
+        name, a = lo.turn(rnd); return name, int(a[a.index("--opp-char") + 1]) if "--opp-char" in a else None, a
+    def back(): LL.char_names, LL.weakest, LL.add_random = old
+    return lo, turn, back
+
+
+def focus_of(a):
+    """The nets in focus of a main's stage."""
+    return [x.replace("\\", "/") for x in a[a.index("--focus") + 1:a.index("--focus-share")]] if "--focus" in a else []
+
+
+def test_the_main_trains_against_several_exploiters_at_once(tmp_path):
+    left = {}   # what each character's exploiter still wins after a turn of the main
+    lo, turn, back = together(tmp_path, [3, 0, 2, 1], lambda p, t, c=None: left.get(c, 0.3) if lo.calls[-1][0].endswith("reader-main") else 0.6)
+    try:
+        for _ in range(3): assert turn(1)[1] is None
+        n, c, a = turn(1); assert n == "r01-reader-main" and not focus_of(a), "the exploiter of the whole main is met as before"
+        seen = [turn(2)[:2] for _ in range(6)]; assert [c for _, c in seen] == [3, 3, 0, 0, 2, 2] and all("exploiter" in n for n, _ in seen), "three in a row, each until it has levelled off"
+        left.update({3: 0.55, 0: 0.4, 2: 0.52}); n, c, a = turn(2); f = focus_of(a)
+        assert n == "r02-reader-main" and f == [f"isl/r02-league-exploiter{k}/snapshot.pt" for k in (2, 4, 6)] and a[a.index("--focus-share") + 1] == "0.3" and set(f) <= {x.replace("\\", "/") for x in a}
+        own = a[a.index("--own-chars") + 1:a.index("--focus")]; assert sorted(x[-1] for x in own) == ["0", "2", "3"] and all(x.replace("\\", "/")[:-2] in f for x in own)
+        st = lo.state["isl/loop-turns"]; assert st["win_rate"] == 0.55 and abs(st["hist"][-1] - 0.57) < 1e-9 and "exploiter2" in st["cont"] and abs(lo.logged[-1]["loop_win_before"] - 0.6) < 1e-9
+        left.update({3: 0.45, 0: 0.51, 2: 0.4}); n, c, a = turn(3); assert n == "r03-reader-main" and focus_of(a) == f, "one that was beaten can come back, so all of them stay until none wins"
+        left.update({0: 0.49}); n, c, a = turn(4); assert n == "r04-reader-main" and focus_of(a) == f
+        assert [turn(5)[1] for _ in range(2)] == [1, 1]; n, c, a = turn(5); assert n == "r05-reader-main" and len(focus_of(a)) == 1, "the row has only one left"
+        assert turn(6)[1] is None, "then the whole main again"
+    finally:
+        back()
+
+
+def test_attacking_together_starts_with_the_exploiter_in_play_and_can_be_switched_off(tmp_path):
+    lo, turn, back = together(tmp_path, [3, 0, 2, 1], lambda p, t, c=None: 0.58 if lo.calls[-1][0].endswith("reader-main") else 0.6)
+    try:
+        on, lo.extra = lo.extra, lo.extra[:2]
+        for _ in range(4): turn(1)
+        lo.state["isl/loop-turns"].update(win_rate=0.4, hist=[0.4]); assert [turn(2)[1] for _ in range(2)] == [3, 3]; n, c, a = turn(2); assert n == "r02-reader-main" and not focus_of(a)
+        lo.extra = on; assert [turn(3)[1] for _ in range(4)] == [0, 0, 2, 2]; n, c, a = turn(3)
+        assert n == "r03-reader-main" and focus_of(a) == ["isl/r02-league-exploiter2/snapshot.pt", "isl/r03-league-exploiter2/snapshot.pt", "isl/r03-league-exploiter4/snapshot.pt"]
+        lo.extra = on[:2]; n, c, a = turn(4); assert n == "r04-reader-main" and not focus_of(a) and not lo.state["isl/loop-group"]["snaps"]
+    finally:
+        back()
+
+
+def test_an_exploiter_that_never_wins_does_not_hold_up_the_others(tmp_path):
+    lo, turn, back = together(tmp_path, [3, 0], lambda p, t, c=None: 0.3 if lo.calls[-1][0].endswith("reader-main") else 0.4 if c == 0 else 0.6, n=2)
+    try:
+        for _ in range(4): turn(1)
+        assert [turn(2)[1] for _ in range(2)] == [3, 3]; seen = []
+        while len(seen) < 12:
+            n, c, a = turn(2); seen.append(c)
+            if n.endswith("main"): break
+        assert seen[:-1] == [0] * (len(seen) - 1) and 4 <= len(seen) <= 6 and focus_of(a) == ["isl/r02-league-exploiter2/snapshot.pt"], "the main trains against the one that wins"
+    finally:
+        back()
+
+
+def test_the_switch_for_attacking_together():
+    import registry as R
+    from yomi import supervisor as S
+    keep = R.sealed_paths, R.guests, R.refresh; R.sealed_paths, R.guests, R.refresh = (lambda: set()), (lambda *a, **k: []), (lambda: None); R.use_fixture([], stages=[]); real = open
+    try:
+        for text, want in (("X 4 0.3", 4), ("W 4 0.3", 1), ("X", 1), (None, 1)):
+            def fake(p, *a, **k):
+                import io
+                if str(p).endswith("/CHAREXP"): return io.StringIO("UWX all")
+                if str(p).endswith("/TOGETHER"):
+                    if text is None: raise FileNotFoundError(p)
+                    return io.StringIO(text)
+                return real(p, *a, **k)
+            S.open = fake; a = LL.parse(S.Supervisor(dry=True).round_cmd("X", 1)[2:]); assert a.together == want and a.char_exploiters == ["all"] and a.trainer[0] == "--hub", text
+    finally:
+        del S.open; R.sealed_paths, R.guests, R.refresh = keep; R.use_fixture(); R._cache["t"] = 0.0
 
 
 def test_the_exploiter_of_the_whole_main_trains_until_it_levels_off(tmp_path):

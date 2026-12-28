@@ -63,6 +63,11 @@ def turn(win, hist):
     return losing
 
 
+def still_open(rates):
+    """What a group of exploiters together still wins beyond half, on top of GOAL: the number to follow while the main trains against several at once (turn()'s hist). rates: their win rates. Pure."""
+    return GOAL + sum(max(0.0, r - GOAL) for r in rates)
+
+
 def levelled(rates, rule=LEVEL):
     """Whether an exploiter has levelled off (Cale, 2026-12-27). rates: its win rate after each turn of this run; rule: LEVEL or CHAR_LEVEL. Pure."""
     turns, gain, most = rule

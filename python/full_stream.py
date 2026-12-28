@@ -147,6 +147,9 @@ class Trainer:
             with open(a.elite_list) as f:
                 self.elite = {key(m["path"]) for m in json.load(f)["members"]}
         self.own_chars = {key(net): int(char) for net, char in (x.rsplit("=", 1) for x in a.own_chars)}
+        self.focus = {key(net) for net in a.focus}
+        if self.focus and not a.group_mix:
+            raise SystemExit("--focus: only with --group-mix")
         if self.own_chars and not a.group_mix:
             raise SystemExit("--own-chars: only with --group-mix")
         self.fixed_weights = None
@@ -358,7 +361,7 @@ class Trainer:
         """Iteration it's games: (the GameGroups, hub specs, group index per spec)."""
         a, pool = self.a, self.pool
         if a.group_mix:
-            groups = match_plan.mixed_games(a, pool, self.group_of, self.wr, self.rng, self.own_chars)
+            groups = match_plan.mixed_games(a, pool, self.group_of, self.wr, self.rng, self.own_chars, self.focus)
         elif a.league_frac > 0:
             opponents = match_plan.league(pool)
             skill = self.char_skill(opponents) if a.char_opps > 0 else None
