@@ -2025,3 +2025,4 @@ Result (2026-12-27): no verdict, one of the three arms of "both" crashed at its 
 
 ### Hypothesis for 1229n-capture-lock
 As 1229m, with the games matched by worker and game (code 3fc6c94) and a control first: the hub's greedy call twice with nothing beside it changes at most 4 of 80 games, or the check cannot tell.
+Result (2026-12-27): held. The hub alone changed 0 of 80 games. With the lock 25 s of forced overlap ran without a failure and with no game changed; without it the same run failed on both sides (error 900 in the trainer, 901 in the hub's recording). All ten stage starts ended well. The lock goes with the recorded step.
