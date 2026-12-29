@@ -49,6 +49,7 @@ public static unsafe partial class SelfPlayHub
         // jobs go out as messages and come back finished, as one Done frame each through Inbox
         public HostConn Host; public int HostSlot, Seq;
         public BlockingCollection<(Frame f, Exception e)> Inbox;
+        public EngineWorker Eng;   // no process either: games of nets against nets, played in the hub (SelfPlayHub.Engine.cs)
     }
 
     /// <summary>YOMI_HUB_REGRAPH=1 records every graph again before each use: only for python/capture_lock_check.py, which wants as many recordings as possible.</summary>
@@ -102,7 +103,7 @@ public static unsafe partial class SelfPlayHub
     static int NF, NA;
     static bool cpu;   // the networks run on the CPU (CpuMlp), not on an NVIDIA GPU
     static readonly ConcurrentQueue<string> workerProfiles = new();
-    static readonly List<W> idle = new();
+    static readonly List<W> idle = new(), idleEng = new();
     static string exe;
     static System.IO.MemoryMappedFiles.MemoryMappedFile rowsMap; static long rowsMapCap; static string rowsMapName; static int rowsMapGen;
 
@@ -129,6 +130,7 @@ public static unsafe partial class SelfPlayHub
         Log(cpu ? $"networks on the CPU ({CpuBlas.Name})" : $"GPU target {arch}");
         var nets = new Dictionary<string, (string token, HubNet net)>();
         { var w = Spawn(); NF = w.nf; NA = w.na; idle.Add(w.w); }   // learn the encoder's sizes
+        EngineLib.Load(repoRoot);
         StartListener(repoRoot);
         Slot NewSlot() => new(cpu ? new HubBatch(NA) : new HubBatch(NA, stream, arch));
         var slots = new[] { NewSlot(), NewSlot() };
@@ -396,10 +398,10 @@ public static unsafe partial class SelfPlayHub
     /// <summary>The nets of a call, in keys' order (2026-12-27, speed). A stage draws about 11 opponents a call out of dozens, so most are not loaded; read one after another, into new buffers and with their
     /// graphs recorded again, they held every game worker up for 0.25 s an iteration. Here the files are read side by side, and a new net takes over the buffers and graphs of a loaded one
     /// that this call does not use and that has the same shape, if it can the one last used at the same place (a graph holds its place's row list).</summary>
-    static HubNet[] LoadNets(Dictionary<string, (string token, HubNet net)> nets, List<string> keys, JsonElement specs, int maxRows, IntPtr stream, IntPtr blas, string arch)
+    static HubNet[] LoadNets(Dictionary<string, (string token, HubNet net)> nets, List<string> keys, JsonElement specs, int[] maxRows, IntPtr stream, IntPtr blas, string arch)
     {
         string Path(int i) => specs.GetProperty(keys[i])[0].GetString(); string Token(int i) => specs.GetProperty(keys[i])[1].GetString();
-        bool Ready(int i) => nets.TryGetValue(keys[i], out var e) && e.token == Token(i) && e.net.MaxRows >= maxRows;
+        bool Ready(int i) => nets.TryGetValue(keys[i], out var e) && e.token == Token(i) && e.net.MaxRows >= maxRows[i];
         var r = new HubNet[keys.Count];
         var load = Enumerable.Range(0, keys.Count).Where(i => !Path(i).StartsWith("ens:") && !Ready(i)).ToList();
         var paths = load.Select(Path).ToArray(); var sds = new Dictionary<string, (int[] shape, float[] data)>[load.Count];
@@ -414,7 +416,7 @@ public static unsafe partial class SelfPlayHub
         for (int j = 0; j < load.Count; j++)
         {
             int i = load[j]; string key = keys[i], shape = GpuMlp.ShapeOf(sds[j]);
-            bool Fits(HubNet n) => n.Extra == null && n.MaxRows >= maxRows && n.Shape == shape;
+            bool Fits(HubNet n) => n.Extra == null && n.MaxRows >= maxRows[i] && n.Shape == shape;
             HubNet net = null;
             if (nets.Remove(key, out var own))   // the learner with new weights
             {
@@ -433,11 +435,11 @@ public static unsafe partial class SelfPlayHub
                 At();
                 if (take == null && nets.Count >= room && free.Count > 0)   // no room for one more: the least recently used goes first, so the GPU never holds more than before
                 { string old = free[0].Key; DropGraphs(nets[old].net); nets[old].net.Dispose(); nets.Remove(old); netUsed.Remove(old); part[3] += At(); }
-                net = NewNet(sds[j], maxRows, stream, blas, arch); net.Shape = shape; part[2] += At();
+                net = NewNet(sds[j], maxRows[i], stream, blas, arch); net.Shape = shape; part[2] += At();
             }
             nets[key] = (Token(i), net); if (pooled) GpuMlp.Return(sds[j]); sds[j] = null;
         }
-        for (int i = 0; i < keys.Count; i++) { r[i] = Net(nets, keys[i], specs.GetProperty(keys[i]), maxRows, stream, blas, arch); r[i].Place = i; }   // loaded above, but for the ensembles
+        for (int i = 0; i < keys.Count; i++) { r[i] = Net(nets, keys[i], specs.GetProperty(keys[i]), maxRows[i], stream, blas, arch); r[i].Place = i; }   // loaded above, but for the ensembles
         EvictNets(nets, keys);
         double all = whole.Elapsed.TotalSeconds;
         if (all > 1 || Environment.GetEnvironmentVariable("YOMI_HUB_LOADLOG") == "1")
@@ -593,12 +595,21 @@ public static unsafe partial class SelfPlayHub
             foreach (var (cx, lo, hi) in swapRanges) { int i = col.IndexOf((ushort)cx); float v = i < 0 ? 0 : val[i]; if (v < lo || v > hi) return false; }
             return true;
         }
+        // With the compact engine (SelfPlayHub.Engine.cs) every game of nets is in flight from the start, one job per spec (at most EngineK games at once), so a batch holds a decision of nearly every
+        // game and there are far fewer batches. Hard AI games go to EngineProcs worker processes in small jobs. Each net gets room for the games it is in, not for the whole batch.
+        var specEng = specs.Select(sp => EngineLib.On && !wprof && sp[0].GetString() == "net" && sp[1].GetString() == "net" && !(sp.GetArrayLength() > 7 && sp[6].GetDouble() > 0)).ToArray();
+        bool anyEng = specEng.Any(x => x);
+        int specRows(int i) => specEng[i] ? Math.Min(EngineK, specs[i][2].GetInt32()) : 0;
+        static int Room(int n) => (n + 511) / 512 * 512;
+        if (anyEng) maxRows = Room(Enumerable.Range(0, S).Sum(specRows) + (EngineProcs + remotes.Count(w => w.Host == null)) * k);
+        var netRows = netKeys.Select((key, i) => !anyEng || i == 0 || modelNet.Contains(i) || i == swapNet || remotes.Count > 0 ? maxRows
+            : Math.Min(maxRows, Room(Enumerable.Range(0, S).Where(j => oppKey[j] == key).Sum(j => specEng[j] ? specRows(j) : EngineProcs * k)))).ToArray();
         HubNet[] mlp;
-        if (Environment.GetEnvironmentVariable("YOMI_HUB_RECYCLE") != "0") mlp = LoadNets(nets, netKeys, netSpecs, maxRows, stream, blas, arch);
+        if (Environment.GetEnvironmentVariable("YOMI_HUB_RECYCLE") != "0") mlp = LoadNets(nets, netKeys, netSpecs, netRows, stream, blas, arch);
         else
         {
             EvictNets(nets, netKeys);
-            mlp = netKeys.Select(key => Net(nets, key, netSpecs.GetProperty(key), maxRows, stream, blas, arch)).ToArray();
+            mlp = netKeys.Select((key, i) => Net(nets, key, netSpecs.GetProperty(key), netRows[i], stream, blas, arch)).ToArray();
         }
         long modelRows = 0;
         var specNet = oppKey.Select(o => o == null ? -1 : netKeys.IndexOf(o)).ToArray();
@@ -615,7 +626,7 @@ public static unsafe partial class SelfPlayHub
             var per = new List<Queue<Job>>();
             for (int i = 0; i < S; i++)
             {
-                int n = specs[i][2].GetInt32(), step = chunk > 0 ? chunk : Math.Max(1, n);
+                int n = specs[i][2].GetInt32(), step = specEng[i] ? Math.Max(1, n) : anyEng ? EngineHardChunk : chunk > 0 ? chunk : Math.Max(1, n);
                 var qi = new Queue<Job>();
                 for (int o = 0; o < n; o += step) qi.Enqueue(new Job(i, o, Math.Min(step, n - o)));
                 per.Add(qi);
@@ -640,8 +651,11 @@ public static unsafe partial class SelfPlayHub
                            // counterfactual branching at in-between decisions (Counterfactual.cs): YOMI_CF_OUT file prefix, YOMI_CF_P share, YOMI_CF_REPS repeats
                            (Environment.GetEnvironmentVariable("YOMI_CF_OUT") is string cfo ? $" --cf-out {cfo} --cf-p {Environment.GetEnvironmentVariable("YOMI_CF_P") ?? "0.03"} --cf-reps {Environment.GetEnvironmentVariable("YOMI_CF_REPS") ?? "6"}" + (Environment.GetEnvironmentVariable("YOMI_CF_DATA") is string cfd ? $" --cf-data {cfd}" : "") : "");
         int remoteChunk = int.TryParse(Environment.GetEnvironmentVariable("YOMI_REMOTE_CHUNK"), out var rcv) ? rcv : 32;
-        int nW = Math.Min(S, jobs.Count);
-        while (idle.Count < nW) idle.Add(Spawn().w);
+        // Which jobs the compact engine plays: a net in both seats, a normal start. Its workers and the processes each take their own kind.
+        bool Fits(W w, Job j) => !anyEng || (w.Eng != null ? specEng[j.Spec] : w.Remote || !specEng[j.Spec]);
+        int nEng = jobs.Count(j => specEng[j.Spec]), nW = anyEng ? nEng + Math.Min(EngineProcs, jobs.Count - nEng) : Math.Min(S, jobs.Count);
+        while (idle.Count < nW - nEng) idle.Add(Spawn().w);
+        while (idleEng.Count < nEng) idleEng.Add(new W { Eng = new() });
         var ws = new List<W>();
         var results = new List<int[]>();
         // rows_behind (2026-12-27, speed): the rows go to shared memory after the reply, on a thread of their own, while the next call plays. Two sets of rows and memory take turns, so the reader
@@ -655,9 +669,12 @@ public static unsafe partial class SelfPlayHub
         var parked = new List<W>();   // workers of this call with nothing to do (their readers wait on Go)
         var q = new BlockingCollection<(W w, Frame f, Exception e)>();
 
-        Job Take(bool remote)
+        Job Take(W w)   // the first queued job w can play, or null
         {
-            var j = jobs.First.Value; jobs.RemoveFirst();
+            bool remote = w.Remote; var node = jobs.First;
+            while (node != null && !Fits(w, node.Value)) node = node.Next;
+            if (node == null) return null;
+            var j = node.Value; jobs.Remove(node);
             if (remote && remoteChunk > 0 && j.N > remoteChunk)
             {
                 var rest = new Job(j.Spec, j.Off + remoteChunk, j.N - remoteChunk);
@@ -684,10 +701,11 @@ public static unsafe partial class SelfPlayHub
             }
             try
             {
-                StartJob(w, $"--k {k} --games {j.N} --seed {sp[3].GetInt32() + j.Off} --schedule balanced --schedule-base 1 " +
+                string args = $"--k {(w.Eng != null ? EngineK : k)} --games {j.N} --seed {sp[3].GetInt32() + j.Off} --schedule balanced --schedule-base 1 " +
                             $"--agent0 {sp[0].GetString()} --agent1 {sp[1].GetString()} --search0 0 --search1 0" + (wprof ? " --profile" : "") + extraArgs +
                             (sp.GetArrayLength() > 7 && sp[6].GetDouble() > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $" --aug-frac {sp[6].GetDouble()} --aug-turns {sp[7].GetInt32()}") : "") +
-                            ForceArgs(sp));
+                            ForceArgs(sp);
+                if (w.Eng != null) w.Eng.Start(args); else StartJob(w, args);
             }
             catch (Exception e) when (w.Remote) { Drop(w, "send failed: " + e.Message); return false; }
             if (backup) backups++;
@@ -745,15 +763,16 @@ public static unsafe partial class SelfPlayHub
         void SendAbort(W w)
         {
             if (w.Host != null) return;   // a GPU host's job cannot be stopped: its result is dropped when it comes
+            if (w.Eng != null) { w.Eng.Abort(); return; }
             try { w.In.Write(BitConverter.GetBytes(-1)); w.In.Flush(); }
             catch (Exception e) when (w.Remote) { Drop(w, "send failed: " + e.Message); }
         }
         // The oldest running remote copy with no backup yet.
-        Job BackupCandidate()
+        Job BackupCandidate(W w = null)
         {
             Job best = null; long t = long.MaxValue;
             foreach (var j in allJobs)
-                if (!j.Done && j.Live.Count == 1 && j.Live[0].W.Remote && !j.Live[0].W.Abort && j.Live[0].Start < t) { best = j; t = j.Live[0].Start; }
+                if (!j.Done && (w == null || Fits(w, j)) && j.Live.Count == 1 && j.Live[0].W.Remote && !j.Live[0].W.Abort && j.Live[0].Start < t) { best = j; t = j.Live[0].Start; }
             return best;
         }
         // Gives w (between jobs, its reader waiting on Go or parked) its next job: a queued one, else for a local worker
@@ -762,7 +781,7 @@ public static unsafe partial class SelfPlayHub
         {
             while (!w.Dead)
             {
-                Job j = jobs.Count > 0 ? Take(w.Remote) : !w.Remote ? BackupCandidate() : null;
+                Job j = jobs.Count > 0 ? Take(w) : null; if (j == null && !w.Remote && nRemote > 0) j = BackupCandidate(w);
                 if (j == null) break;
                 if (!Begin(w, j, j.Live.Count > 0)) return;
                 if (wasParked) { parked.Remove(w); active++; }
@@ -834,11 +853,12 @@ public static unsafe partial class SelfPlayHub
         }
         void ReadLoop(W w, int my)
         {
+            if (w.Eng != null) KeepToWorkerCores();
             try
             {
                 while (true)
                 {
-                    var f = w.Host != null ? HostFrame(w) : ReadFrame(w.Out);
+                    var f = w.Host != null ? HostFrame(w) : w.Eng != null ? w.Eng.Next() : ReadFrame(w.Out);
                     bool drain;
                     lock (w) { drain = w.Draining; if (!drain) q.Add((w, f, null)); }
                     if (drain) { DrainItem(w, f, null, true); if (f.Done) return; continue; }
@@ -855,18 +875,19 @@ public static unsafe partial class SelfPlayHub
 
         for (int i = 0; i < nW; i++)
         {
-            var w = idle[^1]; idle.RemoveAt(idle.Count - 1); w.Stop = false; w.HasReader = false;
-            ws.Add(w); Begin(w, jobs.First.Value, false); jobs.RemoveFirst(); active++;
+            // engine jobs first: each of its workers has one of its own
+            var from = i < nEng ? idleEng : idle; var w = from[^1]; var j = Take(w); from.RemoveAt(from.Count - 1); w.Stop = false; w.HasReader = false;
+            ws.Add(w); Begin(w, j, false); active++;
         }
         foreach (var w in remotes)
         {
             w.Stop = false; w.Draining = false; w.A = null; w.Abort = false; w.HasReader = false;
             ws.Add(w); nRemote++;
             if (jobs.Count == 0) { parked.Add(w); continue; }
-            active++; Begin(w, Take(true), false);   // a send that fails drops it (and counts it out again)
+            active++; Begin(w, Take(w), false);   // a send that fails drops it (and counts it out again)
         }
         var localWs = ws.Where(w => !w.Remote).ToList();
-        TimeSpan Cpu() { var t = TimeSpan.Zero; foreach (var w in localWs) { w.P.Refresh(); t += w.P.TotalProcessorTime; } return t; }
+        TimeSpan Cpu() { var t = TimeSpan.Zero; foreach (var w in localWs) if (w.P != null) { w.P.Refresh(); t += w.P.TotalProcessorTime; } return t; }
         var cpu0 = Cpu(); var me = Process.GetCurrentProcess(); var hubCpu0 = me.TotalProcessorTime;
         foreach (var w in ws) if (!w.Dead && w.A != null) Reader(w);
 
@@ -909,7 +930,7 @@ public static unsafe partial class SelfPlayHub
                 else if (w.Abort) SendAbort(w);
                 else
                 {
-                    try { Send(w, new ReadOnlySpan<int>(hb.Pick + fbase[fi], f.N)); }
+                    try { var picks = new ReadOnlySpan<int>(hb.Pick + fbase[fi], f.N); if (w.Eng != null) w.Eng.Act(picks); else Send(w, picks); }
                     catch (Exception e) when (w.Remote) { Drop(w, "send failed: " + e.Message); }
                 }
             }
@@ -934,6 +955,8 @@ public static unsafe partial class SelfPlayHub
             }
         }
 
+        // with the engine only its frames count towards a full batch, while it still plays
+        int InBatch(List<(W w, Frame f, Exception e)> b) { int n = 0, of = 0; foreach (var w in ws) if (w.Eng != null && w.A != null) of++; if (of == 0) return b.Count; foreach (var (w, _, _) in b) if (w.Eng != null) n++; return n; }
         // Done when every job is: workers still abandoning a copy on another PC finish that after the call.
         while (active - abortingRemote > 0 || pend != null)
         {
@@ -967,12 +990,18 @@ public static unsafe partial class SelfPlayHub
             int hostBusy = 0;   // GPU host slots send one frame per job: not counted when waiting for a batch to fill
             foreach (var w in ws) if (w.Host != null && w.A != null && !w.Dead) hostBusy++;
             int target = Math.Max(1, (int)Math.Ceiling(gatherFrac * Math.Max(1, avail - hostBusy)));
+            if (anyEng)   // wait for the engine's workers, which are quick and all start at once; the processes' frames ride along
+            {
+                int engBusy = 0; foreach (var w in ws) if (w.Eng != null && w.A != null) engBusy++;
+                if (pend != null) foreach (var (w, _, _) in pend.Batch) if (w.Eng != null && w.A != null) engBusy--;
+                if (engBusy > 0) target = Math.Max(1, (int)Math.Ceiling(EngineGather * engBusy));
+            }
             var deadline = Stopwatch.GetTimestamp() + (long)(gatherMs / 1000 * Stopwatch.Frequency);
             while (batch.Count < avail)
             {
                 if (TryNext(out var x, TimeSpan.Zero)) { batch.Add(x); continue; }
                 long left = deadline - Stopwatch.GetTimestamp();
-                if (batch.Count >= target || left <= 0) break;
+                if ((anyEng ? InBatch(batch) : batch.Count) >= target || left <= 0) break;
                 if (TryNext(out x, TimeSpan.FromTicks(Math.Max(1, left * TimeSpan.TicksPerSecond / Stopwatch.Frequency)))) batch.Add(x);
                 else break;
             }
@@ -1125,7 +1154,7 @@ public static unsafe partial class SelfPlayHub
         while (q.TryTake(out var x))
             if (x.w.Draining) DrainItem(x.w, x.f, x.e, false);
         foreach (var w in parked) if (w.HasReader) { w.Stop = true; w.Go.Set(); }
-        foreach (var w in parked.Where(w => !w.Remote)) idle.Add(w);
+        foreach (var w in parked.Where(w => !w.Remote)) (w.Eng != null ? idleEng : idle).Add(w);
         int pool;
         lock (remoteIdle) { remoteIdle.AddRange(parked.Where(w => w.Remote && !w.Dead)); pool = remoteIdle.Count; }
         if (allJobs.Any(j => !j.Done)) throw new InvalidOperationException($"{allJobs.Count(j => !j.Done)} jobs not played");
