@@ -7,7 +7,7 @@ namespace Yomi.Headless;
 /// standard output, for checking another engine against this one. A game is a pure function of its seed.
 ///   enginetrace --games 100 --seed 1 [--noinputs]  characters and gems: --chars Grave,Troq --gems Blue,Green
 /// Frames: 'G' int seed, 4 bytes c0 g0 c1 g1 (places in the lists); 'D' byte actor (2: game over), then state,
-/// moves (one per line) and the move made as int length + UTF-8, then int n, n ushort columns, n floats.
+/// moves (one per line, with the net's action number) and the move made as int length + UTF-8, then int n, n ushort columns, n floats.
 /// </summary>
 public static class EngineTrace
 {
@@ -39,7 +39,7 @@ public static class EngineTrace
                     mv = pool[rng.Next(pool.Count)];
                 }
                 w.Write((byte)'D'); w.Write((byte)(d == null ? 2 : d.Actor));
-                Text(State(g)); Text(d == null ? "" : string.Join('\n', d.Moves)); Text(mv);
+                Text(State(g)); Text(d == null ? "" : string.Join('\n', d.Moves.Select(m => enc == null ? m : $"{m} #{enc.ActionOf(m)}"))); Text(mv);
                 idx.Clear(); val.Clear();
                 if (enc != null && d != null) { enc.Encode(g, d.Actor, d, x); Sparse.Append(x, idx, val); }
                 w.Write(idx.Count); foreach (var c in idx) w.Write(c); foreach (var v in val) w.Write(v);
