@@ -9,15 +9,18 @@ namespace Yomi.Headless;
 ///     [--net a.bin,b.bin [--width 64]]  moves drawn from these networks (on the CPU) instead of at random
 ///     [--try 10]     at one decision in ten also every legal move, each on a copy of the game
 ///     [--change 20]  unusual positions: in one main phase in twenty life, meter, edge or cards are changed
+///     [--stale 10]   at one decision in ten also moves that are not legal now: this decision's by the other player, the last decision's by both
+///     [--script f]   constructed positions instead of random games, see Script
 /// Frames: 'G' int seed, 4 bytes c0 g0 c1 g1 (the enums' numbers); 'M' bytes kind player a b (a change, see Change);
 /// 'D' byte actor (2: game over), then state, moves (one per line, with the net's action number) and the move made as
-/// int length + UTF-8, then int n, n ushort columns, n floats; 'T' int n, then n states after each legal move.
+/// int length + UTF-8, then int n, n ushort columns, n floats; 'T' int n, then n states after each legal move;
+/// 't' the same for the position just written without a move; 'W' int n, then n times byte player, byte list (0 this decision's moves, 1 the last one's), byte place, state after it.
 /// </summary>
 public static unsafe class EngineTrace
 {
     sealed class Play
     {
-        public int Seed, Steps, Net0, Net1; public Random Rng; public YRulesGame G; public Actions.Decision D; public bool Over;
+        public int Seed, Steps, Net0, Net1; public Random Rng; public YRulesGame G; public Actions.Decision D; public bool Over; public Actions.Decision Last;
         public readonly MemoryStream Out = new(); public BinaryWriter W;
         public readonly List<ushort> Idx = new(); public readonly List<float> Val = new();
         public int NetOf(int p) => p == 0 ? Net0 : Net1;
@@ -28,7 +31,7 @@ public static unsafe class EngineTrace
     public static int Run(IReadOnlyDictionary<string, string> opts, string repoRoot)
     {
         int games = int.Parse(opts.GetValueOrDefault("games", "100")), seed0 = int.Parse(opts.GetValueOrDefault("seed", "1"));
-        int tryAll = int.Parse(opts.GetValueOrDefault("try", "0")), change = int.Parse(opts.GetValueOrDefault("change", "0"));
+        int tryAll = int.Parse(opts.GetValueOrDefault("try", "0")), change = int.Parse(opts.GetValueOrDefault("change", "0")), stale = int.Parse(opts.GetValueOrDefault("stale", "0"));
         var chars = opts.GetValueOrDefault("chars", "Grave,Troq").Split(',').Select(x => Enum.Parse<YCharacter>(x, true)).ToArray();
         var gems = opts.GetValueOrDefault("gems", "Blue,Green").Split(',').Select(x => Enum.Parse<YGemColor>(x, true)).ToArray();
         var enc = opts.ContainsKey("noinputs") ? null : new FullEncoder(Path.Combine(repoRoot, "data", "full", "vocab.json"));
@@ -42,8 +45,13 @@ public static unsafe class EngineTrace
             var p = new Play { Seed = seed, Rng = new Random(seed) }; var rng = p.Rng; p.W = new BinaryWriter(p.Out);
             int c0 = rng.Next(chars.Length), g0 = rng.Next(gems.Length), c1 = rng.Next(chars.Length), g1 = rng.Next(gems.Length);
             if (nets.Length > 0) { p.Net0 = rng.Next(nets.Length); p.Net1 = rng.Next(nets.Length); }
-            p.W.Write((byte)'G'); p.W.Write(seed); p.W.Write((byte)chars[c0]); p.W.Write((byte)gems[g0]); p.W.Write((byte)chars[c1]); p.W.Write((byte)gems[g1]);
-            p.G = Match.Create(new MatchSetup(chars[c0], gems[g0], chars[c1], gems[g1], AIDifficulty.Hard, AIDifficulty.Hard, seed));
+            return Deal(p, seed, chars[c0], gems[g0], chars[c1], gems[g1]);
+        }
+        Play StartAs(int seed, YCharacter c0, YGemColor g0, YCharacter c1, YGemColor g1) { var p = new Play { Seed = seed, Rng = new Random(seed) }; p.W = new BinaryWriter(p.Out); return Deal(p, seed, c0, g0, c1, g1); }
+        Play Deal(Play p, int seed, YCharacter c0, YGemColor g0, YCharacter c1, YGemColor g1)
+        {
+            p.W.Write((byte)'G'); p.W.Write(seed); p.W.Write((byte)c0); p.W.Write((byte)g0); p.W.Write((byte)c1); p.W.Write((byte)g1);
+            p.G = Match.Create(new MatchSetup(c0, g0, c1, g1, AIDifficulty.Hard, AIDifficulty.Hard, seed));
             Look(p);
             return p;
         }
@@ -74,8 +82,27 @@ public static unsafe class EngineTrace
                 p.W.Write((byte)'T'); p.W.Write(p.D.Moves.Count);
                 foreach (var m in p.D.Moves) { var c = new YRulesGame(p.G) { noiseSeed = p.G.noiseSeed }; c.HandleMove(m, p.D.Actor, false, out _); Text(p.W, State(c)); }
             }
-            p.G.HandleMove(mv, p.D.Actor, false, out _);
+            p.Last = p.D; p.G.HandleMove(mv, p.D.Actor, false, out _);
             Look(p);
+            if (stale > 0 && !p.Over && p.Rng.Next(stale) == 0) Stale(p);
+        }
+        void Stale(Play p)
+        {
+            var l = new List<(int by, int list, int at, string mv)>();
+            for (int i = 0; i < p.D.Moves.Count; i++) l.Add((1 - p.D.Actor, 0, i, p.D.Moves[i]));
+            if (p.Last != null) for (int i = 0; i < p.Last.Moves.Count; i++) for (int by = 0; by < 2; by++) l.Add((by, 1, i, p.Last.Moves[i]));
+            p.W.Write((byte)'W'); p.W.Write(l.Count);
+            foreach (var (by, list, at, mv) in l)
+            {
+                var c = new YRulesGame(p.G) { noiseSeed = p.G.noiseSeed }; c.HandleMove(mv, by, false, out _);
+                p.W.Write((byte)by); p.W.Write((byte)list); p.W.Write((byte)at); Text(p.W, State(c));
+            }
+        }
+        void Try(Play p)
+        {
+            Write(p, "");   // the position itself, no move made
+            p.W.Write((byte)'t'); p.W.Write(p.D.Moves.Count);
+            foreach (var m in p.D.Moves) { var c = new YRulesGame(p.G) { noiseSeed = p.G.noiseSeed }; c.HandleMove(m, p.D.Actor, false, out _); Text(p.W, State(c)); }
         }
         // back-outs are legal but would dominate the games: one time in ten
         List<string> Pool(Play p)
@@ -91,6 +118,80 @@ public static unsafe class EngineTrace
             double u = p.Rng.NextDouble() * sum;
             for (int i = 0; i < w.Length; i++) if ((u -= w[i]) < 0) return pool[i];
             return pool[^1];
+        }
+
+        if (opts.TryGetValue("script", out var script)) return Script(File.ReadAllLines(script));
+
+        // One command a line, # for comments; players 0 and 1, a (active) or o (the other); zones by their number (0 hand,
+        // 1 table, 2 deck, 3 discard, 4 in play, 7 destroyed, 8 items); ranks in the engine's letters, ^ for all but these:
+        //   game <seed> <char> <gem> <char> <gem>     until <phase id> [active player]    play <n>      (random moves)
+        //   life|meter|edge|reshuffled|down|known (cards on the deck) <player> <n>    cards <player> <from> <to> <ranks|all> [how many]
+        //   do <start of a legal move>     try (every legal move on a copy)     stale (see --stale)     end (random moves to the end)
+        int Script(string[] lines)
+        {
+            Play p = null; int bad = 0, no = 0;
+            void Flush() { if (p == null) return; Write(p, ""); p.W.Flush(); p.Out.WriteTo(output); p = null; }
+            void Random1() { var pool = Pool(p); Move(p, pool[p.Rng.Next(pool.Count)]); }
+            void Edit(int kind, int i, int a, int b) { p.W.Write((byte)'M'); p.W.Write((byte)kind); p.W.Write((byte)i); p.W.Write((byte)a); p.W.Write((byte)b); }
+            foreach (var line in lines)
+            {
+                no++; var t = line.Split('#')[0].Split(' ', StringSplitOptions.RemoveEmptyEntries); if (t.Length == 0) continue;
+                void Fail(string why) { Console.Error.WriteLine($"line {no}: {line.Trim()}: {why}"); bad++; }
+                int Who(string x) => x == "a" ? p.G.activePlayerIdx : x == "o" ? 1 - p.G.activePlayerIdx : int.Parse(x);
+                if (t[0] == "game")
+                {
+                    Flush(); chars = [Enum.Parse<YCharacter>(t[2], true), Enum.Parse<YCharacter>(t[4], true)]; gems = [Enum.Parse<YGemColor>(t[3], true), Enum.Parse<YGemColor>(t[5], true)];
+                    p = StartAs(int.Parse(t[1]), chars[0], gems[0], chars[1], gems[1]); continue;
+                }
+                if (t[0] == "end" && p?.Over == true) continue;
+                if (p == null || p.Over) { Fail("no game running"); continue; }
+                try { Do(); }
+                catch (Exception e) when (e is NullReferenceException or ArgumentException or IndexOutOfRangeException or InvalidOperationException)   // the old engine itself fails: that game is left out
+                { Fail($"THE ENGINE FAILED: {e.Message} {e.StackTrace?.Split('\n')[0].Trim()}"); p = null; }
+                void Do() { switch (t[0])
+                {
+                    case "until":
+                        bool There() => p.G.phaseStack[^1].Id() == t[1] && (t.Length < 3 || p.G.activePlayerIdx == int.Parse(t[2]));
+                        while (!p.Over && !There()) Random1();
+                        if (p.Over) Fail("not reached"); break;
+                    case "play": for (int k = int.Parse(t[1]); k > 0 && !p.Over; k--) Random1(); break;
+                    case "end": while (!p.Over) Random1(); break;
+                    case "try": Try(p); break;
+                    case "stale": Stale(p); break;
+                    case "do":
+                        var want = string.Join(' ', t[1..]); var m = p.D.Moves.FirstOrDefault(x => x.StartsWith(want));
+                        if (m == null) Fail("legal: " + string.Join(", ", p.D.Moves)); else Move(p, m); break;
+                    case "cards":
+                    {
+                        int i = Who(t[1]), from = int.Parse(t[2]), to = int.Parse(t[3]), left = t.Length > 5 ? int.Parse(t[5]) : 99, n = 0; bool not = t[4][0] == '^';
+                        var z = p.G.players[i].zones[from];
+                        for (int k = 0; k < z.Count && n < left;)
+                        {
+                            if (t[4] != "all" && t[4].Contains(z[k].RankSuit()[0]) == not) { k++; continue; }
+                            int was = z.Count; Edit(8, i, from << 4 | to, k); p.G.MoveCard(i, z[k], (CardZone)to); n++;
+                            if (z.Count == was) k++;
+                        }
+                        if (n == 0) Fail("no such card"); Again(); break;
+                    }
+                    default:
+                    {
+                        int i = Who(t[1]), a = int.Parse(t[2]); var q = p.G.players[i]; int kind = Array.IndexOf(["life", "meter", "edge", "", "", "", "", "", "", "reshuffled", "down", "known"], t[0]);
+                        switch (kind)
+                        {
+                            case 0: q.life = a; break;
+                            case 1: q.superMeter = a; break;
+                            case 2: q.hasTheEdgeForCombats = a; if (a > 0) p.G.players[1 - i].hasTheEdgeForCombats = 0; break;
+                            case 9: q.reshuffledDeckTimes = a; break;
+                            case 10: q.isKnockedDown = a > 0; break;
+                            case 11: q.SetTopdeckCounterForSuspendedKnownHandCards(p.G, a); break;
+                            default: Fail("unknown"); return;
+                        }
+                        Edit(kind, i, a, 0); Again(); break;
+                    }
+                } }
+            }
+            Flush(); return bad;
+            void Again() { p.G.UpdateCachedLegalCards(); Look(p); }
         }
 
         int next = seed0; var live = new List<Play>();
