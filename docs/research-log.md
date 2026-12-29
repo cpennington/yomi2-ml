@@ -1776,6 +1776,8 @@ The loop waits for nothing and does not fail if the queue is not there; at most 
 3. For characters that two of the loops attack, the kinds of cards that move most are the same in both. If not, the loops' mains have different weaknesses, which is what three loops are for.
 To be judged after a cycle of each loop (about 15 analyses); 3 needs at least three such characters.
 
+Reading (2026-12-29): W Grave 0.451 to 0.783, cards alone +0.307 (92 % of the gain); U Gloria 0.477 to 0.866, +0.355 (91 %); X Argagarg 0.279 to 0.789, +0.447 (88 %). Points 1 and 2 hold for these too (odds moved 0.475, 0.432, 0.506; the largest change of a kind 0.074). First character of point 3, Argagarg in U and X: low blocks go up in both (+0.053 and +0.052), but slow throws go up against U (+0.035) and down against X (-0.074), reversals stay (-0.006) against U and go up against X (+0.069). So mostly different weaknesses, from one of the three characters needed.
+
 ## 2026-12-27: speed: every small gain together (job 1229e-all-together)
 Tags: branch speed/all-together cac6bdc with engine-7b92ba1; not merged
 
@@ -2176,6 +2178,8 @@ Limits: one loop; characters differ (Rook in X fell by 0.04 a turn, Argagarg in 
 First reading (2026-12-28, W round 18): the Gwen exploiter fell from 0.616 to 0.494 in 300 iterations (the stage ended early because it was beaten), 0.20 per 500, against 0.048, 0.059 and 0.069 in the three turns before with the drawn share. It got 0.300 of the games, as meant. One turn, at the end of a run; Grave and BalBasBeta are the test.
 
 Second reading (2026-12-28, W round 19): the first turn against Grave took the exploiter from 0.791 to 0.740 in 500 iterations, a fall of 0.051, with exactly 30 % of the games (614 of 2,048 per iteration). The first turn against Gwen at the same height, with the drawn share, was 0.792 to 0.744. This one turn is below the 0.09 at which the hypothesis is refuted; the rest of the run against Grave decides.
+
+Third reading (2026-12-29, W rounds 19 to 22): the whole run against Grave went 0.791, 0.740, 0.650, 0.549 (440 iterations), 0.466 (300 iterations): 1,740 iterations, against the 1,000 hoped for and the average of 2,370 before. The turns that start above 0.6 moved it by 0.084 per 500 iterations, below the 0.09. U beat its Gloria exploiter in the same days with the drawn share (12.8 % of the games falling to 4.2 %): 0.880, 0.807, 0.705, 0.618, 0.551, 0.497 in 2,310 iterations, 0.087 per 500 above 0.6. So for one character the larger share bought nothing visible above 0.6; below 0.6 W was faster (0.14 per 500 against 0.07). Sealed mean of W 0.581 (r18) to 0.585 (r22), so nothing was lost. Speed fails for Grave; BalBasBeta and the next row are still to come.
 
 ## 2026-12-28: a net under two names is one file on disk
 Tags: python/one_copy.py, tests/test_one_copy.py, loop_league.py, league_two_pop.py, shared_exploiter.py, full_stream.py (save_policy); all islands; what is trained does not change
