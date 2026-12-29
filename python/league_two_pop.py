@@ -19,6 +19,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import exploit_rule
+import one_copy
 from registry import FIELD, STEADY_LIMIT, recipe_argv
 from runlog import RunLog
 from yomi import db as yomidb
@@ -108,7 +109,7 @@ def publish_ema(a, main_out, p, args):
                 b, e = os.path.join(main_out, "best" + suf), os.path.join(main_out, "ema" + suf)
                 if os.path.exists(b) and os.path.exists(e):
                     shutil.move(b, os.path.join(main_out, "best-raw" + suf))
-                    shutil.copy(e, b)
+                    one_copy.link(e, b)
         json.dump(pick, open(mark, "w"))
     else:
         return {}
@@ -370,7 +371,7 @@ class League:
         else:
             verdict = classic_verdict(a, hist, chunks)
         if verdict.keep:
-            shutil.copy(last, snapshot)
+            one_copy.link(last, snapshot)
             self.exploiters.append(snapshot)
         if verdict.reset:
             kept = {"cont": "", **NEW_RUN}
@@ -435,7 +436,7 @@ class League:
         passed = worst >= a.le_threshold
         last, snapshot = os.path.join(out, "last.pt"), os.path.join(out, "snapshot.pt")
         if passed:
-            shutil.copy(last, snapshot)
+            one_copy.link(last, snapshot)
             self.exploiters.append(snapshot)
         yomidb.save_exploit(key, {"cont": "" if passed else last, "win_rate": worst, "round": r, "gen": gen + 1 if passed else gen})
         row[f"league_exploiter{k}_worst_vs_mains"] = worst

@@ -260,7 +260,7 @@ class Trainer:
         sd = {k: v for k, v in sd.items() if not k.startswith(("bel.", "cf."))}
         if a.oracle_from:
             sd["body.0.weight"] = sd["body.0.weight"][:, :a.oracle_from].clone()
-        torch.save(sd, path)
+        torch.save(sd, path + ".tmp"); os.replace(path + ".tmp", path)   # a new file, never into the old one: it may be linked to another name (one_copy.py)
 
     def save_ema(self, it=None):
         """ema.pt always; at an eval also ema-<it>.pt beside net-<it>.pt, where arm.sh scores (and deletes) them: PANEL_CKPTS are multiples of 500."""

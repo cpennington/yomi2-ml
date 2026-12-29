@@ -24,11 +24,12 @@ gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (s
 
   python python/loop_league.py --init data/full/x/r01-reader-main/best.pt --round 2 --pool ... --elite-list data/full/elite/U.json --out data/full/x
 """
-import argparse, json, os, random, shutil, sys, time
+import argparse, json, os, random, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import league_two_pop as L
 import loop_rule
+import one_copy
 from registry import FIELD, recipe_argv
 
 TURN_GAMES, MAX_TURNS, CHAR_GAMES, WHOLE = 4096, 8, 4096, -1   # games behind each decision (standard error 0.008); exploiter turns in one round; games per character in weakest() (0.011 on a difference)
@@ -117,8 +118,8 @@ def adopt_ema(out):
         b, raw, e = (os.path.join(out, n + suf) for n in ("best", "best-raw", "ema"))
         if os.path.exists(e):
             if os.path.exists(b) and not os.path.exists(raw):
-                shutil.copy(b, raw)
-            shutil.copy(e, b)
+                one_copy.link(b, raw)
+            one_copy.link(e, b)
 
 
 def parse(argv=None):
@@ -246,7 +247,7 @@ def main(argv=None):
         if win >= loop_rule.GOAL and level:
             hist = [win]   # no snapshot yet: the pool gets the exploiter as it is when it hands over
         elif win >= loop_rule.GOAL:
-            shutil.copy(cur, os.path.join(out, "snapshot.pt")); hist = [win]   # the main's turn: its run starts here
+            one_copy.link(cur, os.path.join(out, "snapshot.pt")); hist = [win]   # the main's turn: its run starts here
             if several and char is not None:
                 group[cur] = win
             if char is not None and general:

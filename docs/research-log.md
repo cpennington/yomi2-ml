@@ -2174,3 +2174,8 @@ Refuted if a turn moves it by less than 0.09: then the main is short of time to 
 Limits: one loop; characters differ (Rook in X fell by 0.04 a turn, Argagarg in U by 0.10); a net that answers one exploiter quickly may only learn that exploiter, which the next exploitability number of W (round 25 against round 10) has to show.
 
 First reading (2026-12-28, W round 18): the Gwen exploiter fell from 0.616 to 0.494 in 300 iterations (the stage ended early because it was beaten), 0.20 per 500, against 0.048, 0.059 and 0.069 in the three turns before with the drawn share. It got 0.300 of the games, as meant. One turn, at the end of a run; Grave and BalBasBeta are the test.
+
+## 2026-12-28: a net under two names is one file on disk
+Tags: python/one_copy.py, tests/test_one_copy.py, loop_league.py, league_two_pop.py, shared_exploiter.py, full_stream.py (save_policy); all islands; what is trained does not change
+
+D: filled up at 20:47 (a game was installed) and the supervisor stopped below 10 GB. Cale: "Yes, let's consolidate the files. But can we just name them so that we don't duplicate them in the first place?" Each name says what a net is for: best is what the island carries on with, ema the weight average, last the end of the training, snapshot what joins the pool. In the loops best is always the average and a snapshot always the end, so they were copies. Now the second name is a hard link to the same file. The 785 copies in finished stages were compared byte by byte and linked: 15.7 GB. The trainer writes each net to a new file and then renames it, so that it never writes into a file that another name shares.
