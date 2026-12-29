@@ -40,6 +40,10 @@ The hub (selfplay-hub) and its game workers.
 | `YOMI_STEP_GRAPH` | off | `=1`, with `YOMI_UPDATE_ONCE`: the update's step is recorded once as a CUDA graph and replayed for every full minibatch (python/graph_step.py); only for the loops' plain update (no critic, no learning-rate schedule), on an NVIDIA GPU; the supervisor's `graph` in `data/full/SPEED` |
 | `YOMI_UPDATE_PRIORITY` | 0 (off) | `1` or `2`: Windows priority "above normal" or "highest" for the update's two threads (python/cpu_share.py); ignored off Windows |
 | `YOMI_WORKER_CORES` | off | `=1`: the trainer's game workers keep off the last quarter of the hardware threads (16: they use 0 to 11); ignored off Windows and below 8 threads |
+| `YOMI_ENGINE` | off | `=1`: the hub plays games of nets against nets itself with the compact rules engine, a DLL outside this repository (docs/compact-engine.md) |
+| `YOMI_ENGINE_DLL` | path in `data/engine/yomi2_engine.txt` | that DLL; while `<dll>.off` exists the engine is not used |
+| `YOMI_ENGINE_CHECK` | 200 | one game in so many is played again by the old engine, and a difference stops the compact one; `=0`: none |
+| `YOMI_ENGINE_K`, `_GATHER`, `_PROCS`, `_HARD_CHUNK` | 256, 1, 6, 16 | games in flight per job of the engine; share of its jobs a batch waits for; worker processes for the Hard AI's games, and their games per job |
 | `YOMI_HUB_STREAM_PRIORITY` | plain streams; `top` with the in-process hub | `top` or `normal`: priority of the hub's CUDA streams |
 | `YOMI_HUB_WATCHDOG` | 600 in the trainer, off elsewhere | seconds a hub call may take before the process ends itself (exit code 70); `0` = never |
 | `YOMI_HUB_GRAPHS` | on | `=0`: no CUDA graphs for the hub's forward passes |
