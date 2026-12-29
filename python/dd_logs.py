@@ -113,6 +113,14 @@ def unsent(rows, marks, old):
     return [r for r in rows if not same(r)]
 
 
+def keep_marks(marks):
+    """Stores what this send held on top of what the island's rounds were before: a send holds loop_main of every loop, but the other kinds of one island only (2026-12-29: replacing the
+    marks made every island forget its own at the others' sends, so its rounds went again each time)."""
+    from yomi.db import get_blob, put_blob
+    for I, m in marks.items():
+        put_blob(MARKS % I, {**(get_blob(MARKS % I) or {}), **m})
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--send", action="store_true")
     ap.add_argument("--service", default=SERVICE); ap.add_argument("--set", action="append", default=[], metavar="WHO.FIELD=VALUE")
@@ -134,9 +142,7 @@ def main():
     else:
         with socket.create_connection(("127.0.0.1", PORT), timeout=10) as s:
             s.sendall(data.encode())
-        for I, m in marks.items():
-            from yomi.db import put_blob
-            put_blob(MARKS % I, m)
+        keep_marks(marks)
         if every and real and not any(x.startswith("island") for x in bad):
             from yomi.db import put_blob
             put_blob(BLOB, dict(sent=sent))

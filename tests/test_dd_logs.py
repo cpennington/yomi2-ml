@@ -70,6 +70,21 @@ def test_a_finished_round_goes_again_only_when_it_changed():
     assert L.unsent(new, L.round_marks(new), old) == new[2:]
 
 
+def test_a_send_for_one_island_keeps_what_the_others_have_sent():
+    from yomi import db
+    row = lambda kind, r, w, I: dict(kind=kind, island=I, round=r, win_rate=w)
+    u, w = [row("loop_main", 1, 0.6, "U"), row("char_round", 1, 0.5, "U")], [row("loop_main", 1, 0.6, "W"), row("gem_round", 1, 0.5, "W")]
+    store = {}; real = db.get_blob, db.put_blob; db.get_blob, db.put_blob = store.get, store.__setitem__
+    def send(rows):
+        marks = L.round_marks(rows); out = L.unsent(rows, marks, {I: store.get(L.MARKS % I) or {} for I in marks}); L.keep_marks(marks); return out
+    try:
+        assert send(u + w[:1]) == u + w[:1] and send(w + u[:1]) == w[1:], "each send holds one island's rounds and every island's loop_main"
+        assert send(u + w[:1]) == [] and send(w + u[:1]) == [], "nothing changed, so nothing goes again"
+        assert send([u[0], row("char_round", 1, 0.7, "U")] + w[:1]) == [row("char_round", 1, 0.7, "U")], "a changed round still does"
+    finally:
+        db.get_blob, db.put_blob = real
+
+
 def test_a_job_queued_again_leaves_the_queue():
     """shutil.move refused to replace the earlier run's file in done/, so 0412a stayed queued and ran twice (2026-12-22)."""
     import tempfile, types
