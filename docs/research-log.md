@@ -2222,3 +2222,10 @@ Result (2026-12-29, docs/results/2026-12-29-compact-engine-u.md): held on speed,
 The 0.6 points more wins against the Hard AI in 1231r's new arms were chance. Fixed nets (U r20, W r24, X r23), sampled moves, 16 specs as in training, no training: 122,880 games an arm on the same deals, 92,160 of them against the Hard AI, engine off against on. Expected standard error of that win-rate difference: about 0.0015, against the 0.006 seen. Prediction: no difference.
 Rule, passes if all hold: the win-rate difference against the Hard AI is within 2 standard errors of zero and below 0.004 in size; the win-rate differences against W, X and itself, and all differences in game length, decisions per game and log-probability, are within 3 standard errors; over the actions made at least 1,000 times the root mean square z is below 1.3 and none is above 4.5. Refuted if the Hard AI difference is above 3 standard errors. Between 2 and 3 it is run once more on new deals and judged on both runs together.
 The Hard AI's games are played by the old rules engine in both arms, so a real difference there could only come from how decisions are batched or from the nets' pass. The test says nothing direct about KL; if it passes, that difference (1.7 standard errors) is taken as chance too.
+
+## 2026-12-29: the compact rules engine can be switched on for a loop (SPEED part `engine`), off by default
+Tags: speed; no change to training while the switch is off
+
+Merged the hub's side of it: games of nets against nets in the hub's own process (YOMI_ENGINE=1), and a check that plays one game in 200 again in the old engine and stops the new one for all loops at the first
+difference. How it is switched on and off: docs/compact-engine.md. With it the hub plays the same games from the same seeds (python/hub_engine_same.py), but the draws of a real iteration fall differently, as they do between any two
+runs with several workers. An engine with one rule changed on purpose was stopped by the check within its first games. Condition for switching it on: job 1231s passes.

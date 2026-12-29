@@ -151,6 +151,7 @@ public static unsafe partial class SelfPlayHub
             catch (Exception e) { reply = new { error = e.ToString() }; }
             stdout.WriteLine(JsonSerializer.Serialize(reply)); stdout.Flush();
         }
+        EngineCheck.End();
         foreach (var w in idle) { try { w.In.Close(); w.P.WaitForExit(10000); } catch { } }
         lock (remoteIdle) foreach (var w in remoteIdle) { try { w.Tcp.Close(); } catch { } }
         return 0;
@@ -303,7 +304,7 @@ public static unsafe partial class SelfPlayHub
     }
 
     // ---- workers (selfplay-serve --persistent)
-    static (W w, int nf, int na) Spawn()
+    static (W w, int nf, int na) Spawn(bool quiet = false)
     {
         var psi = new ProcessStartInfo(exe, "selfplay-serve --persistent --games 0")
         { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
@@ -316,7 +317,7 @@ public static unsafe partial class SelfPlayHub
         p.ErrorDataReceived += (_, e) =>
         {
             if (e.Data != null && e.Data.StartsWith("profile:")) workerProfiles.Enqueue(e.Data);
-            else if (e.Data != null && (e.Data.StartsWith("trace ") || e.Data.StartsWith("capped "))) Console.Error.WriteLine(e.Data);   // YOMI_TRACE_AT, games at the move cap
+            else if (e.Data != null && !quiet && (e.Data.StartsWith("trace ") || e.Data.StartsWith("capped "))) Console.Error.WriteLine(e.Data);   // YOMI_TRACE_AT, games at the move cap
         };
         p.BeginErrorReadLine();
         var w = new W { P = p, In = p.StandardInput.BaseStream, Out = new BufferedStream(p.StandardOutput.BaseStream, 1 << 20) };
@@ -597,7 +598,8 @@ public static unsafe partial class SelfPlayHub
         }
         // With the compact engine (SelfPlayHub.Engine.cs) every game of nets is in flight from the start, one job per spec (at most EngineK games at once), so a batch holds a decision of nearly every
         // game and there are far fewer batches. Hard AI games go to EngineProcs worker processes in small jobs. Each net gets room for the games it is in, not for the whole batch.
-        var specEng = specs.Select(sp => EngineLib.On && !wprof && sp[0].GetString() == "net" && sp[1].GetString() == "net" && !(sp.GetArrayLength() > 7 && sp[6].GetDouble() > 0)).ToArray();
+        bool engine = EngineLib.On;
+        var specEng = specs.Select(sp => engine && !wprof && sp[0].GetString() == "net" && sp[1].GetString() == "net" && !(sp.GetArrayLength() > 7 && sp[6].GetDouble() > 0)).ToArray();
         bool anyEng = specEng.Any(x => x);
         int specRows(int i) => specEng[i] ? Math.Min(EngineK, specs[i][2].GetInt32()) : 0;
         static int Room(int n) => (n + 511) / 512 * 512;

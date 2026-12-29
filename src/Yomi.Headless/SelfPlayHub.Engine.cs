@@ -9,7 +9,8 @@ namespace Yomi.Headless;
 /// for the same actions, in frames of the same rows in the same order. Games with the Hard AI in a seat stay with the worker processes. A turn over its budget is
 /// finished by the Hard AI here too: the game is played again in the old engine up to that move, which then chooses.
 ///   YOMI_ENGINE=1            on
-///   YOMI_ENGINE_DLL=path     the engine (default data/engine/yomi2_engine.dll)
+///   YOMI_ENGINE_DLL=path     the engine (default: the path in data/engine/yomi2_engine.txt; a loaded DLL cannot be replaced, so a new one gets a new name and that file is changed)
+///   YOMI_ENGINE_CHECK=200    one game in so many is played again by the old engine, and any difference stops this one (SelfPlayHub.EngineCheck.cs)
 ///   YOMI_ENGINE_K=256        games in flight per job of the engine; YOMI_ENGINE_GATHER=1: the share of its workers a batch waits for (within gather_ms)
 ///   YOMI_ENGINE_PROCS=6      worker processes for the Hard AI's games, in jobs of YOMI_ENGINE_HARD_CHUNK=16 games
 ///   YOMI_WORKER_CORES=1      (as for the processes, python/cpu_share.py) its threads keep off the last quarter of the hardware threads
@@ -45,7 +46,26 @@ public static unsafe partial class SelfPlayHub
         public static delegate* unmanaged<IntPtr, EngineFrame*, int> Next;
         public static delegate* unmanaged<IntPtr, int*, int, int> Act;
         public static delegate* unmanaged<IntPtr, int, int> Rescue;
-        public static bool On { get; private set; }
+        static bool loaded, stopped; static string dll;
+        /// <summary>Whether the next call's games may go to the engine.</summary>
+        public static bool On => loaded && !Stopped;
+        /// <summary>A difference was found, by this hub or another, or someone made the file.</summary>
+        public static bool Stopped
+        {
+            get
+            {
+                if (!stopped && loaded && File.Exists(dll + ".off")) { stopped = true; Log($"compact engine off: {dll}.off is there; every game goes to the worker processes"); }
+                return stopped;
+            }
+        }
+        /// <summary>Only for this hub: the check itself cannot go on.</summary>
+        public static void StopHere(string why) { stopped = true; Log($"compact engine off: {why}; every game goes to the worker processes"); }
+        public static void Stop(string why)
+        {
+            Log($"compact engine: IT DIFFERS FROM THE OLD ENGINE, {why}");
+            try { File.WriteAllText(dll + ".off", $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {why}\n"); } catch (Exception e) { Log($"compact engine: {dll}.off not written ({e.Message})"); }
+            stopped = true;
+        }
 
         // settings the engine knows nothing of: measurements that look inside the old engine's games, and other inputs
         static readonly string[] NotWith = ["YOMI_MAIN_PLANNER", "YOMI_COMBO_PLANNER", "YOMI_CF_OUT", "YOMI_GAMEEND_OUT", "YOMI_BELIEF", "YOMI_TRACE_AT", "YOMI_SAMPLE_DIR", "YOMI_SET_INPUTS", "YOMI_OPTION_INPUTS"];
@@ -53,10 +73,10 @@ public static unsafe partial class SelfPlayHub
         /// <summary>Loads the engine if YOMI_ENGINE=1. If it cannot be used the hub says why and plays as before.</summary>
         public static void Load(string repoRoot)
         {
-            if (On || Environment.GetEnvironmentVariable("YOMI_ENGINE") != "1") return;
-            string dll = Environment.GetEnvironmentVariable("YOMI_ENGINE_DLL") is { Length: > 0 } p ? p : Path.Combine(repoRoot, "data", "engine", "yomi2_engine.dll");
+            if (loaded || Environment.GetEnvironmentVariable("YOMI_ENGINE") != "1") return;
             try
             {
+                dll = Environment.GetEnvironmentVariable("YOMI_ENGINE_DLL") is { Length: > 0 } p ? p : File.ReadAllText(Path.Combine(repoRoot, "data", "engine", "yomi2_engine.txt")).Trim();
                 foreach (var v in NotWith) if (Environment.GetEnvironmentVariable(v) is { Length: > 0 } x && x != "0") throw new NotSupportedException($"not with {v}");
                 foreach (var v in (string[])["YOMI_ORACLE", "YOMI_SPEED_INPUTS", "YOMI_GEM_INPUTS"]) if (Environment.GetEnvironmentVariable(v) != "1") throw new NotSupportedException($"only with {v}=1");
                 var lib = NativeLibrary.Load(dll);
@@ -67,8 +87,8 @@ public static unsafe partial class SelfPlayHub
                 Next = (delegate* unmanaged<IntPtr, EngineFrame*, int>)F("y2_next"); Act = (delegate* unmanaged<IntPtr, int*, int, int>)F("y2_act");
                 Rescue = (delegate* unmanaged<IntPtr, int, int>)F("y2_rescue");
                 Engine.Init(Path.Combine(repoRoot, "dumps"));   // for the deals, and the Hard AI's rescues
-                On = true;
-                Log($"compact engine on: {dll}");
+                loaded = true;
+                if (!Stopped) Log($"compact engine on: {dll}");
             }
             catch (Exception e) { Log($"compact engine off ({e.GetType().Name}: {e.Message}): every game goes to the worker processes"); }
         }
@@ -88,6 +108,7 @@ public static unsafe partial class SelfPlayHub
         readonly Dictionary<int, Old> olds = new();
         int[] actions = []; int nActions; bool waiting; volatile bool abort;
         Dictionary<string, string> opts; int seed0, budget;
+        readonly Dictionary<int, EngineCheck.Game> watched = new();   // this job's games that the old engine plays again
 
         public void Start(string args)
         {
@@ -101,7 +122,8 @@ public static unsafe partial class SelfPlayHub
                 var m = Deal.SetupWith(seed0 + i, opts);
                 (s[5 * i], s[5 * i + 1], s[5 * i + 2], s[5 * i + 3], s[5 * i + 4]) = (m.Seed, (int)m.C0, (int)m.C1, (int)m.G0, (int)m.G1);
             }
-            olds.Clear(); waiting = false; abort = false;
+            olds.Clear(); waiting = false; abort = false; watched.Clear();
+            for (int i = 0; i < games; i++) if (EngineCheck.Picks(seed0 + i)) watched[i] = new() { Args = EngineCheck.One(args, seed0 + i), Seed = seed0 + i };
             int ok; fixed (int* p = s) ok = EngineLib.Start(batch, Get("k", 64), games, p, Get("max-moves", 1000), budget, Get("max-toggles", 8), opts.ContainsKey("no-backout") ? 1 : 0);
             if (ok != 1) throw new InvalidDataException("the compact engine refused the job: " + args);
         }
@@ -120,6 +142,7 @@ public static unsafe partial class SelfPlayHub
             {
                 ready.Wait(); waiting = false;
                 if (abort) return new Frame { Done = true, Off = [0], Meta = [], Nnz = [], Col = [], Val = [], Mask = [], Res = [] };
+                if (watched.Count > 0) Watch(frames[turn]);
                 fixed (int* p = actions) if (EngineLib.Act(batch, p, nActions) != 1) throw new InvalidDataException($"the compact engine did not take {nActions} actions");
             }
             EngineFrame e; int code;
@@ -133,7 +156,16 @@ public static unsafe partial class SelfPlayHub
             f.Mask = Copy(f.Mask, e.Mask, e.Rows * NA); f.Res = Copy(f.Res, e.Res, 8 * e.Results);
             if (f.Off == null || f.Off.Length <= f.N) f.Off = new int[Math.Max(64, f.N) + 1];
             for (int i = 0; i < f.N; i++) f.Off[i + 1] = f.Off[i] + f.Nnz[i];
+            for (int i = 0; watched.Count > 0 && i < f.NRes; i++)
+                if (watched.Remove(f.Res[8 * i], out var g)) { g.Result = f.Res[(8 * i)..(8 * i + 8)]; EngineCheck.Add(g); }
             return f;
+        }
+        /// <summary>The last frame's decisions of the games to check, with the actions they got.</summary>
+        void Watch(Frame f)
+        {
+            for (int r = 0; r < f.N; r++)
+                if (watched.TryGetValue(f.Meta[3 * r + 1], out var g))
+                    g.Rows.Add(new() { Actor = f.Meta[3 * r + 2], Action = actions[r], Col = f.Col[f.Off[r]..f.Off[r + 1]], Val = f.Val[f.Off[r]..f.Off[r + 1]], Mask = f.Mask[(r * NA)..((r + 1) * NA)] });
         }
         static T[] Copy<T>(T[] to, T* from, int n) where T : unmanaged
         {
