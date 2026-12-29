@@ -2223,6 +2223,8 @@ The 0.6 points more wins against the Hard AI in 1231r's new arms were chance. Fi
 Rule, passes if all hold: the win-rate difference against the Hard AI is within 2 standard errors of zero and below 0.004 in size; the win-rate differences against W, X and itself, and all differences in game length, decisions per game and log-probability, are within 3 standard errors; over the actions made at least 1,000 times the root mean square z is below 1.3 and none is above 4.5. Refuted if the Hard AI difference is above 3 standard errors. Between 2 and 3 it is run once more on new deals and judged on both runs together.
 The Hard AI's games are played by the old rules engine in both arms, so a real difference there could only come from how decisions are batched or from the nets' pass. The test says nothing direct about KL; if it passes, that difference (1.7 standard errors) is taken as chance too.
 
+Result (2026-12-29, docs/results/2026-12-29-engine-fixed-nets.md): passed, every part of the rule holds. Wins against the Hard AI +0.0020 ± 0.0015 (z 1.28), against W, X and itself z 0.17 to 0.53, game length at most z 1.53, decisions per game z 0.41, log-probability z -0.09, actions root mean square z 0.67 and at most 1.63. The differences of 1231r are taken as chance. Next: the rehearsal (1231t), then one loop.
+
 ## 2026-12-29: the compact rules engine can be switched on for a loop (SPEED part `engine`), off by default
 Tags: speed; no change to training while the switch is off
 
