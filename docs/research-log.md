@@ -2206,3 +2206,12 @@ Cale: "When the mains are training against the single-character exploiters, does
 2. Over the following five rounds of each main that win rate falls by at least 0.03 on average: the weakness is practised and closes without an exploiter of the loop's own.
 3. The sealed mean does not fall by more than 0.01.
 Side effects to keep in mind: a turn of the main ends early only when it holds every exploiter in its pool, so while one of these wins half or more, turns run the full 500 iterations (loop_main_open rises too); the iterations per character are then not comparable with before. The exploiters in focus keep their fixed share; the rest of the pool shares the remainder by difficulty, so these take games from the other old exploiters.
+
+## 2026-12-29: games of nets against nets inside the hub, played by a compact rules engine (speed test)
+Tags: speed; branch rust-engine/hub (not merged), hub build 63392b2, rules engine 99cbd2c; switch YOMI_ENGINE, off by default and set only inside the job; no loop changes
+
+Step 3 of the rebuilt rules engine in Rust, from the speed work. Checked beforehand without the GPU: the same requests with the switch off and on give the same games, byte for byte with one worker, and row for row with several workers and greedy play, the Hard AI's games included.
+
+### Hypothesis for 1231r-compact-engine-u
+A copy of U round 62's main stage from its own start net, 100 iterations an arm, evaluated every 20: base, new, new, base. New plays the games of nets against nets inside the hub with the compact rules engine, all in flight at once; the Hard AI's games (8 %) stay on worker processes. Prediction: the hub runs well under half as many GPU batches (about 1,900 today), play takes at most 1.2 s instead of about 2.0 s, and the mean iteration is at least 20 % shorter; the update (1.0 to 1.2 s) becomes the longer half.
+Rule: it goes on if both new arms beat both base arms, the mean iteration is at least 15 % shorter, decisions per iteration are within 2 %, KL, entropy and win rate against the Hard AI are in the base arms' range, and the log shows no engine errors. Refuted if play is not at least 25 % shorter.
