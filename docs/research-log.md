@@ -2229,3 +2229,8 @@ Tags: speed; no change to training while the switch is off
 Merged the hub's side of it: games of nets against nets in the hub's own process (YOMI_ENGINE=1), and a check that plays one game in 200 again in the old engine and stops the new one for all loops at the first
 difference. How it is switched on and off: docs/compact-engine.md. With it the hub plays the same games from the same seeds (python/hub_engine_same.py), but the draws of a real iteration fall differently, as they do between any two
 runs with several workers. An engine with one rule changed on purpose was stopped by the check within its first games. Condition for switching it on: job 1231s passes.
+
+### Hypothesis for 1231t-engine-rehearsal
+The switch and the live check work inside a real trainer. A copy of U round 62's main stage, 60 iterations, hub 52561a3, rules engine 99cbd2c, engine on with its check (one game in 20 here, one in 200 live); the file that switches the engine off is made after iteration 30. No loop changes, and nothing is said about strength.
+Prediction: the log shows the engine on, games played again without a difference, then off by the file within one iteration; the run goes on with the worker processes to iteration 60 without an error, with play going from about 1.3 s back to about 2.0 s.
+Rule: it holds if all of that is in the log. Refuted if the run stops, a game differs, the engine is still used two iterations after the file is made, or play with the check on is not at least 25 % shorter than after it is off.
