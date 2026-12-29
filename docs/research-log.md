@@ -2181,6 +2181,8 @@ Second reading (2026-12-28, W round 19): the first turn against Grave took the e
 
 Third reading (2026-12-29, W rounds 19 to 22): the whole run against Grave went 0.791, 0.740, 0.650, 0.549 (440 iterations), 0.466 (300 iterations): 1,740 iterations, against the 1,000 hoped for and the average of 2,370 before. The turns that start above 0.6 moved it by 0.084 per 500 iterations, below the 0.09. U beat its Gloria exploiter in the same days with the drawn share (12.8 % of the games falling to 4.2 %): 0.880, 0.807, 0.705, 0.618, 0.551, 0.497 in 2,310 iterations, 0.087 per 500 above 0.6. So for one character the larger share bought nothing visible above 0.6; below 0.6 W was faster (0.14 per 500 against 0.07). Sealed mean of W 0.581 (r18) to 0.585 (r22), so nothing was lost. Speed fails for Grave; BalBasBeta and the next row are still to come.
 
+Fourth reading (2026-12-29, W rounds 23 to 25): BalBasBeta went 0.808, 0.685, 0.529 (440 iterations), 0.402 (380 iterations): 1,320 iterations, 0.148 per 500 above 0.6. Grave and BalBasBeta together: 0.109 per 500 above 0.6, between the 0.09 that refutes and the 0.12 that confirms, and 1,530 iterations per character against 2,370 before and the 1,000 hoped for. Sealed mean 0.580 (r25), as at r18. Undecided on speed; the next row decides.
+
 ## 2026-12-28: a net under two names is one file on disk
 Tags: python/one_copy.py, tests/test_one_copy.py, loop_league.py, league_two_pop.py, shared_exploiter.py, full_stream.py (save_policy); all islands; what is trained does not change
 
