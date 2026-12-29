@@ -32,6 +32,7 @@ return cmd switch
     "remote-workers" => RemoteWorkers.Run(opts, FindRepoRoot()),   // game workers for a hub on another PC
     "encbench" => EncBench.Run(opts, SetupFor, FindRepoRoot()),
     "loopbench" => LoopBench.Run(opts, SetupFor, FindRepoRoot()),
+    "enginetrace" => EngineTrace.Run(opts, FindRepoRoot()),   // decisions of random games, to check another engine against this one
     "copybench" => CopyBench.Run(opts, SetupFor),
     "counterfactual" => Counterfactual.Run(opts, SetupFor),
     "aicheck" => Yomi.Headless.FastAI.AICheck.Run(opts, SetupFor),
