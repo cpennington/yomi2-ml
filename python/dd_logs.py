@@ -5,9 +5,9 @@
 
   python python/dd_logs.py --send --service yomi-results-test --set D-r48.sealed=0.1 --set T-D.win_rate=10   # a test: changed values in the outgoing lines only
 
-Every run sends the whole current state, so a rescored round is replaced by the next run: every line has "sent", the run's start in Unix seconds, and a dashboard shows the lines
-with the highest one. Except loop_main, mix_opponent, panel_part, char_round and gem_round (2026-12-23, most of the volume): a round of those is sent once, and again only when its lines changed (a rescore), also in the weekly send of
-every island, and a dashboard takes the newest line of each round. --set (NET or ISLAND-OPPONENT.FIELD=VALUE) is refused for the real service. Lines, by "kind":
+Only changes are sent (2026-12-29, Cale: "in general only send changes"). The lines are taken in units (unit()): a round of an island, an island's loop turns, a whole table. A unit goes whole
+when any of its lines differs from when it was last sent, so a dashboard shows the lines with the highest "sent" (the run's start in Unix seconds) of each unit. Nothing is repeated for its
+age: what Datadog forgets is gone there (Cale: "I'll handle expiry, don't send extra data"). --set (NET or ISLAND-OPPONENT.FIELD=VALUE) is refused for the real service. Lines, by "kind":
   score    island, round, sealed (the newest panel generation's sealed score), net
   pair     island, net, opponent, opponent_net, win_rate (percent, of the island's newest net against the opponent island's newest): one cell of the grid, both ways round
 The other kinds are in python/dd_rows.py; live training progress is sent by the trainer (python/dd_live.py).
@@ -90,17 +90,30 @@ def week_passed(now):
     return not r or now - r["sent"] > WEEK
 
 
-BY_ROUND = ("loop_main", "mix_opponent", "panel_part", "char_round", "gem_round")   # the big kinds: finished rounds are not repeated in every send
-MARKS = "data/full/exp/datadog-rounds-%s.json"   # per island: what each round's lines were when last sent
+BY_ROUND = ("score", "round", "mix", "panel_opponent", "loop_main", "mix_opponent", "panel_part", "char_round", "gem_round")   # a unit is a finished round of an island
+BY_ISLAND = ("loop_turn", "loop_now")   # the charts read an island's whole newest set
+TABLES = "tables"   # where the marks of the kinds that go as whole tables are kept
+MARKS = "data/full/exp/datadog-rounds-%s.json"   # per island (and TABLES): what each unit's lines were when last sent
 
 
-def round_marks(rows):
-    """{island: {"kind round": digest of its lines}} of the BY_ROUND kinds."""
+def unit(r):
+    """(island or TABLES, name): the lines that go together. Every other kind is a whole table (job, arm, ladder, investigation, history, settled, shared_*): rows can leave those."""
+    k = r["kind"]
+    if k in BY_ROUND:
+        return r["island"], f"{k} {r['round']}"
+    if k == "gen_score":
+        return r["island"], f"{k} {r['generation']} {r['round']}"
+    if k == "pair":
+        return r["island"], f"{k} {r['opponent']}"
+    return (r["island"], k) if k in BY_ISLAND else (TABLES, k)
+
+
+def unit_marks(rows):
+    """{island or TABLES: {unit: digest of its lines}}."""
     import hashlib
     groups = {}
     for r in rows:
-        if r["kind"] in BY_ROUND:
-            groups.setdefault((r["island"], f"{r['kind']} {r['round']}"), []).append(json.dumps(r, sort_keys=True))
+        groups.setdefault(unit(r), []).append(json.dumps(r, sort_keys=True))
     out = {}
     for (I, k), v in groups.items():
         out.setdefault(I, {})[k] = hashlib.sha1("\n".join(sorted(v)).encode()).hexdigest()[:16]
@@ -108,14 +121,14 @@ def round_marks(rows):
 
 
 def unsent(rows, marks, old):
-    """rows without the rounds of the BY_ROUND kinds whose lines are the same as when they were last sent. marks: round_marks(rows); old: the stored ones."""
-    same = lambda r: r["kind"] in BY_ROUND and marks[r["island"]][k := f"{r['kind']} {r['round']}"] == old.get(r["island"], {}).get(k)
-    return [r for r in rows if not same(r)]
+    """rows without the units whose lines are the same as when they were last sent. marks: unit_marks(rows); old: the stored ones."""
+    same = {(I, k) for I, m in marks.items() for k, v in m.items() if old.get(I, {}).get(k) == v}
+    return [r for r in rows if unit(r) not in same]
 
 
 def keep_marks(marks):
-    """Stores what this send held on top of what the island's rounds were before: a send holds loop_main of every loop, but the other kinds of one island only (2026-12-29: replacing the
-    marks made every island forget its own at the others' sends, so its rounds went again each time)."""
+    """Adds what this send held to the stored marks: a send holds the league's tables, but the opponents, characters and gems of one island only (2026-12-29: replacing the marks made every
+    island forget its own at the others' sends, so its rounds went again each time)."""
     from yomi.db import get_blob, put_blob
     for I, m in marks.items():
         put_blob(MARKS % I, {**(get_blob(MARKS % I) or {}), **m})
@@ -130,9 +143,9 @@ def main():
     if a.set and a.service == SERVICE:
         ap.error(f"--set changes values: use another --service than {SERVICE}")
     sent = int(time.time()); real = a.service == SERVICE and a.send
-    every = a.all_islands or bool(a.island and real and week_passed(sent))   # Datadog keeps logs 15 days: islands that are off would vanish
+    every = a.all_islands or bool(a.island and real and week_passed(sent))   # islands that are off can be scored again too; only what changed goes
     rows, bad = collect(a.island, every, league=not a.only_jobs, jobs=a.jobs or a.only_jobs)
-    marks = round_marks(rows) if real else {}
+    marks = unit_marks(rows) if real else {}
     if real:
         from yomi.db import get_blob
         rows = unsent(rows, marks, {I: get_blob(MARKS % I) or {} for I in marks})

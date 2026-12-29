@@ -63,11 +63,11 @@ def test_all_islands_go_once_a_week():
 
 def test_a_finished_round_goes_again_only_when_it_changed():
     row = lambda kind, r, w, I="D": dict(kind=kind, island=I, round=r, win_rate=w)
-    rows = [row("mix_opponent", 1, 0.5), row("mix_opponent", 1, 0.6), row("panel_part", 1, 0.7), row("mix", 1, 0.1)]; old = L.round_marks(rows)
+    rows = [row("mix_opponent", 1, 0.5), row("mix_opponent", 1, 0.6), row("panel_part", 1, 0.7), row("mix", 1, 0.1)]; old = {"D": {k: v for k, v in L.unit_marks(rows)["D"].items() if k != "mix 1"}}
     assert L.unsent(rows, old, {}) == rows   # an island that never sent its rounds
     assert L.unsent(rows, old, old) == [row("mix", 1, 0.1)]
     new = [row("mix_opponent", 1, 0.6), row("mix_opponent", 1, 0.5), row("panel_part", 1, 0.8), row("mix", 1, 0.1), row("mix_opponent", 2, 0.4), row("panel_part", 1, 0.7, "E")]   # rescored; a new round; another island
-    assert L.unsent(new, L.round_marks(new), old) == new[2:]
+    assert L.unsent(new, L.unit_marks(new), old) == new[2:]
 
 
 def test_a_send_for_one_island_keeps_what_the_others_have_sent():
@@ -76,13 +76,27 @@ def test_a_send_for_one_island_keeps_what_the_others_have_sent():
     u, w = [row("loop_main", 1, 0.6, "U"), row("char_round", 1, 0.5, "U")], [row("loop_main", 1, 0.6, "W"), row("gem_round", 1, 0.5, "W")]
     store = {}; real = db.get_blob, db.put_blob; db.get_blob, db.put_blob = store.get, store.__setitem__
     def send(rows):
-        marks = L.round_marks(rows); out = L.unsent(rows, marks, {I: store.get(L.MARKS % I) or {} for I in marks}); L.keep_marks(marks); return out
+        marks = L.unit_marks(rows); out = L.unsent(rows, marks, {I: store.get(L.MARKS % I) or {} for I in marks}); L.keep_marks(marks); return out
     try:
         assert send(u + w[:1]) == u + w[:1] and send(w + u[:1]) == w[1:], "each send holds one island's rounds and every island's loop_main"
         assert send(u + w[:1]) == [] and send(w + u[:1]) == [], "nothing changed, so nothing goes again"
         assert send([u[0], row("char_round", 1, 0.7, "U")] + w[:1]) == [row("char_round", 1, 0.7, "U")], "a changed round still does"
     finally:
         db.get_blob, db.put_blob = real
+
+
+def test_what_goes_together_when_something_changed():
+    f = lambda kind, w=0.5, **k: dict(kind=kind, **k, win_rate=w)
+    rows = [f("gen_score", generation=4, island="U", round=1), f("gen_score", generation=5, island="U", round=1), f("pair", island="U", opponent="W"), f("pair", island="U", opponent="X"),
+            f("loop_turn", island="U", turn=1, round=1), f("loop_turn", island="U", turn=2, round=1), f("loop_turn", island="W", turn=1, round=1), f("mix", island="U", round=1, owner="a"), f("mix", island="U", round=1, owner="b"),
+            f("job", job="1"), f("job", job="2"), f("settled", island="U"), f("settled", island="W"), f("score", island="U", round=1), f("score", island="U", round=2)]
+    old = L.unit_marks(rows); assert L.unsent(rows, old, old) == []
+    def goes(*at):
+        new = [dict(r, win_rate=0.6) if i in at else r for i, r in enumerate(rows)]; out = L.unsent(new, L.unit_marks(new), old); return [i for i, r in enumerate(new) if r in out]
+    assert goes(0) == [0] and goes(2) == [2] and goes(13) == [13], "a generation's round, an opponent, a round"
+    assert goes(5) == [4, 5] and goes(7) == [7, 8], "an island's whole set of turns, every owner of a round"
+    assert goes(9) == [9, 10] and goes(12) == [11, 12], "whole tables"
+    fewer = rows[:9] + rows[10:]; assert L.unsent(fewer, L.unit_marks(fewer), old) == [rows[10]], "a row that left its table: the rest goes again"
 
 
 def test_a_job_queued_again_leaves_the_queue():
