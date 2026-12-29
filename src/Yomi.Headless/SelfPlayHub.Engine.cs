@@ -4,21 +4,24 @@ using System.Runtime.InteropServices;
 namespace Yomi.Headless;
 
 /// <summary>
-/// Games of nets against nets played inside the hub by the compact engine, instead of in selfplay-serve processes (2026-12-29, speed). The engine is a DLL of its own,
+/// Games played inside the hub by the compact engine, instead of in selfplay-serve processes (2026-12-29, speed). The engine is a DLL of its own,
 /// never part of this repository; without it, or without YOMI_ENGINE=1, every game is played as before. It plays the same games: the same deals, moves offered, inputs and results
-/// for the same actions, in frames of the same rows in the same order. Games with the Hard AI in a seat stay with the worker processes. A turn over its budget is
-/// finished by the Hard AI here too: the game is played again in the old engine up to that move, which then chooses.
+/// for the same actions, in frames of the same rows in the same order. The Hard AI's moves (its seats, augmented starts, a turn over its budget) are made in the engine
+/// too, the same as the old engine's. Seats of other players (random, scripted) stay with the worker processes.
 ///   YOMI_ENGINE=1            on
 ///   YOMI_ENGINE_DLL=path     the engine (default: the path in data/engine/yomi2_engine.txt; a loaded DLL cannot be replaced, so a new one gets a new name and that file is changed)
 ///   YOMI_ENGINE_CHECK=200    one game in so many is played again by the old engine, and any difference stops this one (SelfPlayHub.EngineCheck.cs)
 ///   YOMI_ENGINE_K=256        games in flight per job of the engine; YOMI_ENGINE_GATHER=1: the share of its workers a batch waits for (within gather_ms)
-///   YOMI_ENGINE_PROCS=6      worker processes for the Hard AI's games, in jobs of YOMI_ENGINE_HARD_CHUNK=16 games
+///   YOMI_ENGINE_HARD=0       the Hard AI's seats and augmented starts stay with the worker processes
+///   YOMI_ENGINE_HARD_JOB=64  games with a Hard AI seat in one job of the engine (its moves take most of such a game's time, and a job is played by one thread)
+///   YOMI_ENGINE_PROCS=6      worker processes for the games that stay, in jobs of YOMI_ENGINE_HARD_CHUNK=16 games
 ///   YOMI_WORKER_CORES=1      (as for the processes, python/cpu_share.py) its threads keep off the last quarter of the hardware threads
 /// </summary>
 public static unsafe partial class SelfPlayHub
 {
     static int EnvInt(string name, int or) => int.TryParse(Environment.GetEnvironmentVariable(name), out var v) && v > 0 ? v : or;
-    static readonly int EngineK = EnvInt("YOMI_ENGINE_K", 256), EngineProcs = EnvInt("YOMI_ENGINE_PROCS", 6), EngineHardChunk = EnvInt("YOMI_ENGINE_HARD_CHUNK", 16);
+    static readonly int EngineK = EnvInt("YOMI_ENGINE_K", 256), EngineProcs = EnvInt("YOMI_ENGINE_PROCS", 6), EngineHardChunk = EnvInt("YOMI_ENGINE_HARD_CHUNK", 16), EngineHardJob = EnvInt("YOMI_ENGINE_HARD_JOB", 64);
+    static readonly bool EngineHard = Environment.GetEnvironmentVariable("YOMI_ENGINE_HARD") != "0";
     static readonly double EngineGather = double.TryParse(Environment.GetEnvironmentVariable("YOMI_ENGINE_GATHER"), System.Globalization.CultureInfo.InvariantCulture, out var eg) ? eg : 1;
 
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
@@ -40,12 +43,11 @@ public static unsafe partial class SelfPlayHub
 
     static class EngineLib
     {
-        const int Version = 1;
+        const int Version = 2;
         public static delegate* unmanaged<IntPtr> New;
-        public static delegate* unmanaged<IntPtr, int, int, int*, int, int, int, int, int> Start;
+        public static delegate* unmanaged<IntPtr, int, int, int*, int, int, int, int, int, int> Start;
         public static delegate* unmanaged<IntPtr, EngineFrame*, int> Next;
         public static delegate* unmanaged<IntPtr, int*, int, int> Act;
-        public static delegate* unmanaged<IntPtr, int, int> Rescue;
         static bool loaded, stopped; static string dll;
         /// <summary>Whether the next call's games may go to the engine.</summary>
         public static bool On => loaded && !Stopped;
@@ -83,10 +85,9 @@ public static unsafe partial class SelfPlayHub
                 IntPtr F(string name) => NativeLibrary.GetExport(lib, name);
                 int version = ((delegate* unmanaged<int>)F("y2_version"))(), nf = ((delegate* unmanaged<int>)F("y2_features"))(), na = ((delegate* unmanaged<int>)F("y2_actions"))();
                 if (version != Version || nf != NF || na != NA) throw new InvalidDataException($"version {version}, {nf} features, {na} actions; the hub has {Version}, {NF}, {NA}");
-                New = (delegate* unmanaged<IntPtr>)F("y2_new"); Start = (delegate* unmanaged<IntPtr, int, int, int*, int, int, int, int, int>)F("y2_start");
+                New = (delegate* unmanaged<IntPtr>)F("y2_new"); Start = (delegate* unmanaged<IntPtr, int, int, int*, int, int, int, int, int, int>)F("y2_start");
                 Next = (delegate* unmanaged<IntPtr, EngineFrame*, int>)F("y2_next"); Act = (delegate* unmanaged<IntPtr, int*, int, int>)F("y2_act");
-                Rescue = (delegate* unmanaged<IntPtr, int, int>)F("y2_rescue");
-                Engine.Init(Path.Combine(repoRoot, "dumps"));   // for the deals, and the Hard AI's rescues
+                Engine.Init(Path.Combine(repoRoot, "dumps"));   // for the deals
                 loaded = true;
                 if (!Stopped) Log($"compact engine on: {dll}");
             }
@@ -97,15 +98,11 @@ public static unsafe partial class SelfPlayHub
     /// <summary>A worker of the call that is no process: its reader thread plays the games between two frames.</summary>
     sealed class EngineWorker
     {
-        /// <summary>A game played along in the old engine, for the Hard AI.</summary>
-        sealed class Old { public YRulesGame G; public Random Rng; public int Played; public MatchSetup Setup; }
         static readonly object oldEngine = new();   // one thread at a time: the old engine keeps some state in statics
-        static readonly IAgent rescuer = Batch.AgentFor("builtin");
 
         readonly IntPtr batch = EngineLib.New();
         readonly Frame[] frames = [new(), new()]; int turn;   // the hub still records the last frame's rows while the next one is made
         readonly SemaphoreSlim ready = new(0);
-        readonly Dictionary<int, Old> olds = new();
         int[] actions = []; int nActions; bool waiting; volatile bool abort;
         Dictionary<string, string> opts; int seed0, budget;
         readonly Dictionary<int, EngineCheck.Game> watched = new();   // this job's games that the old engine plays again
@@ -116,15 +113,18 @@ public static unsafe partial class SelfPlayHub
             for (int i = 0; i < a.Length; i++) if (a[i].StartsWith("--")) opts[a[i][2..]] = i + 1 < a.Length && !a[i + 1].StartsWith("--") ? a[++i] : "true";
             int Get(string key, int or) => opts.TryGetValue(key, out var v) ? int.Parse(v) : or;
             int games = Get("games", 0); seed0 = Get("seed", 1); budget = Get("turn-budget", 200);
-            var s = new int[5 * Math.Max(1, games)];
+            double aug = double.Parse(opts.GetValueOrDefault("aug-frac", "0"), System.Globalization.CultureInfo.InvariantCulture); int augTurns = Get("aug-turns", 12);
+            int hard = 0; for (int i = 0; i < 2; i++) if (opts.GetValueOrDefault("agent" + i, "net") == "builtin") hard |= 1 << i;
+            var s = new int[6 * Math.Max(1, games)];
             for (int i = 0; i < games; i++)
             {
                 var m = Deal.SetupWith(seed0 + i, opts);
-                (s[5 * i], s[5 * i + 1], s[5 * i + 2], s[5 * i + 3], s[5 * i + 4]) = (m.Seed, (int)m.C0, (int)m.C1, (int)m.G0, (int)m.G1);
+                (s[6 * i], s[6 * i + 1], s[6 * i + 2], s[6 * i + 3], s[6 * i + 4]) = (m.Seed, (int)m.C0, (int)m.C1, (int)m.G0, (int)m.G1);
+                if (aug > 0) { var r = new Random(m.Seed ^ 0xA46); if (r.NextDouble() < aug) s[6 * i + 5] = 2 + r.Next(augTurns); }   // as SelfPlayServer.NewSlot
             }
-            olds.Clear(); waiting = false; abort = false; watched.Clear();
+            waiting = false; abort = false; watched.Clear();
             for (int i = 0; i < games; i++) if (EngineCheck.Picks(seed0 + i)) watched[i] = new() { Args = EngineCheck.One(args, seed0 + i), Seed = seed0 + i };
-            int ok; fixed (int* p = s) ok = EngineLib.Start(batch, Get("k", 64), games, p, Get("max-moves", 1000), budget, Get("max-toggles", 8), opts.ContainsKey("no-backout") ? 1 : 0);
+            int ok; fixed (int* p = s) ok = EngineLib.Start(batch, Get("k", 64), games, p, Get("max-moves", 1000), budget, Get("max-toggles", 8), opts.ContainsKey("no-backout") ? 1 : 0, hard);
             if (ok != 1) throw new InvalidDataException("the compact engine refused the job: " + args);
         }
 
@@ -146,7 +146,7 @@ public static unsafe partial class SelfPlayHub
                 fixed (int* p = actions) if (EngineLib.Act(batch, p, nActions) != 1) throw new InvalidDataException($"the compact engine did not take {nActions} actions");
             }
             EngineFrame e; int code;
-            while ((code = EngineLib.Next(batch, &e)) >= 2) { if (code == 2) Rescue(e); else Capped(e); }
+            while ((code = EngineLib.Next(batch, &e)) >= 2) { if (code == 2) Rescued(e); else Capped(e); }
             if (code < 0) throw new InvalidOperationException("the compact engine failed");
             if (code == 1 && (e.Illegal > 0 || e.Errors > 0)) Log($"compact engine: {e.Illegal} actions outside the legal set, {e.Errors} games ended by an error (job seed {seed0})");
             waiting = code == 0;
@@ -174,37 +174,10 @@ public static unsafe partial class SelfPlayHub
             return to;
         }
 
-        /// <summary>The old engine's copy of a game, played on to where the compact engine is.</summary>
-        Old Along(in EngineFrame e, int until, Action<int, Actions.Decision, string> see = null)
+        void Rescued(in EngineFrame e)
         {
-            if (!olds.TryGetValue(e.Index, out var o) || o.Played > until)
-            {
-                var m = Deal.SetupWith(seed0 + e.Index, opts);
-                olds[e.Index] = o = new Old { G = Match.Create(m), Rng = new Random(m.Seed ^ 0x5EED), Setup = m };
-            }
-            for (; o.Played < until; o.Played++)
-            {
-                var d = Actions.Legal(o.G); string m = d.Moves[e.History[o.Played]];
-                o.G.HandleMove(m, d.Actor, false, out _);
-                see?.Invoke(o.Played, d, m);
-            }
-            return o;
-        }
-
-        void Rescue(in EngineFrame e)
-        {
-            lock (oldEngine)
-            {
-                bool first = !olds.ContainsKey(e.Index);
-                var o = Along(e, e.Moves); var d = Actions.Legal(o.G); var s = o.Setup;
-                if (first) Console.Error.WriteLine($"capped turn budget: game {e.Index} seed {s.Seed} {s.C0}/{s.G0} vs {s.C1}/{s.G1}, turn {o.G.turnNumber} past {budget} moves (phase {d.Phase}): the builtin AI finishes the turn");
-                string m = rescuer.Choose(o.G, d, o.Rng);
-                int at = d.Moves.IndexOf(m);
-                if (at < 0 && Batch.IsLegal(d, m) && m != "timeout") at = d.Moves.FindIndex(x => x.Contains("click ") && x[..^1] == m[..^1]);   // the same card, another copy
-                if (at < 0) at = d.Moves.IndexOf("c_done");
-                if (at < 0) at = o.Rng.Next(d.Moves.Count);
-                if (EngineLib.Rescue(batch, at) != 1) throw new InvalidOperationException($"the engines disagree: seed {s.Seed}, move {e.Moves}, {d.Moves[at]} of {string.Join(",", d.Moves)}");
-            }
+            var s = Deal.SetupWith(seed0 + e.Index, opts);
+            Console.Error.WriteLine($"capped turn budget: game {e.Index} seed {s.Seed} {s.C0}/{s.G0} vs {s.C1}/{s.G1}, after {e.Moves} moves a turn past {budget}: the builtin AI finishes the turn");
         }
 
         /// <summary>The moves the net was offered (all but the back-outs kept from it; not the few dropped for leading nowhere).</summary>
@@ -219,17 +192,19 @@ public static unsafe partial class SelfPlayHub
         {
             lock (oldEngine)
             {
-                olds.Remove(e.Index); var last = new List<string>(); int from = e.Moves - 40, index = e.Index;
+                var s = Deal.SetupWith(seed0 + e.Index, opts); var last = new List<string>(); int i = 0;
                 try
                 {
-                    Old o = null;
-                    o = Along(e, e.Moves, (i, d, m) => { if (i >= from) last.Add($"capped   move {i} turn {olds[index].G.turnNumber} actor {d.Actor} phase {d.Phase} [{string.Join(",", Offered(d))}] -> {m}"); });
-                    var s = o.Setup;
-                    Console.Error.WriteLine($"capped game {e.Index} seed {s.Seed} {s.C0}/{s.G0} vs {s.C1}/{s.G1}: {e.Moves} moves, turn {o.G.turnNumber}, agents net/net; its last {last.Count} moves:");
+                    var g = Match.Create(s);
+                    for (; i < e.Moves; i++)
+                    {
+                        var d = Actions.Legal(g); string m = d.Moves[e.History[i]]; g.HandleMove(m, d.Actor, false, out _);
+                        if (i >= e.Moves - 40) last.Add($"capped   move {i} turn {g.turnNumber} actor {d.Actor} phase {d.Phase} [{string.Join(",", Offered(d))}] -> {m}");
+                    }
+                    Console.Error.WriteLine($"capped game {e.Index} seed {s.Seed} {s.C0}/{s.G0} vs {s.C1}/{s.G1}: {e.Moves} moves, turn {g.turnNumber}, agents {opts.GetValueOrDefault("agent0", "net")}/{opts.GetValueOrDefault("agent1", "net")}; its last {last.Count} moves:");
                     foreach (var l in last) Console.Error.WriteLine(l);
                 }
-                catch (Exception x) { Console.Error.WriteLine($"capped game {e.Index} seed {e.Seed}: {e.Moves} moves; not replayed ({x.Message})"); }
-                olds.Remove(e.Index);
+                catch (Exception x) { Console.Error.WriteLine($"capped game {e.Index} seed {e.Seed}: {e.Moves} moves; not replayed past move {i} ({x.Message})"); }
             }
         }
     }

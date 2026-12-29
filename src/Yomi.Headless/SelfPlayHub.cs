@@ -597,11 +597,18 @@ public static unsafe partial class SelfPlayHub
             return true;
         }
         // With the compact engine (SelfPlayHub.Engine.cs) every game of nets is in flight from the start, one job per spec (at most EngineK games at once), so a batch holds a decision of nearly every
-        // game and there are far fewer batches. Hard AI games go to EngineProcs worker processes in small jobs. Each net gets room for the games it is in, not for the whole batch.
+        // game and there are far fewer batches. Games with a Hard AI seat are split into jobs of EngineHardJob, but at most 8. The rest goes to EngineProcs worker processes in small jobs. Each net gets room for the games it is in, not for the whole batch.
         bool engine = EngineLib.On;
-        var specEng = specs.Select(sp => engine && !wprof && sp[0].GetString() == "net" && sp[1].GetString() == "net" && !(sp.GetArrayLength() > 7 && sp[6].GetDouble() > 0)).ToArray();
+        var specEng = specs.Select(sp => engine && !wprof && Inside(sp)).ToArray();
+        static bool Inside(JsonElement sp)
+        {
+            string a = sp[0].GetString(), b = sp[1].GetString(); bool hard = a == "builtin" || b == "builtin" || (sp.GetArrayLength() > 7 && sp[6].GetDouble() > 0);
+            return a is "net" or "builtin" && b is "net" or "builtin" && (a == "net" || b == "net") && (!hard || EngineHard);
+        }
+        bool specHard(int i) => specs[i][0].GetString() == "builtin" || specs[i][1].GetString() == "builtin";
         bool anyEng = specEng.Any(x => x);
-        int specRows(int i) => specEng[i] ? Math.Min(EngineK, specs[i][2].GetInt32()) : 0;
+        int specStep(int i) { int n = Math.Max(1, specs[i][2].GetInt32()); return specHard(i) ? Math.Min(n, Math.Max(EngineHardJob, (n + 7) / 8)) : n; }   // games in one job of the engine
+        int specRows(int i) { int n = specs[i][2].GetInt32(), step = specStep(i); return specEng[i] ? (n + step - 1) / step * Math.Min(EngineK, step) : 0; }
         static int Room(int n) => (n + 511) / 512 * 512;
         if (anyEng) maxRows = Room(Enumerable.Range(0, S).Sum(specRows) + (EngineProcs + remotes.Count(w => w.Host == null)) * k);
         var netRows = netKeys.Select((key, i) => !anyEng || i == 0 || modelNet.Contains(i) || i == swapNet || remotes.Count > 0 ? maxRows
@@ -628,7 +635,7 @@ public static unsafe partial class SelfPlayHub
             var per = new List<Queue<Job>>();
             for (int i = 0; i < S; i++)
             {
-                int n = specs[i][2].GetInt32(), step = specEng[i] ? Math.Max(1, n) : anyEng ? EngineHardChunk : chunk > 0 ? chunk : Math.Max(1, n);
+                int n = specs[i][2].GetInt32(), step = specEng[i] ? specStep(i) : anyEng ? EngineHardChunk : chunk > 0 ? chunk : Math.Max(1, n);
                 var qi = new Queue<Job>();
                 for (int o = 0; o < n; o += step) qi.Enqueue(new Job(i, o, Math.Min(step, n - o)));
                 per.Add(qi);

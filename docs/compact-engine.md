@@ -1,12 +1,14 @@
 # The compact rules engine in training
 
-Games of nets against nets can be played inside the hub by a second, faster rules engine, a DLL that is not part of this repository (it is derived from the game's rules: never commit, publish
-or package it). Games with the Hard AI stay with the worker processes. Off unless switched on. Copy of a real U round (job 1231r): iterations 22 % shorter.
+Games of nets against nets and against the Hard AI can be played inside the hub by a second, faster rules engine, a DLL that is not part of this repository (it is derived from the game's rules: never commit, publish
+or package it). It makes the Hard AI's moves too, the same as the old engine's (interface version 2; `YOMI_ENGINE_HARD=0` leaves those games with the worker processes). Off unless switched on. Copy of a real U round (job 1231r): iterations 22 % shorter.
 
 ## Before the first use
 
 - Publish a build of this repository that has `SelfPlayHub.EngineCheck.cs` (`python python/publish_engine.py`). Publishing changes nothing while the switch is off.
 - Copy the DLL to `data/engine/yomi2_engine-<commit>.dll` and write its full path into `data/engine/yomi2_engine.txt`. A loaded DLL cannot be replaced: a new version gets a new name and the text file is changed; hubs started after that use it.
+- The hub and the DLL must have the same interface version (`EngineLib.Version`, `VERSION` in the engine's ffi.rs), or the hub logs "compact engine off" and plays as before. Hub 0a6428a has version 1 (DLL 99cbd2c); hubs with
+  the Hard AI in the engine have version 2. So change `yomi2_engine.txt` at the same moment as the published build; a loop whose round is running keeps what it has loaded.
 - A supervisor started before this change does not know the switch `engine`; it must be restarted once.
 
 ## On

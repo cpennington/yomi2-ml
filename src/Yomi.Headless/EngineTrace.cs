@@ -10,17 +10,21 @@ namespace Yomi.Headless;
 ///     [--try 10]     at one decision in ten also every legal move, each on a copy of the game
 ///     [--change 20]  unusual positions: in one main phase in twenty life, meter, edge or cards are changed
 ///     [--stale 10]   at one decision in ten also moves that are not legal now: this decision's by the other player, the last decision's by both
+///     [--ai 1]       at one decision in this many also what the Hard AI would do
+///     [--hard 50]    in this percentage of the games both sides follow the Hard AI (with --ai 1), but for one move in ten
+///   enginetrace --cards  every card in the order of the card list, for the other engine's table
 ///     [--script f]   constructed positions instead of random games, see Script
 /// Frames: 'G' int seed, 4 bytes c0 g0 c1 g1 (the enums' numbers); 'M' bytes kind player a b (a change, see Change);
 /// 'D' byte actor (2: game over), then state, moves (one per line, with the net's action number) and the move made as
 /// int length + UTF-8, then int n, n ushort columns, n floats; 'T' int n, then n states after each legal move;
+/// 'A' text move, long the random state after it, then text: the AI's own description of its openers;
 /// 't' the same for the position just written without a move; 'W' int n, then n times byte player, byte list (0 this decision's moves, 1 the last one's), byte place, state after it.
 /// </summary>
 public static unsafe class EngineTrace
 {
     sealed class Play
     {
-        public int Seed, Steps, Net0, Net1; public Random Rng; public YRulesGame G; public Actions.Decision D; public bool Over; public Actions.Decision Last;
+        public int Seed, Steps, Net0, Net1; public bool Hard; public string Ai, AiWhy; public ulong AiRandom; public Random Rng; public YRulesGame G; public Actions.Decision D; public bool Over; public Actions.Decision Last;
         public readonly MemoryStream Out = new(); public BinaryWriter W;
         public readonly List<ushort> Idx = new(); public readonly List<float> Val = new();
         public int NetOf(int p) => p == 0 ? Net0 : Net1;
@@ -31,6 +35,8 @@ public static unsafe class EngineTrace
     public static int Run(IReadOnlyDictionary<string, string> opts, string repoRoot)
     {
         int games = int.Parse(opts.GetValueOrDefault("games", "100")), seed0 = int.Parse(opts.GetValueOrDefault("seed", "1"));
+        if (opts.ContainsKey("cards")) return Cards();
+        int ai = int.Parse(opts.GetValueOrDefault("ai", "0")), hard = int.Parse(opts.GetValueOrDefault("hard", "0")); if (ai > 0) FastAI.AITimer.Desc = true;
         int tryAll = int.Parse(opts.GetValueOrDefault("try", "0")), change = int.Parse(opts.GetValueOrDefault("change", "0")), stale = int.Parse(opts.GetValueOrDefault("stale", "0"));
         var chars = opts.GetValueOrDefault("chars", "Grave,Troq").Split(',').Select(x => Enum.Parse<YCharacter>(x, true)).ToArray();
         var gems = opts.GetValueOrDefault("gems", "Blue,Green").Split(',').Select(x => Enum.Parse<YGemColor>(x, true)).ToArray();
@@ -44,6 +50,7 @@ public static unsafe class EngineTrace
         {
             var p = new Play { Seed = seed, Rng = new Random(seed) }; var rng = p.Rng; p.W = new BinaryWriter(p.Out);
             int c0 = rng.Next(chars.Length), g0 = rng.Next(gems.Length), c1 = rng.Next(chars.Length), g1 = rng.Next(gems.Length);
+            p.Hard = hard > 0 && rng.Next(100) < hard;
             if (nets.Length > 0) { p.Net0 = rng.Next(nets.Length); p.Net1 = rng.Next(nets.Length); }
             return Deal(p, seed, chars[c0], gems[g0], chars[c1], gems[g1]);
         }
@@ -66,6 +73,14 @@ public static unsafe class EngineTrace
             p.D = Actions.Legal(g); p.Over = p.D == null || p.D.Moves.Count == 0 || p.Steps++ >= 3000;
             p.Idx.Clear(); p.Val.Clear();
             if (enc != null && p.D != null) { enc.Encode(g, p.D.Actor, p.D, x); Sparse.Append(x, p.Idx, p.Val); }
+            p.Ai = null; if (ai == 0 || p.D == null || p.D.Moves.Count == 0 || (!p.Hard && p.Rng.Next(ai) != 0)) return;
+            var a = new YRulesGame(g) { noiseSeed = g.noiseSeed }; a.players[p.D.Actor].lastAIDesc = "";
+            p.Ai = FastAI.OpenerAI.AIMove(a, p.D.Actor); p.AiRandom = a.randomGen._rng._state; p.AiWhy = a.players[p.D.Actor].lastAIDesc ?? "";
+        }
+        string Any(Play p)
+        {
+            if (p.Hard && p.Ai != null && p.Rng.Next(10) > 0 && Batch.IsLegal(p.D, p.Ai)) return p.Ai;
+            var pool = Pool(p); return pool[p.Rng.Next(pool.Count)];
         }
         void Write(Play p, string mv)
         {
@@ -73,6 +88,8 @@ public static unsafe class EngineTrace
             w.Write((byte)'D'); w.Write((byte)(d == null ? 2 : d.Actor));
             Text(w, State(p.G)); Text(w, d == null ? "" : string.Join('\n', d.Moves.Select(m => enc == null ? m : $"{m} #{enc.ActionOf(m)}"))); Text(w, mv);
             w.Write(p.Idx.Count); foreach (var c in p.Idx) w.Write(c); foreach (var v in p.Val) w.Write(v);
+            if (p.Ai == null) return;
+            w.Write((byte)'A'); Text(w, p.Ai); w.Write(p.AiRandom); Text(w, p.AiWhy);
         }
         void Move(Play p, string mv)
         {
@@ -201,7 +218,7 @@ public static unsafe class EngineTrace
             if (live.Count == 0) break;
             foreach (var p in live.Where(p => p.Over)) { Write(p, ""); p.W.Flush(); p.Out.WriteTo(output); }
             live.RemoveAll(p => p.Over);
-            if (nets.Length == 0) foreach (var p in live) { var pool = Pool(p); Move(p, pool[p.Rng.Next(pool.Count)]); }
+            if (nets.Length == 0) foreach (var p in live) Move(p, Any(p));
             else for (int k = 0; k < nets.Length; k++)
             {
                 var rows = live.Where(p => !p.Over && p.NetOf(p.D.Actor) == k && p.Steps > 0).ToList(); if (rows.Count == 0) continue;
@@ -215,6 +232,14 @@ public static unsafe class EngineTrace
                 for (int r = 0; r < rows.Count; r++) Move(rows[r], Draw(rows[r], o + (long)r * (nets[k].Actions + 1)));
             }
         }
+        return 0;
+    }
+
+    static int Cards()
+    {
+        void All(int row, IEnumerable<CardData> l) { foreach (var d in l) Console.WriteLine($"{row} {(int)d.rank} {(int)d.type} {d.amountInDeck} {d.speed} {(d.abilityTextPhrased[0] != "" ? 1 : 0)} {(int)d.fromCharacter} {(int)d.fromGemColor}"); }
+        for (int i = 0; i < 23; i++) if (CardData.definitions.TryGetValue((YCharacter)i, out var v)) All(i, v.Values);
+        for (int i = 0; i < 8; i++) if (CardData.definitionsGemCards.TryGetValue((YGemColor)i, out var v)) All(23 + i, v.Values);
         return 0;
     }
 

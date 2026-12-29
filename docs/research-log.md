@@ -2240,3 +2240,15 @@ Rule: it holds if all of that is in the log. Refuted if the run stops, a game di
 Result (2026-12-29, docs/results/2026-12-29-engine-rehearsal.md): the switch and the check work: engine on, 2,854 games played again without a difference, off by the file within an iteration or two, on to iteration 60 without an error. The time part of the rule is missed: play with the check on was 19 % shorter over calls 9 to 31 (31 % over calls 21 to 31), not 25 %. One game in 20 was checked here, one in 200 in the loops.
 
 Switched on for loop W from its next round (after W r26's exploiter turn 4): build 0a6428a published to all loops, `engine W` in data/full/SPEED. U and X follow if W's first round is normal: iterations at least 15 % shorter than W's last stage of the same kind, no difference found, KL, entropy and win rate against the Hard AI as in that stage, caps 0.
+
+## 2026-12-29: the compact rules engine plays the Hard AI too (speed test)
+Tags: speed; branch rust-engine/hard-ai (not merged), hub interface version 2; no loop changes
+
+Step 4 of the rebuilt rules engine. The Hard AI was rewritten in it and compared with the old one: 121,116 choices in 1,350 games with every character and gem, none different, the random numbers it draws and the odds it
+gives each opener included. The hub then no longer needs worker processes for games with the Hard AI in a seat, for augmented starts, or for finishing a turn over the budget. Checked without the GPU (python/hub_engine_same.py): the same
+games from the same seeds, row for row, in 1,024 games with augmented starts, 1,536 with the Hard AI in a seat, 896 mixed ones and 128 where every game had a turn over a budget of 6 moves.
+
+### Hypothesis for 1231u-engine-hard-ai
+The Hard AI's games (8 % of a play call) hold the call up while they are on worker processes. A copy of U round 62's main stage from its own start net, 100 iterations an arm, evaluated every 20: base, new, new, base. Both use the compact engine; base has YOMI_ENGINE_HARD=0.
+Prediction: play gets 5 to 20 % shorter. The mean iteration gets at most 5 % shorter, because the update is already the longer half with the engine on.
+Rule: it goes on if the mean iteration is not more than 1 % longer, decisions per iteration are within 2 %, KL, entropy and the win rate against the Hard AI are within 3 standard errors of the base arms, and the log has no engine error and no difference found by the check. Refuted as a speed gain if play is not shorter in both new arms; then it is still worth having for the processes it frees, if the rule holds.
