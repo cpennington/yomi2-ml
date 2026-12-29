@@ -140,9 +140,20 @@ def parse(argv=None):
     ap.add_argument("--char-exploiters", nargs="*", default=[], help="character names, or all: exploiters attack one of these at a time; none: the whole main")
     ap.add_argument("--together", type=int, default=0, help="with --char-exploiters: the main trains against this many of the row's exploiters at once, with --focus-share of its games; 0: off, drawn like any other")
     ap.add_argument("--focus-share", type=float, default=0.3, help="with --together: the part of the main's games they get, shared equally")
+    ap.add_argument("--peer-chars", action="store_true", help="the main plays the attacked character also against the other loops' single-character exploiters, not only against its own")
     ap.add_argument("--trainer", nargs=argparse.REMAINDER, default=[], help="everything after this goes to every stage (--hub, --workers, --precision, --oracle-from ...)")
     ap.add_argument("--out", required=True)
     return ap.parse_args(argv)
+
+
+def peer_chars(pool, out):
+    """{folder: character} of the pool's exploiters that another loop trained against a single character of its main, as that loop remembers them (its loop-chars state)."""
+    from yomi import db as yomidb
+    said = {}
+    for league in dict.fromkeys(os.path.dirname(folder(p)) for p in pool if is_exploiter(p)):
+        if league and league != os.path.relpath(out).replace("\\", "/"):
+            said.update((yomidb.load_exploit(yomidb.exploit_key(league, "loop-chars")).get("snaps") or {}))
+    return {folder(p): int(said[folder(p)]) for p in pool if folder(p) in said}
 
 
 def first_exploiter(a, r):
@@ -264,7 +275,8 @@ def main(argv=None):
         win = max(group.values()); print(f"round {r}: the main trains against {len(group)} at once, {a.focus_share:.0%} of its games: " + ", ".join(f"{names[char_of[folder(p)]]} {v:.3f}" for p, v in group.items()), flush=True)
     focus = [folder(p) + "/snapshot.pt" for p in group]
     log = L.RunLog(a.out, config=vars(a), game="full"); row = {}
-    pool = list(dict.fromkeys([a.init, *a.pool, *joined])); pool += [p for p in focus if folder(p) not in {folder(q) for q in pool if q.endswith("snapshot.pt")}]; fixed = [f"{p}={char_of[folder(p)]}" for p in pool if folder(p) in char_of]
+    pool = list(dict.fromkeys([a.init, *a.pool, *joined])); pool += [p for p in focus if folder(p) not in {folder(q) for q in pool if q.endswith("snapshot.pt")}]
+    own = {**(peer_chars(pool, a.out) if a.peer_chars else {}), **char_of}; fixed = [f"{p}={own[folder(p)]}" for p in pool if folder(p) in own]
     out = stage("reader-main"); pf = a.out.rstrip("/\\") + ".reader-args"
     extra = open(pf).read().split() if os.path.exists(pf) else ["--no-critic", "--dormant-every", "50"]
     L.run(["--init", a.init, *size, *extra, "--magnet", a.init, "--lr", str(a.lr), "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-uniform", "0",

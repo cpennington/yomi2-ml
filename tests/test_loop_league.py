@@ -301,6 +301,40 @@ def test_one_at_a_time_with_a_fixed_share(tmp_path):
         back()
 
 
+def test_other_loops_exploiters_meet_the_character_they_attacked(tmp_path):
+    lo = Loop(tmp_path, lambda p, t, c=None: 0.6)
+    lo.state["oth/loop-chars"] = {"snaps": {"oth/r02-reader-exploiter": 7.0, "oth/r09-reader-exploiter": 3.0}}
+    pool = [f"oth/r0{k}-reader-exploiter/snapshot.pt" for k in (1, 2)] + ["oth/r02-reader-main/best.pt"]
+    def own(extra):
+        lo.extra = [*extra]; real = LL.parse
+        LL.parse = lambda argv=None: (lambda a: (a.pool.extend(pool), a)[1])(real(argv))
+        try:
+            while True:
+                n, a = lo.turn(1)
+                if n.endswith("main"): return [x.replace("\\", "/") for x in a[a.index("--own-chars") + 1:a.index("--pool")]] if "--own-chars" in a else []
+        finally:
+            LL.parse = real
+    assert own([]) == [], "off: any character, as before"
+    lo.state.pop("isl/loop-turns"); assert own(["--peer-chars"]) == [pool[1] + "=7"], "only the exploiter that attacked one character, and no main"
+
+
+def test_the_switch_for_the_other_loops_characters():
+    import registry as R
+    from yomi import supervisor as S
+    keep = R.sealed_paths, R.guests, R.refresh; R.sealed_paths, R.guests, R.refresh = (lambda: set()), (lambda *a, **k: []), (lambda: None); R.use_fixture([], stages=[]); real = open
+    try:
+        for text, want in (("UWX", True), ("UW", False), (None, False)):
+            def fake(p, *a, **k):
+                import io
+                if str(p).endswith("/PEERCHARS"):
+                    if text is None: raise FileNotFoundError(p)
+                    return io.StringIO(text)
+                return real(p, *a, **k)
+            S.open = fake; a = LL.parse(S.Supervisor(dry=True).round_cmd("X", 1)[2:]); assert a.peer_chars == want and a.trainer[0] == "--hub", text
+    finally:
+        del S.open; R.sealed_paths, R.guests, R.refresh = keep; R.use_fixture(); R._cache["t"] = 0.0
+
+
 def test_the_switch_for_attacking_together():
     import registry as R
     from yomi import supervisor as S

@@ -286,8 +286,12 @@ class Supervisor:
             except OSError:
                 tg = []
             tg = ["--together", tg[1], "--focus-share", tg[2]] if tg and ce else []
+            try:   # 2026-12-29 (Cale): data/full/PEERCHARS names the loops ("UWX") whose main plays the attacked character also against the other loops' single-character exploiters
+                pc = ["--peer-chars"] if I in open(f"{F}/PEERCHARS").read() else []
+            except OSError:
+                pc = []
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
-                    *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), *tg, "--out", T,
+                    *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), *tg, *pc, "--out", T,
                     "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", str(registry.public_inputs(I, n)), "--belief-aux", "0.5"]
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"

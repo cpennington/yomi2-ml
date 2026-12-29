@@ -2193,3 +2193,14 @@ Cale: "I would expect that generic exploiter difficulty wouldn't move until we'v
 
 Evidence that the fixes last, from U's rankings of what general exploiters win against each character: Rook 1st at r12, then 18th (r19), 20th (r27), 22nd (r35); Onimaru 1st at r19, then 22nd and 19th; BalBasBeta 1st at r27, then 20th. The rankings are relative to the main itself, and the first three use four exploiters, r35 one.
 Until then a loop is judged by those rankings: the characters already attacked should stay in the lower half. U's next ranking, after the general exploiter of r59, is the first with eight of them.
+
+## 2026-12-29: the main plays the attacked character against the other loops' exploiters too (Cale)
+Tags: loops U, W, X; python/loop_league.py (--peer-chars), switch data/full/PEERCHARS ("UWX"), python/yomi/supervisor.py; switched on once X has finished its first group of four (the round is noted here)
+
+Cale: "When the mains are training against the single-character exploiters, does the main always play the character the exploiter was trained against?" Against the loop's own exploiters yes, also later when they are in the pool. Against those of the other two loops no: there the main was dealt any of the 22, so an exploiter trained against U's Gloria met X's Gloria in one game in 22. They won 0.23 to 0.44 of those games and so got few of them (0.3 to 1.3 % each). Now the main plays the attacked character against them as well, as the other loop's own state names it. Exploiters of a whole main are met as before. At the start this fixes the character for 13 exploiters in X, 13 in W and 7 or more in U.
+
+### Hypothesis for the attacked character against the other loops' exploiters
+1. In the first round with it these exploiters win at least 0.05 more on average than in the round before (the loops share weaknesses). If they do not, the finds of one loop say little about the others, and the change does not matter.
+2. Over the following five rounds of each main that win rate falls by at least 0.03 on average: the weakness is practised and closes without an exploiter of the loop's own.
+3. The sealed mean does not fall by more than 0.01.
+Side effects to keep in mind: a turn of the main ends early only when it holds every exploiter in its pool, so while one of these wins half or more, turns run the full 500 iterations (loop_main_open rises too); the iterations per character are then not comparable with before. The exploiters in focus keep their fixed share; the rest of the pool shares the remainder by difficulty, so these take games from the other old exploiters.
