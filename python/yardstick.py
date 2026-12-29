@@ -1,11 +1,12 @@
 """How exploitable is each loop, measured the same way every few rounds? (Cale, 2026-12-26: "My concern is that we just don't know if we're making progress")
 
   python python/yardstick.py tick [--dry]    queues a run on the Mac for every active loop whose newest main is EVERY rounds past its last measurement
-  python python/yardstick.py show            the measurements of every loop, and whether the last two moved
+  python python/yardstick.py show            the measurements of every loop, how much of the cast it has attacked and, once that is all of it, whether the last two moved
 
 A measurement: a copy of the loop's main trains ITERS iterations against that main (held fixed, six gems, seed 1). It starts at one half, so what it wins above
 that is a lower bound on what can be won against the net. The number is its mean win rate over the last WINDOW iterations. Two measurements in a row that are
-not at least NOISE lower than the one before: the rounds between did not help, and the method is changed instead of running more of them.
+not at least NOISE lower than the one before: the rounds between did not help, and the method is changed instead of running more of them. That is judged only
+once the loop has attacked every character: until then the copy still finds the characters that had no exploiter of their own (Cale, 2026-12-29).
 The runs go through python/mac_queue.py; `mac_queue.py collect` brings them back.
 """
 import os, re, sys
@@ -13,7 +14,7 @@ import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import registry as R
 
-EVERY, ITERS, WINDOW, NOISE = 15, 3000, 500, 0.01
+EVERY, ITERS, WINDOW, NOISE, CAST = 15, 3000, 500, 0.01, 22
 INPUTS = 2515   # the encoder's inputs with six gems; the columns after them are Orange and Diamond's
 
 
@@ -32,8 +33,15 @@ def due(measured, newest):
     return newest if not measured or newest - max(measured) >= EVERY else None
 
 
-def verdict(values):
-    """values: win rates in round order."""
+def covered(attacked):
+    """How many characters had an exploiter of their own; attacked: the loop's runs in order, -1 the whole main."""
+    return len({int(c) for c in attacked if c >= 0})
+
+
+def verdict(values, characters=CAST):
+    """values: win rates in round order. characters: how many of the cast the loop has attacked."""
+    if characters < CAST:
+        return f"{characters} of {CAST} characters attacked, not judged before all are"
     if len(values) < 3:
         return "too few measurements to judge"
     a, b, c = values[-3:]
@@ -63,6 +71,11 @@ def tick(dry=False):
             six_gem_copy(src, net); mac_queue.add(name(i, rnd), net, net, str(ITERS), "1")
 
 
+def attacks(island):
+    from yomi import db
+    return db.load_exploit(db.exploit_key(f"data/full/exab{island}", "loop-chars")).get("hist") or []
+
+
 def show():
     from exploit_curve import curve
     from yomi import db
@@ -73,7 +86,7 @@ def show():
         if v:
             by.setdefault(p[0], []).append((p[1], sum(v) / len(v)))
     for i, pts in sorted(by.items()):
-        pts.sort(); print(f"{i}: " + ", ".join(f"r{r} {v:.3f}" for r, v in pts) + "; " + verdict([v for _, v in pts]))
+        pts.sort(); print(f"{i}: " + ", ".join(f"r{r} {v:.3f}" for r, v in pts) + "; " + verdict([v for _, v in pts], covered(attacks(i))))
     if not by:
         print("no measurements in the database yet")
 

@@ -19,3 +19,10 @@ def test_two_measurements_without_a_drop_mean_change():
     import yardstick as Y
     assert "too few" in Y.verdict([0.55, 0.55])
     assert "NO PROGRESS" in Y.verdict([0.58, 0.55, 0.545, 0.55]) and "harder" in Y.verdict([0.55, 0.55, 0.53]) and "harder" in Y.verdict([0.57, 0.54, 0.54])
+
+
+def test_not_judged_before_the_whole_cast_was_attacked():
+    import yardstick as Y
+    assert Y.covered([4.0, -1.0, 11.0, 4.0]) == 2 and Y.covered([]) == 0
+    flat = [0.55, 0.55, 0.55]
+    assert "8 of 22" in Y.verdict(flat, 8) and "NO PROGRESS" not in Y.verdict(flat, 21) and "NO PROGRESS" in Y.verdict(flat, Y.CAST)

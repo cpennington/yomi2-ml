@@ -2185,3 +2185,11 @@ Third reading (2026-12-29, W rounds 19 to 22): the whole run against Grave went 
 Tags: python/one_copy.py, tests/test_one_copy.py, loop_league.py, league_two_pop.py, shared_exploiter.py, full_stream.py (save_policy); all islands; what is trained does not change
 
 D: filled up at 20:47 (a game was installed) and the supervisor stopped below 10 GB. Cale: "Yes, let's consolidate the files. But can we just name them so that we don't duplicate them in the first place?" Each name says what a net is for: best is what the island carries on with, ema the weight average, last the end of the training, snapshot what joins the pool. In the loops best is always the average and a snapshot always the end, so they were copies. Now the second name is a hard link to the same file. The 785 copies in finished stages were compared byte by byte and linked: 15.7 GB. The trainer writes each net to a new file and then renames it, so that it never writes into a file that another name shares.
+
+## 2026-12-29: the exploitability number judges a loop only after the whole cast (Cale)
+Tags: python/yardstick.py, tests/test_yardstick.py; loops U, W, X; no change to training
+
+Cale: "I would expect that generic exploiter difficulty wouldn't move until we've done character specific exploiters across the whole cast. The Mac is measuring general exploitability, which we haven't been training directly". Agreed: the measurements go on every 15 rounds, but two in a row without a drop no longer mean a change of method until a loop has attacked all 22 characters. U was at 6 of 22 when r46 was measured (0.548, as at r40); now U has beaten 8, W 4, X 1.
+
+Evidence that the fixes last, from U's rankings of what general exploiters win against each character: Rook 1st at r12, then 18th (r19), 20th (r27), 22nd (r35); Onimaru 1st at r19, then 22nd and 19th; BalBasBeta 1st at r27, then 20th. The rankings are relative to the main itself, and the first three use four exploiters, r35 one.
+Until then a loop is judged by those rankings: the characters already attacked should stay in the lower half. U's next ranking, after the general exploiter of r59, is the first with eight of them.
