@@ -74,6 +74,12 @@ def levelled(rates, rule=LEVEL):
     return len(rates) >= most or len(rates) > turns and rates[-1] - rates[-1 - turns] < gain
 
 
+def char_rule(turn_iters, char_turn_iters=0):
+    """CHAR_LEVEL for turns of char_turn_iters iterations (0: turn_iters): the most turns of a run are as many iterations as with turns of turn_iters, 10 of 200 for 4 of 500 (2026-12-30, Cale). Pure."""
+    turns, gain, most = CHAR_LEVEL
+    return turns, gain, max(most, round(most * turn_iters / (char_turn_iters or turn_iters)))
+
+
 def exploiter_verdict(it, evals, goal, least=MIN, last=LAST):
     """"goal", "stuck" or None. evals: [(iteration, win rate against the main)], the start's own eval included. Pure."""
     v = [r for _, r in evals[-last:]]

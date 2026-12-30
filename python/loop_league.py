@@ -19,7 +19,7 @@ has levelled off (loop_rule.levelled, looser for a single character; Cale, 2026-
 has not handed over yet won after each turn of its run; cont: the last exploiter of the whole main).
 With --together N (2026-12-28, Cale; 1: one at a time, but with the fixed share) the main waits until N exploiters of the row have levelled off, each on a character of its own, and then trains against all of them at once: they share --focus-share
 of its games equally. After each of its turns they are all measured; the main goes on while any wins half or more. "<island>/loop-group": snaps {exploiter: its win rate}, hist [1] once the main trains.
-With --char-turn-iters N (2026-12-30, Cale) a turn of a single-character exploiter is N iterations long; the rule for levelling off stays, so its whole run is shorter too. All other turns keep --turn-iters.
+With --char-turn-iters N (2026-12-30, Cale) a turn of a single-character exploiter is N iterations long; the rule for levelling off stays, so its whole run is shorter too; its most turns are as many iterations as before (loop_rule.char_rule). All other turns keep --turn-iters.
 The state between turns is the row "<island>/loop-turns" of the exploiters' state table: cont (the current exploiter), win_rate (its last measured rate), hist (the rates since this side took over),
 gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (starts used).
 
@@ -204,7 +204,7 @@ def main(argv=None):
     general = general if general and os.path.exists(general) else ""
     gkey = yomidb.exploit_key(a.out, "loop-group"); gs = yomidb.load_exploit(gkey); several = a.together > 0 and bool(a.char_exploiters)
     group, closed = ({p: v for p, v in (gs.get("snaps") or {}).items() if os.path.exists(p)}, bool(gs.get("hist"))) if several else ({}, False)   # the exploiters attacked together; closed: the main trains against them
-    max_turns = max(MAX_TURNS, a.together * loop_rule.CHAR_LEVEL[2]) if several else MAX_TURNS
+    char_rule = loop_rule.char_rule(a.turn_iters, a.char_turn_iters); max_turns = max(MAX_TURNS, (a.together if several else 1) * char_rule[2])
     names = char_names() if a.char_exploiters else []; chars = list(range(len(names))) if a.char_exploiters == ["all"] else [names.index(c) for c in a.char_exploiters]
     joined = [p for p in (os.path.join(stage(ex_name(k)), "snapshot.pt") for k in range(1, turns + 1)) if os.path.exists(p)]
     save = lambda **k: yomidb.save_exploit(key, {"cont": cur, "win_rate": win, "hist": hist[-12:], "gen": gen, "chunks": turns, "round": r, "snaps": used, **k})
@@ -253,7 +253,7 @@ def main(argv=None):
         if char is not None:
             char_of[folder(cur)] = char
         level = level + [win] if chars else []
-        if win >= loop_rule.GOAL and loop_rule.levelled(level, loop_rule.LEVEL if char is None else loop_rule.CHAR_LEVEL) or turns + 1 >= max_turns:
+        if win >= loop_rule.GOAL and loop_rule.levelled(level, loop_rule.LEVEL if char is None else char_rule) or turns + 1 >= max_turns:
             level = []
         if attacked:
             yomidb.save_exploit(ckey, {"cont": cur if char is None else general, "snaps": char_of, "hist": attacked[-30:], "hists": {"queue": row_left, "level": level, "random": drawn[-30:]}})
