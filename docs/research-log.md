@@ -2413,6 +2413,10 @@ Copies of U round 80's main and fourth exploiter turn, 60 iterations an arm, two
 Prediction: the ledger takes 0.15 to 0.25 s in base and under 0.02 s in new; new's plain iterations are at least 8 % shorter on both copies. keep saves another 1 to 3 %, with GPU memory at most 9 GB.
 Rule: new goes to all loops if both arms are shorter than both base arms on both copies and KL and entropy stay within the spread of the base arms. keep goes on if its mean is at least 1 % below new on both copies and memory stays under 9 GB. The clocks decide what is looked at next.
 
+### Result of 1234a-loop-parts (docs/results/2026-12-30-loop-profile.md)
+The ledger took 0.24 s (exploiter) and 0.27 s (main) of an iteration and takes 0.02 s with the change; plain iterations are 13 % shorter on both copies, 10 % in the undisturbed second arms. keep saves nothing more and stays out.
+The KL part of the rule was not met as written: the exploiter's KL was 0.0366 and 0.0371 against 0.0352 and 0.0356. The change cannot reach the training (rows and all random states the same after old and new), so it goes to all loops on that check; the first turns' KL is looked at beside earlier turns.
+
 ## 2026-12-30: the evaluations between rounds on the compact engine (job 1234b-eval-engine)
 Tags: python/hub_eval.py compact_engine(), YOMI_EVAL_ENGINE; the line "evals" in data/full/SPEED; off until the job is read; no change to training
 
