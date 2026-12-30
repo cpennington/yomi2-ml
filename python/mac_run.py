@@ -223,12 +223,12 @@ def progress(lines, total, now):
 
 
 def bar(done, total, ready, now, width=24):
-    """[#####-------]  52 %, 1569 of 3000, about 2 h 10 min left, ready 17:45. Pure."""
-    part = min(done / max(total, 1), 1); n = int(part * width); text = f"[{'#' * n}{'-' * (width - n)}] {int(100 * part):3d} %, iter {done} of {total}"
+    """[#####-------]  52 %, 1569/3000, 2 h 10 min left, ready 17:45. Pure."""
+    part = min(done / max(total, 1), 1); n = int(part * width); text = f"[{'#' * n}{'-' * (width - n)}] {int(100 * part):3d} %, {done}/{total}"
     if ready is None:
         return text
     left = max(int((ready - now) / 60 + 0.5), 1); day = "" if time.localtime(ready)[:3] == time.localtime(now)[:3] else time.strftime("%a ", time.localtime(ready))
-    return f"{text}, about {f'{left // 60} h ' if left >= 60 else ''}{left % 60} min left, ready {day}{time.strftime('%H:%M', time.localtime(ready))}"
+    return f"{text}, {f'{left // 60} h ' if left >= 60 else ''}{left % 60} min left, ready {day}{time.strftime('%H:%M', time.localtime(ready))}"
 
 
 def stop(p):
@@ -261,7 +261,7 @@ def run_job(job, workers, precision, end, a, test):
                     if look:
                         line = f"{job['name']}: running for {int((now - began) / 60)} min (these take minutes)"
                     else:
-                        n, ready = progress(last, job["iters"], now); line = f"{job['name']} " + bar(n, job["iters"], None if why else ready, now) + (f", waiting: {why}" if why else "")
+                        n, ready = progress(last, job["iters"], now); line = f"{job['name']} " + bar(n, job["iters"], None if why else ready, now, 12) + (f", waiting: {why}" if why else "")
                     if now - shown > 300 or why != was:
                         shown, was = now, why
                         print(f"{time.strftime('%H:%M')} {last[-1][:150] if last else 'starting'}", flush=True)

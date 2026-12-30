@@ -258,5 +258,5 @@ def test_the_progress_line_counts_only_training_time():
     assert M.progress(["iter 0: win rate 0.5"], 3000, now) == (0, None) and M.progress([it(1, 9), it(2, 15)], 3000, now) == (2, None)
     log = [it(i, 6 * i) for i in range(1, 201)] + [it(i, 6 * i + 4000) for i in range(201, 301)] + [it(i, 6 * (i - 290)) for i in range(291, 1501)]   # a long wait, then a start from a checkpoint
     assert M.progress(log[:250], 3000, now) == (250, now + 6 * 2750) and M.progress(log, 3000, now) == (1500, now + 9000)
-    assert M.bar(1500, 3000, now + 9000, now, 10) == "[#####-----]  50 %, iter 1500 of 3000, about 2 h 30 min left, ready 16:30"
-    assert M.bar(0, 3000, None, now, 4) == "[----]   0 %, iter 0 of 3000" and "ready Thu 01:00" in M.bar(1, 3, now + 39600, now) and M.bar(3, 3, now, now, 4).startswith("[####] 100 %")
+    assert M.bar(1500, 3000, now + 9000, now, 10) == "[#####-----]  50 %, 1500/3000, 2 h 30 min left, ready 16:30"
+    assert M.bar(0, 3000, None, now, 4) == "[----]   0 %, 0/3000" and "ready Thu 01:00" in M.bar(1, 3, now + 39600, now) and M.bar(3, 3, now, now, 4).startswith("[####] 100 %")
