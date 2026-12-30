@@ -561,7 +561,8 @@ class Trainer:
         if os.environ.get("YOMI_HUB_INPROC") == "1" and not capture_lock.shared():
             print("step graph: off, the hub in this process has no recording lock (an older engine)", flush=True); return None
         from graph_step import GraphStep
-        return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev, critic=self.critic, opt_c=self.opt_c)
+        return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev, critic=self.critic, opt_c=self.opt_c,
+                         live=os.environ.get("YOMI_LIVE_COLUMNS") == "1")
 
     def aux_loss(self):
         a = self.a

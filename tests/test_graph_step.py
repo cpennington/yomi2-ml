@@ -19,14 +19,14 @@ def sparse(x):
     return ptr, at[:, 1].int(), x[at[:, 0], at[:, 1]].half()
 
 
-def update(graph, batch=128, guesser=True, room=None, critic=False):
+def update(graph, batch=128, guesser=True, room=None, critic=False, live=False):
     from hub import densify
     x, m, a, lp, g = rows(); fs = sparse(x); stats = [0.0, 0.0, 0.0]; adv = g.flip(0)
     torch.manual_seed(2); net = Net(NF, NA, 32, 2); net.bel = nn.Linear(32, NR); opt = torch.optim.Adam(net.parameters(), lr=1e-3)
     c = Net(NF, NA, 32, 2) if critic else None; opt_c = torch.optim.Adam(c.parameters(), lr=2e-3) if critic else None
     ac = autocast(CPU, "fp32"); step = None
     if graph:
-        step = GraphStep(net, opt, batch=batch, clip=0.2, alpha=0.5, value_coef=0.5, max_grad_norm=1.0, ac=ac, hide_from=ORC, dev=CPU, critic=c, opt_c=opt_c, capture=False)
+        step = GraphStep(net, opt, batch=batch, clip=0.2, alpha=0.5, value_coef=0.5, max_grad_norm=1.0, ac=ac, hide_from=ORC, dev=CPU, critic=c, opt_c=opt_c, live=live, capture=False)
         if room is not None:
             begin = step.start
             def start(*k): begin(*k); step.need = room
@@ -63,6 +63,17 @@ def test_the_exploiters_step_with_a_critic():
         plain = update(False, guesser=guesser)
         assert any((a[0][k] != plain[0][k]).any() for k in plain[0]) is False, "the critic does not touch the policy"
         assert (a[0]["critic.v.weight"] - b[0]["critic.v.weight"]).abs().max() < 2e-5
+
+
+def test_only_the_used_columns():
+    from hub import live_columns
+    for critic in (False, True):
+        a, b = update(False, critic=critic, live=False), update(True, critic=critic, live=True)
+        near(a, b); assert b[3].live and b[3].steps == 2 * 2 * (N // 128) - 1
+    y = torch.zeros(5, 40); y[1, 9] = 1; y[2, 30] = 2; p, h = live_columns(sparse(y), 40, 2, 20)
+    assert p.tolist() == [0, 1, 9] and h.tolist() == [30]
+    step = b[3]; step.nf, step.hide, step.widths, step.columns = 40, 20, [6, 4], None; step._place((p, h))
+    assert step.columns.tolist() == [0, 1, 9, 2, 3, 4, 30, 20, 21, 22] and step.place[9] == 2 and step.place[30] == 6 and step.place[25] == 10
 
 
 def test_minibatches_with_too_many_hands_take_the_usual_step():

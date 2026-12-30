@@ -9,20 +9,26 @@ exploiters, the separate critic's step before it (2026-12-28).
 ppo_update runs everything else as before: other set-ups, an epoch's last smaller minibatch, and a minibatch with more hands to guess than there is room for.
 
 The guesser's rows differ in number from minibatch to minibatch, and a graph has fixed shapes, so they are padded with rows without hidden cards, whose loss and gradient are zero. That is
-the only difference in the arithmetic, and it changes no more than rounding."""
+the only difference in the arithmetic, and it changes no more than rounding.
+
+live (YOMI_LIVE_COLUMNS=1, 2026-12-30): an update's rows use about 1,500 of the 2,795 input columns; the rest are zero in every row, so they add nothing to the first layer and get no
+gradient. The step then works on the used columns only: their weights are taken out, and their gradient goes back to its place in the full matrix, which the optimizer steps as before."""
 import torch
 import torch.nn.functional as F
 
 import capture_lock
+from hub import densify_into, live_columns
 
 
 class GraphStep:
     """run(i) takes one step on rows i (True), or returns False if the caller must take it. start(...) once an update, finish() after it."""
 
-    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, critic=None, opt_c=None, capture=True):
+    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, critic=None, opt_c=None, live=False, capture=True):
         self.critic, self.opts = critic, [opt] if critic is None else [opt_c, opt]
         self.net, self.opt, self.batch, self.ac, self.dev, self.hide = net, opt, batch, ac, dev, hide_from
         self.clip, self.alpha, self.value_coef, self.max_norm = clip, alpha, value_coef, max_grad_norm
+        self.live = live and type(net.body[0]).__name__ == "PadLinear" and not hasattr(net, "act") and hide_from > 0   # the move head reads x's columns by number
+        self.widths = None       # live: how many public and hidden columns the recording has room for
         self.capture = capture   # False: runs the same step without a graph (the CPU tests)
         self.graph, self.room, self.lrs, self.hidden = None, 0, None, None
         self.recorded = self.steps = 0
@@ -41,9 +47,34 @@ class GraphStep:
             need = min(self.batch, (int(share * self.batch + 6 * (share * self.batch) ** 0.5) + 256) // 256 * 256)   # six standard deviations of a random minibatch's count
         if self.graph is not None and (need > self.room or (aux is None) != (self.hidden is None) or self.lrs != self._lrs()):
             with capture_lock.held(): self.graph = None   # recorded again; dropping the old one gives its memory back
+        if self.live:
+            ad = getattr(self.net, "ad", None)   # the adapters read who plays whom from the first columns
+            parts = live_columns(self.features, self.nf, 2 * ad.nc + 2 * ad.ng if ad is not None else 0, self.hide)
+            limits = (self.hide, self.nf - self.hide)
+            if self.critic is None: parts, limits = parts[:1], limits[:1]   # the policy never sees the hidden ones
+            if self.graph is not None and any(len(p) > w for p, w in zip(parts, self.widths)):
+                with capture_lock.held(): self.graph = None
+            if self.graph is None:
+                self.widths = [min(n, (len(p) + 127) // 64 * 64) for p, n in zip(parts, limits)]
+                self.columns = None
+            self._place(parts)
         self.need = need
         if self.graph is not None:
             self.sums.zero_(); self.guess_sums.zero_()
+
+    def _place(self, parts):
+        """Fills the recording's column list: each part's used columns, then unused ones of the same part up to its width."""
+        used = torch.zeros(self.nf, dtype=torch.bool, device=self.dev)
+        for p in parts: used[p] = True
+        free = (~used).nonzero().squeeze(1); out = []
+        for k, (p, w) in enumerate(zip(parts, self.widths)):
+            spare = free[free < self.hide] if k == 0 else free[free >= self.hide]
+            out += [p, spare[:w - len(p)]]
+        columns = torch.cat(out); k = len(columns)
+        if self.columns is None: self.columns = columns
+        else: self.columns.copy_(columns)
+        self.place = torch.full((self.nf,), k, dtype=torch.long, device=self.dev)   # the others: a column past the end, which nothing reads
+        self.place[columns] = torch.arange(k, device=self.dev)
 
     def _lrs(self):
         return [g["lr"] for o in self.opts for g in o.param_groups]
@@ -58,7 +89,7 @@ class GraphStep:
     def _record(self):
         n, nf, dev, s = self.batch, self.nf, self.dev, self.src
         self.room = self.need
-        self.x = torch.zeros(n, nf, device=dev)
+        self.x = torch.zeros(n, sum(self.widths) + 64 if self.live else nf, device=dev)
         self.into = {k: torch.zeros((n, *t.shape[1:]), dtype=t.dtype, device=dev) for k, t in s.items()}
         self.hidden = None
         if self.aux is not None:
@@ -86,20 +117,31 @@ class GraphStep:
         self.graph = graph.replay; self.recorded += 1
 
     def _step(self):
+        if not self.live:
+            return self._take(self.x, self.x)
+        first = [self.net.body[0]] + ([self.critic.body[0]] if self.critic is not None else []); w = self.widths[0]
+        try:
+            first[0].live = self.columns[:w]
+            if self.critic is not None: first[1].live = self.columns
+            self._take(self.x[:, :w], self.x[:, :len(self.columns)])
+        finally:
+            for f in first: f.live = None
+
+    def _take(self, x, x_critic):
         """ppo_update's step on the fixed inputs, term by term in the same order."""
         t = self.into
         if not self.capture:
             for o in self.opts: o.zero_grad()
         if self.critic is not None:   # it sees the hidden columns, the policy after it does not
             with self.ac(critic=True):
-                value = self.critic(self.x, t["m"])[1]; lc = F.mse_loss(value.float(), t["g"])
+                value = self.critic(x_critic, t["m"])[1]; lc = F.mse_loss(value.float(), t["g"])
             lc.backward()
             torch.nn.utils.clip_grad_norm_(self.critic.parameters(), self.max_norm)
             self.opts[0].step()
-            if self.hide:
+            if self.hide and not self.live:
                 with torch.no_grad(): self.x[:, self.hide:] = 0
         with self.ac():
-            logits, v = self.net(self.x, t["m"])
+            logits, v = self.net(x, t["m"])
             lb = 0.0
             if self.hidden is not None:
                 z = self.net.bel(self.net.last_h[self.pos]).float()
@@ -131,8 +173,7 @@ class GraphStep:
             at = aux.at[i]; pos = (at >= 0).nonzero().squeeze(1); k = len(pos)
             if k > (self.need if self.graph is None else self.room): return False
         if self.graph is None: self._record()
-        from hub import densify_into
-        densify_into(self.features, i, self.x, self.hide if self.critic is None else 0)
+        densify_into(self.features, i, self.x, *((0, self.place) if self.live else (self.hide if self.critic is None else 0,)))
         for name, t in self.src.items(): torch.index_select(t, 0, i, out=self.into[name])
         if aux is not None:
             place = at[pos]

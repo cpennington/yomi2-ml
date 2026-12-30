@@ -33,8 +33,13 @@ class PadLinear(nn.Linear):
     """nn.Linear whose matmul runs with the input width padded with zeros to a multiple of 8. The same parameters and
     state dict; only the GEMM changes: cuBLAS has no fast bf16/TF32 kernel for an odd K (the encoder's 2,789 features
     fall back to 2-byte-aligned kernels), and K = 2,792 runs the first layer's forward and backward about 1.7x faster
-    (2026-12-15). The products are the same; the sums may round differently in the last bit."""
+    (2026-12-15). The products are the same; the sums may round differently in the last bit.
+    live (graph_step.GraphStep): column numbers; x then holds only those columns, in that order, the others being zero in every row."""
+    live = None
+
     def forward(self, x):
+        if self.live is not None:
+            return F.linear(x, self.weight.index_select(1, self.live), self.bias)
         p = -self.in_features % 8
         if p == 0 or os.environ.get("YOMI_NO_PAD") == "1":
             return super().forward(x)

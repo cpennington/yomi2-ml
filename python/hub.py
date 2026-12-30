@@ -285,8 +285,18 @@ def densify(fs, i, nf):
     return x
 
 
-def densify_into(fs, i, x, hide=0):
-    """densify(fs, i, x's width) into x; the columns from hide on stay zero (0: none)."""
+def live_columns(fs, nf, first, hide):
+    """The columns below hide, and those from hide on, that are not zero in every row of the sparse rows fs; the first ones always count. Two sorted index tensors."""
+    import torch
+    used = torch.zeros(nf, dtype=torch.bool, device=fs[1].device); used[:first] = True
+    for c in fs[1].split(1 << 22):   # in parts: an index takes 8 bytes a value
+        used[c.long()] = True
+    live = used.nonzero().squeeze(1)
+    return live[live < hide], live[live >= hide]
+
+
+def densify_into(fs, i, x, hide=0, place=None):
+    """densify(fs, i, x's width) into x; the columns from hide on stay zero (0: none). place: where each column goes in x instead of its own number."""
     import torch
     rowptr, col, val = fs
     start = rowptr[i]; cnt = rowptr[i + 1] - start
@@ -296,7 +306,8 @@ def densify_into(fs, i, x, hide=0):
         r = torch.repeat_interleave(torch.arange(len(i), device=val.device), cnt, output_size=tot)
         first = torch.cumsum(cnt, 0) - cnt
         src = torch.arange(tot, device=val.device) - first[r] + start[r]
-        x[r, col[src].long()] = val[src].float()
+        c = col[src].long()
+        x[r, c if place is None else place[c]] = val[src].float()
         if hide:
             x[:, hide:] = 0
 

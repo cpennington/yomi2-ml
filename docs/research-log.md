@@ -2275,3 +2275,23 @@ Sealed panel member F-r18 was saturated: the 3 best islands' newest nets beat it
 Tags: islands U, W, X; hub 015bc35, rules engine 1d6bfe4 (interface version 2); data/full/SPEED `engine UWX`; what is trained does not change
 
 W's rounds since 2026-12-29 met the condition for U and X. Its main turns took 1.42 to 1.50 s an iteration (r27 to r33) against 2.17 and 2.21 s (r23, r25), a third less; its exploiter turns 1.41 s against 1.91 s. In the finished stages looked at some 5,000 games each were played again by the old engine without a difference, caps and crashes 0, and the win rate against the Hard AI is in the old range. KL is not a clean comparison, since each round has other opponents (0.012 to 0.018, before 0.014 to 0.015). 1231u held its rule as well, so version 2 goes live for all three at once. To watch in the first rounds: the win rate against the Hard AI (0.004 lower in 1231u).
+
+## 2026-12-30: a shorter update: the recorded step again, and without the unused input columns (speed test)
+Tags: speed; branch speed/critic-graph-2 (YOMI_STEP_GRAPH, YOMI_LIVE_COLUMNS; `graph`, `exgraph` and `live` in data/full/SPEED), not merged; no loop changes
+
+With the compact rules engine the update sets the pace again: W's mains play for 1.1 s and update for 1.2 s, its exploiters 0.5 and 0.9 s. The recorded step (1229h, 1230a) made the update a third shorter in the copies of 2026-12-27 and 28, but play was the limit
+then (1229i, 1229k) or got slower beside it (1230b). Play now takes a third less time and no worker processes. New: about 1,450 of the 2,795 input columns are used by any row of a minibatch (18,000 rows of 448 games). The others are zero in every row, add
+nothing and get no gradient, yet the first layer multiplies them; it is nearly half of the net's matrix work. With `live` the recorded step works on the used columns only, so it takes less work on the GPU and not only fewer launches.
+
+### Hypothesis for 1232a-live-check
+Real rows of U round 78's main and U round 75's second exploiter, on the GPU alone: the recorded step and the recorded step with `live` change the weights like today's step, off by at most 1.5 times what another order of the rows within each minibatch does, policy and critic.
+Prediction: both pass; a replayed step is at least 15 % shorter with `live`. If one fails, 1232b and 1232c do not run.
+
+### Hypothesis for 1232b-update-main
+A copy of U round 78's main stage, 100 iterations an arm, evaluated every 20: base, graph, live, live, graph, base. "live" is graph plus `live`; the compact engine, version 2, in all.
+Prediction: the update falls from about 1.55 s to 1.1 s with graph and to 1.0 s with live, and the mean iteration gets at least 10 % shorter with live.
+Rule: a setting goes to a live round if its mean iteration is at least 3 % shorter, both its arms beat both base arms, and KL, entropy and evaluations look like the base arms'. Live is taken over graph only if it is also shorter than graph. Refuted if neither is 3 % shorter.
+
+### Hypothesis for 1232c-update-exploiter
+The same on a copy of U round 75's second exploiter, whose critic's step is in the recording: base, live, live, base. The update is far longer than play here, so more should reach the iteration.
+Prediction: the mean iteration at least 15 % shorter. The rule of 1232b; judged by itself, as mains and exploiters have switches of their own.

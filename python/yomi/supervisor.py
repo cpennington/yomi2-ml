@@ -394,8 +394,9 @@ class Supervisor:
 
     SPEED = {"sooner": ("YOMI_START_SOONER", "1"), "once": ("YOMI_UPDATE_ONCE", "16384"), "priority": ("YOMI_UPDATE_PRIORITY", "2"), "cores": ("YOMI_WORKER_CORES", "1"), "engine": ("YOMI_ENGINE", "1"),
              "behind": ("YOMI_ROWS_BEHIND", "1"),   # job 1229f; works only with sooner
-             "exgraph": ("YOMI_STEP_GRAPH", "critic"),   # the same for the exploiters only (2026-12-28); an island has a line for one of the two
              "graph": ("YOMI_STEP_GRAPH", "1"),   # the update's step recorded and replayed (jobs 1229h to 1229l); works only with once
+             "exgraph": ("YOMI_STEP_GRAPH", "critic"),   # the same for the exploiters only (2026-12-28); an island has a line for one of the two
+             "live": ("YOMI_LIVE_COLUMNS", "1"),   # with graph or exgraph: the recorded step works on the used input columns only (2026-12-30)
              "oneload": ("YOMI_HUB_RECYCLE", "0")}   # the hub loads the opponents' nets one after another, as before job 1229f: the faster way sometimes stands still for 3 to 12 s
 
     @staticmethod
