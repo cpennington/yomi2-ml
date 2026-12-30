@@ -89,7 +89,7 @@ To publish: `python python/mac_package.py --zip --send D:/mac-results/update`, w
 `watch` looks for a new version between jobs and restarts itself with it.
 
 The queue also takes trials (`python python/mac_queue.py trial NAME NET`, python/mac_trial.py, about four minutes, first in line): whether a shorter form of the
-update is the same step on the Mac, and what an iteration gains. With `--engine` it times the compact engine instead
+update is the same step on the Mac, and what an iteration gains. With `--on-engine 4` it does so beside games on the compact engine, with 4 hub threads. With `--engine` it times the compact engine instead
 (python/mac_engine_trial.py), which must be on the Mac already: it is private, never in the package. `collect` stores the result in the run database as `data/full/exp/NAME.json`.
 
 `python/mac_import.py` checks the file (contents, job name, the hashes of the nets it trained against, all iterations there), puts it in

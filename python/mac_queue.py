@@ -2,6 +2,7 @@
 
   python python/mac_queue.py add NAME TARGET START ITERS SEED [--first]    as scripts/exploit_headroom.sh runs it (START "-": a random LayerNorm start)
   python python/mac_queue.py trial NAME NET [--engine]                     a check and timing of shorter updates (python/mac_trial.py), or of the compact engine once it is built on the Mac; first in line
+  python python/mac_queue.py trial NAME NET --on-engine THREADS            the shorter updates again, beside games on the compact engine with so many hub threads
   python python/mac_queue.py list                                          the queue in order, and what the Mac last said
   python python/mac_queue.py remove NAME                                   takes a job out; one the Mac has begun still finishes there
   python python/mac_queue.py collect                                       finished jobs into data/full/exp/ and the run database (python/mac_import.py)
@@ -21,14 +22,18 @@ def sha(p):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+ENV = {"YOMI_SPEED_INPUTS": "1", "YOMI_ORACLE": "1", "YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}
+ENGINE = {"YOMI_ENGINE": "1", "YOMI_GEM_INPUTS": "1"}   # 2026-12-30 (trial mac-engine-1): the games on the compact engine, which knows only the inputs with the two extra gems; where it is missing the workers play
+
+
 def make(order, name, target, start, iters, seed, recipe, root):
     """The job file's contents; the nets keep their usual paths, so the logged configuration reads the same on both machines."""
     nets = [target] + ([start] if start != "-" else [])
     args = ["--hub", "--hidden", "1024", "--layers", "3", *(["--init", start] if start != "-" else ["--layernorm", "--init-seed", seed]), "--seed", seed,
             "--pool", target, *recipe, "--field", "target=" + target, "--iters", iters, "--games", "2048", "--eval-every", "10",
-            "--eval-games", "256", "--field-games", "512", "--cap-loss", "--oracle-from", "2515", "--belief-aux", "0.5"]
+            "--eval-games", "256", "--field-games", "512", "--cap-loss", "--oracle-from", "2521", "--belief-aux", "0.5"]
     return {"name": name, "order": order, "out": "data/full/exp/" + name, "iters": int(iters), "args": args, "nets": {p: sha(os.path.join(root, p)) for p in nets},
-            "env": {"YOMI_SPEED_INPUTS": "1", "YOMI_ORACLE": "1", "YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}}
+            "env": {**ENV, **ENGINE}}
 
 
 def queued(share):
@@ -51,13 +56,13 @@ def add(name, target, start, iters, seed, first=False, root=ROOT, share=SHARE, r
     put(make(min(orders, default=1) - 1 if first else max(orders, default=0) + 1, name, target, start, iters, seed, recipe, root), root, share)
 
 
-def trial(name, net, engine=False, root=ROOT, share=SHARE):
+def trial(name, net, engine=False, root=ROOT, share=SHARE, on=0):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", name) or not re.fullmatch(r"data/full/[\w./-]+\.pt", net) or ".." in net or not os.path.exists(os.path.join(root, net)):
         raise SystemExit(f"odd name or no such net: {name}, {net}")
     if name in [j["name"] for j in queued(share)] or os.path.exists(os.path.join(share, name + ".zip")):
         raise SystemExit(f"{name} is queued or done already")
     put({"name": name, "kind": "trial", "order": min([j["order"] for j in queued(share)], default=1) - 1, "out": "data/full/exp/" + name, "iters": 0, "args": ["--net", net, *(["--engine"] if engine else [])], "nets": {net: sha(os.path.join(root, net))},
-         "env": {"YOMI_SPEED_INPUTS": "1", "YOMI_ORACLE": "1", "YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50", **({"YOMI_GEM_INPUTS": "1"} if engine else {})}}, root, share)
+         "env": {**ENV, **({"YOMI_GEM_INPUTS": "1"} if engine else {**ENGINE, "YOMI_HUB_CPU_THREADS": str(on)} if on else {})}}, root, share)
 
 
 def put(j, root, share):
@@ -116,6 +121,8 @@ def main(a):
         add(*a[1:], first=first)
     elif a[:1] == ["trial"] and (len(a) == 3 or len(a) == 4 and a[3] == "--engine"):
         trial(a[1], a[2], len(a) == 4)
+    elif a[:1] == ["trial"] and len(a) == 5 and a[3] == "--on-engine" and a[4].isdigit() and int(a[4]) > 0:
+        trial(a[1], a[2], on=int(a[4]))
     elif len(a) == 2 and a[0] == "remove":
         remove(a[1])
     elif a == ["collect"]:
