@@ -381,7 +381,17 @@ class Supervisor:
             env["YOMI_HUB_INPROC"] = "1"
         if not panel:
             env.update(Supervisor.speed_parts(I, n))
+        elif Supervisor.evals_engine():
+            env["YOMI_EVAL_ENGINE"] = "1"
         return env
+
+    @staticmethod
+    def evals_engine():
+        """A line "evals" in data/full/SPEED: the panel and the round robin play their games on the compact engine (hub_eval.compact_engine, 2026-12-30)."""
+        try:
+            return any(l.split() == ["evals"] for l in open(f"{F}/SPEED").read().splitlines())
+        except OSError:
+            return False
 
     @staticmethod
     def hub_inside(I, n):

@@ -2411,3 +2411,14 @@ Change: draw the sample first and fetch only those rows and the ones before them
 Copies of U round 80's main and fourth exploiter turn, 60 iterations an arm, two arms each, the ledger on in all. "base" is main as it is, "new" the change above, "keep" the change and no torch.cuda.empty_cache() after each update. Each part of the iteration is clocked in all arms, evaluations apart.
 Prediction: the ledger takes 0.15 to 0.25 s in base and under 0.02 s in new; new's plain iterations are at least 8 % shorter on both copies. keep saves another 1 to 3 %, with GPU memory at most 9 GB.
 Rule: new goes to all loops if both arms are shorter than both base arms on both copies and KL and entropy stay within the spread of the base arms. keep goes on if its mean is at least 1 % below new on both copies and memory stays under 9 GB. The clocks decide what is looked at next.
+
+## 2026-12-30: the evaluations between rounds on the compact engine (job 1234b-eval-engine)
+Tags: python/hub_eval.py compact_engine(), YOMI_EVAL_ENGINE; the line "evals" in data/full/SPEED; off until the job is read; no change to training
+
+The panel and the round robin still play with the worker processes, because the compact engine only knows the full set of 2,795 inputs and these scripts run without the hidden hands (2,515 inputs, or 2,521 on islands with eight gems). Now the hub alone gets the full set, and each net gets zero weights on the inputs it did not have here, so it sees what it saw.
+On the CPU with greedy moves, 152 games in 26 matches were the same with both engines, in both settings.
+
+### Hypothesis for 1234b-eval-engine
+U round 80's main plays its panel (24,576 games) and its round robin on the GPU, with the worker processes and with the compact engine: greedy moves once each at a quarter of the games, then sampled moves twice each in turn, all games.
+Prediction: with greedy moves at least 99 % of the games are the same (another batch can round a near-tie the other way). With sampled moves the panel and the round robin together take at most half the time, some 30 s a round less.
+Rule: the line "evals" goes into SPEED if at least 99 % of the greedy games are the same, the sampled sealed scores of the two engines differ by at most 0.012 (three standard errors of the difference of two means of two), and the time is at least 25 % shorter.

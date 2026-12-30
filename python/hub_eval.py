@@ -17,7 +17,7 @@ which is the same as hiding those inputs from it (the steady population and old 
 own feature limit only to the net in the learner slot, so the zeroed weights are what make limits work for
 opponents too.
 """
-import os, sys, tempfile
+import contextlib, os, sys, tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -71,13 +71,37 @@ def parse(spec):
     return name, path, int(limit)
 
 
+def public_inputs():
+    """How many inputs a net has where the evaluation runs without the hidden hands: 2,521 with the two extra gems' inputs, 2,515 without (nets.GEM_NET)."""
+    from nets import GEM_NET
+    return GEM_NET if os.environ.get("YOMI_GEM_INPUTS") == "1" else GEM_NET - 6
+
+
+@contextlib.contextmanager
+def compact_engine(on):
+    """While the hub starts: the settings with which it plays on the compact engine (SelfPlayHub.Engine.cs), which knows only the full set of inputs. The games are the same ones;
+    the columns this process's encoder would not have get zero weights (HubEval.file). This process keeps its own settings: nets.load_sd reads them."""
+    new = {"YOMI_ENGINE": "1", "YOMI_ORACLE": "1", "YOMI_GEM_INPUTS": "1"} if on else {}; old = {k: os.environ.get(k) for k in new}
+    os.environ.update(new)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            if v is None:
+                del os.environ[k]
+            else:
+                os.environ[k] = v
+
+
 class HubEval:
     def __init__(self, workers=24, k=64, exe=None):
         # Evaluation hubs take no remote workers (a test hub would grab the league's port; slow remotes only add a
         # tail to short calls). Set YOMI_HUB_LISTEN yourself to let them in.
         os.environ.setdefault("YOMI_HUB_LISTEN", "off")
         self.dir = tempfile.mkdtemp(prefix="yomi-eval-")
-        self.hub = Hub(workdir=self.dir, exe=exe)
+        self.public = public_inputs() if os.environ.get("YOMI_EVAL_ENGINE") == "1" else 0   # 0: this process's own encoder
+        with compact_engine(self.public):
+            self.hub = Hub(workdir=self.dir, exe=exe)
         self.F, self.A = self.hub.F, self.hub.A
         self.workers, self.k = workers, k
         self.files = {}
@@ -94,7 +118,9 @@ class HubEval:
         if (path, limit) not in self.files:
             import torch
             from nets import load_sd
-            sd = load_sd(path, self.F, "cpu")
+            sd = load_sd(path, self.public or self.F, "cpu")   # with the compact engine too, a net sees what it sees without: the inputs behind stay zero
+            if self.public:
+                w = sd["body.0.weight"]; sd["body.0.weight"] = torch.cat([w, w.new_zeros(w.shape[0], self.F - w.shape[1])], 1)
             sd = {k: v for k, v in sd.items() if not k.startswith("bel.")}
             if sd["body.0.weight"].shape[1] > self.F:
                 raise SystemExit(f"{path}: {sd['body.0.weight'].shape[1]} inputs, the engine has {self.F}")
