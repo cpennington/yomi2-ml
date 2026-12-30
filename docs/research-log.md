@@ -2465,3 +2465,10 @@ An iteration loads 12 opponent nets out of some 140; 8 are loaded anew each time
 Copies of U round 81's main, 60 iterations an arm, two arms each in the order now, live, both, keep, lanes, lanes, keep, both, live, now. now: as the loops run. live: `graph` and `live`. both: and `behind`. keep: both with 60 nets kept. lanes: both with 8 instead of 4 lanes for the opponents' nets.
 Prediction: live alone at most 4 % shorter, since the games become the longer half; both 6 to 10 %; keep another 2 to 4 % with less than 10 GB of GPU memory; lanes within 2 % of both.
 Rule: the best arm goes into one loop's next main as a trial if both its arms are at least 3 % shorter than both arms of now, by the mean of all iterations from 8 on, evaluations included, and no iteration takes over 3 s that has no counterpart in now. keep and lanes count only if at least 1.5 % better than both in both pairs. KL and entropy are reported per arm; two arms cannot decide on them, the update step itself was checked in 1232a and 1232d.
+
+## 2026-12-30: results of mac-update-2a and mac-update-2b: the shorter update goes on for the Mac's exploiter jobs
+Tags: python/mac_queue.py UPDATE; data/full/exp/mac-update-2a.json, mac-update-2b.json; eh-x31-from-x31-s1e is the first job with it
+
+Beside games on the compact engine, live made the iteration 6.5 % shorter with 4 hub threads (5.94 to 5.56 s, in every round) and 10.0 % with 8 (5.61 to 5.04 s, not in every round). The same step as today's in both. So by the rule new exploiter jobs get the three settings.
+The rule would also take 8 threads: live's median there is 9 % lower. They stay at 4 all the same. The two trials ran one after the other, single iterations with 8 threads went from 4.2 to 6.9 s, and in mac-engine-1, where both took turns, 4 threads were 5 % faster. That comparison was a mistake in the rule: it needs both in one trial.
+Both trials were slower than mac-engine-1 (4.07 s with the engine and today's update); why is not known, so the trials' seconds are not comparable with each other.
