@@ -2345,6 +2345,12 @@ Prediction, over W's next five single-character runs: at least 30 % fewer iterat
 Keep and extend to U and X if the first and the last hold. Back to 500 if the yardstick is above 0.585, or if fewer than 15 % of the iterations are saved. In between: one more yardstick.
 Watch: characters closed by short runs that the next ranking finds open again; runs that end below half and call for a new exploiter. Limits: one loop, characters differ, and U and X differ from W in more than this, so they only show the usual course.
 
+### 2026-12-30, 4:50 PM EST: up to ten short turns instead of four
+Tags: loop_rule.char_rule(); loop_league.py; from W's next single-character run on, U and X unchanged
+Cale: "Since the turns are only 200 iterations, we can increase the max turn cap". W's first short run (River, r36) won 0.759, 0.799, 0.838 and 0.837: it had levelled off, but it also ended at the limit of four turns, where a run still gaining would have been cut off at 800 iterations.
+Change: the limit is as many iterations as with turns of 500, so 10 turns of 200 (2,000). A run still ends as soon as one turn gains less than 0.03. The limit of 8 exploiter turns a round rises to 10 with it.
+For the trial: the River run counts as it is, because its last turn gained nothing. The prediction and the rule stay. Runs that go on longer save less, so the saving is now decided by the levelling-off rule alone; report the number of turns of each run, and how many went beyond four.
+
 ## 2026-12-30: matchup estimates with exploiter ranges after every round (Cale; no training change)
 Tags: python/matchup_ranges.py, web/src/MatchupRanges.svelte, dashboard Overview; follows matchup-limits (2026-12-24)
 

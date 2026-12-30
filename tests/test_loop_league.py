@@ -430,3 +430,24 @@ def test_only_the_turns_against_one_character_are_shorter(tmp_path):
         assert all(i == ("200" if c else "500") for _, c, i in seen), seen
     finally:
         LL.char_names, LL.weakest, LL.queue_look = old
+
+
+def test_a_short_run_that_still_gains_goes_on_for_as_many_iterations_as_a_long_one(tmp_path):
+    from loop_rule import CHAR_LEVEL, char_rule
+    assert char_rule(500) == char_rule(500, 500) == CHAR_LEVEL and char_rule(500, 200) == (1, 0.03, 10) and char_rule(500, 1000)[2] == 4
+    old = LL.char_names, LL.weakest, LL.queue_look; LL.char_names, LL.weakest, LL.queue_look = (lambda: ["Aa", "Bb"]), (lambda *a: [(0, 0.1), (1, -0.1)]), (lambda *a: None)
+    try:
+        for k, (extra, most) in enumerate(((["--char-turn-iters", "200"], 10), ([], 4))):
+            run = []
+
+            def rate(p, target, c=None):   # the main always recovers; an exploiter of one character gains 0.04 a turn, one of the whole main nothing
+                return 0.3 if lo.calls[-1][0].endswith("reader-main") else 0.6 if c is None else 0.52 + 0.04 * len(run)
+            os.makedirs(tmp_path / str(k)); lo = Loop(tmp_path / str(k), rate, ["--char-exploiters", "all", *extra]); r = 1
+            for _ in range(40):
+                n, a = lo.turn(r)
+                if "--opp-char" in a: run.append(a[a.index("--opp-char") + 1])
+                elif run: break   # the main's turn after the run
+                r += n.endswith("reader-main")
+            assert len(run) == most and len(set(run)) == 1 and n.endswith("reader-main"), (run, most)
+    finally:
+        LL.char_names, LL.weakest, LL.queue_look = old
