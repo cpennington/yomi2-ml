@@ -2444,7 +2444,7 @@ Tags: python/mac_queue.py ENGINE, `trial NAME NET --on-engine THREADS`; new expl
 
 mac-engine-1: no difference to the old engine. The best setting, 4 hub threads and 16 workers, took 4.07 s an iteration against 4.85 (16 % shorter by the median). It was shorter in every round, but in the first by only 2 %, so one reading of the rule (5 % in every round) fails. Rounds 2 to 5 gave 15 to 26 %, and a run of hours is like those, so new exploiter jobs get the engine and the wider inputs (--oracle-from 2521).
 A net cut to 2,515 inputs starts such a run without a change: on the desktop's CPU three iterations from X r31 ran, and the six added columns kept zero weights.
-eh-x31-from-x31-s1 had already started with the old settings and stays as it is.
+eh-x31-from-x31-s1 had already started with the old settings. Later that evening, with Cale's agreement, it was stopped after some 140 iterations and started again on the new engine as eh-x31-from-x31-s1e, with the same nets, seed and iterations. That is X's reading for round 31.
 
 mac-update-1: the same step, but the iteration was only 1.6 % (once) and 2.0 % (live) shorter: below the 3 % of the rule, so off for now. It was timed beside the old engine, whose games took longer than the update.
 With the new engine that is turned round: the games take 3.85 s and the update 4.05 s side by side. Alone, live takes 3.31 s against 3.91. So the networks on the Mac's GPU, planned next, would load the half that is now the longer one; the shorter update comes first.

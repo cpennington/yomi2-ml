@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 def test_names_go_both_ways_and_other_runs_do_not_count():
     import yardstick as Y
     assert Y.parse(Y.name("U", 30)) == ("U", 30) and Y.name("U", 30) == "eh-u30-from-u30-s1" and Y.parse(Y.name("W", 0)) == ("W", 0)
+    assert Y.parse("eh-x31-from-x31-s1e") == ("X", 31) and Y.parse("eh-x31-from-x31-s2") is None
     assert Y.parse("eh-u30-from-e-s1") is None and Y.parse("eh-u30-from-u16-s1") is None
 
 

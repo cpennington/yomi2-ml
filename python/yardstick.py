@@ -23,8 +23,8 @@ def name(island, rnd):
 
 
 def parse(run):
-    """(island, round) of a measurement's run name, else None."""
-    m = re.fullmatch(r"eh-([a-z])(\d+)-from-\1\2-s1", run)
+    """(island, round) of a measurement's run name, else None. An "e" at the end: the same run started again on the compact engine (X r31, 2026-12-30)."""
+    m = re.fullmatch(r"eh-([a-z])(\d+)-from-\1\2-s1e?", run)
     return (m[1].upper(), int(m[2])) if m else None
 
 
