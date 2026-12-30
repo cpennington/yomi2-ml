@@ -2204,6 +2204,7 @@ Evidence that the fixes last, from U's rankings of what general exploiters win a
 Until then a loop is judged by those rankings: the characters already attacked should stay in the lower half. U's next ranking, after the general exploiter of r59, is the first with eight of them.
 
 Reading (2026-12-30). U r63 0.535 (r46 and r40 0.548); W r25 0.575 (r10 0.587). One run each.
+Reading (2026-12-30, evening). U r78 0.532 (r63 0.535). One run; the step is within the noise.
 The rankings do not say what was hoped. Characters already attacked, by their place among 22 (1 = where the general exploiter wins most beyond the main itself): U at r70 Argagarg 22, Menelker 21, Gloria 20, Rook 18, BalBasBeta 13, Jaina 9, Troq 8, Onimaru 3; W at r30 BalBasBeta 18, Setsuki 11, Grave 6, River 4, Gwen 3; X at r32 Zane 10, Argagarg 9, Persephone 7, Jaina 6, Rook 4. Five of U's eight are in the lower half, one of W's five and none of X's five; the mean place of all 18 is 10.7, against 11.5 by chance. They were chosen for being near the top (or at random), so some of them have come down; but a character that was attacked is not safe afterwards. U holds the old exploiters themselves (none won half at r67 to r69), so the new general exploiter finds other ways to beat the same characters.
 
 ## 2026-12-29: the main plays the attacked character against the other loops' exploiters too (Cale)
