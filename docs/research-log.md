@@ -2295,3 +2295,14 @@ Rule: a setting goes to a live round if its mean iteration is at least 3 % short
 ### Hypothesis for 1232c-update-exploiter
 The same on a copy of U round 75's second exploiter, whose critic's step is in the recording: base, live, live, base. The update is far longer than play here, so more should reach the iteration.
 Prediction: the mean iteration at least 15 % shorter. The rule of 1232b; judged by itself, as mains and exploiters have switches of their own.
+
+## 2026-12-30: loop U gives its exploiter a fixed 30 % of the games too (Cale)
+Tags: island U, switch data/full/TOGETHER ("U 1 0.3"); investigation attack-together; W and X stay as they are
+
+Cale asked which exploiter setup is the most efficient. Iterations of the main per character so far: U, one at a time with the share set by difficulty, 2,310 each for Gloria and River; W, one at a time with 30 %, 1,265 on average over four; X, four at once with 30 % together, 1,000 (1,500 with Rook's run before). The exploiters themselves take some 1,500 to 2,000 iterations a character in all three. One loop each, with other nets and other characters, and the exploitability cannot tell them apart yet. Cale said yes to giving U W's setting. It counts from U r79, the last stretch against Persephone (0.528), and in full from Onimaru on. U r63 (0.535) is the exploitability before it, U r78 (on the Mac) the last one.
+
+### Hypothesis for loop U giving its exploiter 30 % of the games
+Speed: Onimaru, Gwen, Rook and Vendetta take at most 1,500 iterations of the main each on average, against 2,310. Refuted above 2,000.
+Strength: the sealed mean does not fall by more than 0.01 from r78 (0.652, generation 6).
+Exploitability: at r93 not above r78's.
+Limits: the attacked character against the other loops' exploiters (PEERCHARS) starts with the same round. It takes games from the pool, not from the exploiter in play, but it can close a weakness that the loops share before U attacks it.
