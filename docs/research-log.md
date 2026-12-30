@@ -2453,3 +2453,15 @@ With the new engine that is turned round: the games take 3.85 s and the update 4
 The three forms of the update again, beside games on the compact engine: 2a with 4 hub threads, 2b with 8, one after the other.
 Prediction: the same step; live makes the iteration 5 to 10 % shorter with 4 threads and 8 to 14 % with 8, since the games alone take 2.8 s with 4 threads and 2.0 s with 8.
 Rule: the same step and live at least 3 % shorter by the median in a trial: new exploiter jobs get YOMI_UPDATE_ONCE, YOMI_STEP_GRAPH=critic and YOMI_LIVE_COLUMNS. 8 threads only if live's median there is at least 3 % below the one with 4 threads.
+
+## 2026-12-30: the main's iteration after today's changes, and the parts that waited for shorter games (job 1235a-main-profile)
+Tags: data/speed-compile/1235a-main-profile.sh; python/full_stream.py, the hub's switches; no loop changes
+
+Cale: "Redo the profiling on the main loop and see what next improvements exist". In 1234a a plain iteration of U's main took 1.29 s with the ledger fix: the update 1.23 s beside games of 1.11 s. So the two halves are nearly equal, and only shortening both helps.
+For both there are switches that were tested when the games took 1.7 to 1.9 s and set the pace alone: the recorded step on the used columns (`graph`, `live`), rows written behind the reply (`behind`), more opponent nets kept on the GPU (YOMI_HUB_KEEP_NETS). The log said of the first two on 2026-12-28: "Worth trying again once play is shorter".
+An iteration loads 12 opponent nets out of some 140; 8 are loaded anew each time, and that takes about 0.08 to 0.11 s while no game is played. Keeping 48 more would leave 5.
+
+### Hypothesis for 1235a-main-profile
+Copies of U round 81's main, 60 iterations an arm, two arms each in the order now, live, both, keep, lanes, lanes, keep, both, live, now. now: as the loops run. live: `graph` and `live`. both: and `behind`. keep: both with 60 nets kept. lanes: both with 8 instead of 4 lanes for the opponents' nets.
+Prediction: live alone at most 4 % shorter, since the games become the longer half; both 6 to 10 %; keep another 2 to 4 % with less than 10 GB of GPU memory; lanes within 2 % of both.
+Rule: the best arm goes into one loop's next main as a trial if both its arms are at least 3 % shorter than both arms of now, by the mean of all iterations from 8 on, evaluations included, and no iteration takes over 3 s that has no counterpart in now. keep and lanes count only if at least 1.5 % better than both in both pairs. KL and entropy are reported per arm; two arms cannot decide on them, the update step itself was checked in 1232a and 1232d.
