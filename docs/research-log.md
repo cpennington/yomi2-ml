@@ -2352,3 +2352,14 @@ Cale: "Do we have a way to regularly report the estimated matchup values, bounde
 Estimate: the three mains against themselves over their last five rounds. Limits: each loop's latest exploiter of a character, the tightest of the loops, only runs of 1,000 iterations or more.
 First numbers: 14 of 22 characters attacked, 91 of 231 matchups with limits on both sides, 112 on one; the ranges are 0.60 wide on average and no favorite holds over its whole range. The attacked characters keep 0.10 to 0.25 of their games on average, 0.42 to 0.62 against the main itself. With U's first exploiters of 500 iterations counted as well the width was 0.50 and ten favorites seemed to hold, eight of them Rook's: weak exploiters make a range look narrow.
 Use: the width, and what a character keeps when the same loop attacks it again, should shrink and rise if the loops get harder to exploit. Loop W's trial runs of 400 to 800 iterations do not count here.
+
+## 2026-12-30: the Mac's update without unused inputs (trial mac-update-1)
+Tags: python/mac_trial.py, full_stream.py step_graph() (also on a Mac's GPU, without a recording), mac_run.py, mac_queue.py `trial`; the Mac only, no job uses it yet
+
+Cale: "And then queue the work to speed up the mac". An iteration there takes about 5.5 s: the games 5.4 s, nearly all of it their networks on the CPU, and beside them the update 4.7 s on the GPU (tuning of 2026-12-25). Two savings of the desktop's update never reached the Mac: the magnet and the guesser's targets once per update (YOMI_UPDATE_ONCE), and leaving out the input columns that are zero in every row (YOMI_LIVE_COLUMNS). The recorded step itself needs an NVIDIA GPU, but its code also takes the step without a recording.
+
+### Hypothesis for mac-update-1
+Three forms of the update in turns: now, once, live (once and the used columns only), on a copy of U r78 with six gems.
+Prediction: the same step (KL from the start within 1 % of today's, weights no further away than with another order of the rows). The update alone at least 15 % shorter with live. The iteration only 2 to 8 % shorter, because the games are the longer half.
+Rule: the same step and an iteration at least 3 % shorter: new exploiter jobs for the Mac get the three settings in their environment. Yardsticks made before and after stay comparable, as the step is the same within rounding.
+Next, whatever this gives: the games' networks on the Mac's GPU, then the compact engine there (it needs a build for Apple chips and must not go into a public package).

@@ -1,6 +1,7 @@
 """The Mac's job queue, on the desktop's side: exploiter runs dropped into the shared folder, which `bash run.sh watch` on the Mac picks up (docs/mac.md).
 
   python python/mac_queue.py add NAME TARGET START ITERS SEED [--first]    as scripts/exploit_headroom.sh runs it (START "-": a random LayerNorm start)
+  python python/mac_queue.py trial NAME NET                                a check and timing of shorter updates (python/mac_trial.py), first in line
   python python/mac_queue.py list                                          the queue in order, and what the Mac last said
   python python/mac_queue.py remove NAME                                   takes a job out; one the Mac has begun still finishes there
   python python/mac_queue.py collect                                       finished jobs into data/full/exp/ and the run database (python/mac_import.py)
@@ -50,6 +51,15 @@ def add(name, target, start, iters, seed, first=False, root=ROOT, share=SHARE, r
     put(make(min(orders, default=1) - 1 if first else max(orders, default=0) + 1, name, target, start, iters, seed, recipe, root), root, share)
 
 
+def trial(name, net, root=ROOT, share=SHARE):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", name) or not re.fullmatch(r"data/full/[\w./-]+\.pt", net) or ".." in net or not os.path.exists(os.path.join(root, net)):
+        raise SystemExit(f"odd name or no such net: {name}, {net}")
+    if name in [j["name"] for j in queued(share)] or os.path.exists(os.path.join(share, name + ".zip")):
+        raise SystemExit(f"{name} is queued or done already")
+    put({"name": name, "kind": "trial", "order": min([j["order"] for j in queued(share)], default=1) - 1, "out": "data/full/exp/" + name, "iters": 0, "args": ["--net", net], "nets": {net: sha(os.path.join(root, net))},
+         "env": {"YOMI_SPEED_INPUTS": "1", "YOMI_ORACLE": "1", "YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}}, root, share)
+
+
 def put(j, root, share):
     """The job's nets, then its file."""
     q = os.path.join(share, "queue"); dest = os.path.join(q, j["name"] + ".json"); os.makedirs(os.path.join(q, "nets"), exist_ok=True)
@@ -88,8 +98,8 @@ def collect(share=SHARE):
 def show(share=SHARE):
     for j in queued(share):
         nets = list(j["nets"]); done = os.path.exists(os.path.join(share, j["name"] + ".zip"))
-        if j.get("kind") == "look":
-            print(f"{j['name']}: an analysis (python/looks.py){', done: collect it' if done else ''}"); continue
+        if j.get("kind") in ("look", "trial"):
+            print(f"{j['name']}: {'a trial (python/mac_trial.py)' if j['kind'] == 'trial' else 'an analysis (python/looks.py)'}{', done: collect it' if done else ''}"); continue
         print(f"{j['name']}: {j['iters']} iterations against {nets[0]} from {j['args'][j['args'].index('--init') + 1] if '--init' in j['args'] else 'a random start'}{', done: collect it' if done else ''}")
     s = os.path.join(share, "mac-status.json")
     if os.path.exists(s):
@@ -104,6 +114,8 @@ def main(a):
     first = "--first" in a; a = [x for x in a if x != "--first"]
     if len(a) == 6 and a[0] == "add":
         add(*a[1:], first=first)
+    elif len(a) == 3 and a[0] == "trial":
+        trial(*a[1:])
     elif len(a) == 2 and a[0] == "remove":
         remove(a[1])
     elif a == ["collect"]:
