@@ -57,6 +57,20 @@ Alone and beside each other, medians (alone: the update in evaluation iterations
 
 1232b is refuted: graph's mean iteration is 0.1 % longer, live's 2.3 % shorter, and that comes from one 6.41 s iteration in base 1; the medians show no gain. The update did get 26 % shorter, but play got slower beside it and became the limit.
 
-1232c holds on speed: 11.6 % shorter, less than the predicted 15 %, both live arms faster than both base arms. The KL part of the rule is open. KL is 5 % lower in both live arms. Taken iteration by iteration that is five standard errors, but iterations of one run are not independent, and there are only two runs a side. It could be chance or a small shift in one direction, which 1232a would miss: it compares sizes of differences, not directions. The main shows no such shift (live minus base -0.00003 in KL, standard error 0.0002). No loop is switched on before this is settled.
+1232c holds on speed: 11.6 % shorter, less than the predicted 15 %, both live arms faster than both base arms. The KL part of the rule is open. KL is 5 % lower in both live arms. Taken iteration by iteration that is five standard errors, but iterations of one run are not independent, and there are only two runs a side. It could be chance or a small shift in one direction, which 1232a would miss: it compares sizes of differences, not directions. The main shows no such shift (live minus base -0.00003 in KL, standard error 0.0002). No loop was switched on before 1232d (below).
 
 What limits an iteration now: not the update by itself. On the main, live, play alone takes 0.9 s and the update alone 0.77 s, together 1.4 s. The replayed steps are only about 0.4 s of GPU work, and alone the hub waits about 0.37 s for its batches, but beside the update each of some 650 small hub batches waits about twice as long for its answer, one after another, although its streams have top priority. So the next thing to shorten is the hub's waiting, not the update.
+
+## 1232d: is the exploiters' lower KL a shift?
+
+Eight row orders ("seeds"), 4 updates each from the same start, on the 134,623 rows of 2,048 games of U round 75's second exploiter's start net against its target. KL from the start net over all rows, paired by seed; today's step gives 0.0199.
+
+| | KL against today's step | standard error | weight difference, share of the change squared | of that, the same in all seeds |
+|---|---|---|---|---|
+| graph | +0.16 % | 0.30 | 0.0121 | -0.00005 |
+| live | +0.40 % | 0.36 | 0.0120 | +0.00005 |
+| today's step, other row order | +0.10 % | 0.63 | 0.0322 | -0.00015 |
+
+The hypothesis held: both are under 1 % with a standard error under 0.5 %, and the difference in the weights has no direction. The new steps differ from today's by less than another row order does. So 1232c's 5 % is most likely chance between runs. Limit: this covers 4 updates from one start, not a run of 200 iterations, so the trial round's KL is still watched.
+
+By the rule, `exgraph` and `live` get a trial in X's remaining exploiter turns of round 32.

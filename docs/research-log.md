@@ -2323,3 +2323,12 @@ Rule: then `exgraph` with `live` gets a trial round in one loop's exploiter turn
 ### The next batch prepared while the GPU works (YOMI_HUB_PIPE): not tested
 It was proposed after 1232b. The code shows it would do nothing with the compact engine: every batch waits for all of the engine's jobs, so no job is left whose rows could be prepared meanwhile. In two halves there would be twice as many batches of half the size.
 Read from the calls instead: a call has about 590 batches because it lasts as long as its longest game, while 2,048 games in flight throughout would need about 127. But the late batches are small and cheap. Over 380 iterations each of U r79 and W r34 the hub's loop takes 0.06 and 0.14 ms a batch plus 0.33 and 0.29 s per 100,000 decisions; in the copies of 1232b 0.36 to 0.48 ms, with a wide error. So games that run on across iterations would save 0.03 to 0.25 s of an iteration, not the 1.5 times it looks like.
+
+Result of 1232d: held. KL from the start net +0.16 % (graph, standard error 0.30) and +0.40 % (live, 0.36) against today's step; no common direction in the weights. docs/results/2026-12-30-recorded-update-step.md.
+
+## 2026-12-30: trial of the shorter update in X's exploiter turns of round 32
+Tags: data/full/SPEED `exgraph X 32`, `live X 32` (from about 1:54 PM EST); code 05df6b6; X only, exploiter turns only, ends with the round; mains, U and W unchanged
+
+Change: the exploiters' update step is recorded as one GPU graph and leaves out input columns that are zero in every row. Same step within rounding (1232a, 1232d).
+Expected: about 10 % less time a turn than X's r32-league-exploiter9 without it (744 s for 500 iterations, KL 0.0588). Exploiters of different characters differ, so time is read from several turns.
+Taken back if a turn crashes, reports "step graph: off", has more games at the move cap than usual, or if KL lies clearly outside that of X's earlier exploiter turns.
