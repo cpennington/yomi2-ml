@@ -1778,6 +1778,8 @@ To be judged after a cycle of each loop (about 15 analyses); 3 needs at least th
 
 Reading (2026-12-29): W Grave 0.451 to 0.783, cards alone +0.307 (92 % of the gain); U Gloria 0.477 to 0.866, +0.355 (91 %); X Argagarg 0.279 to 0.789, +0.447 (88 %). Points 1 and 2 hold for these too (odds moved 0.475, 0.432, 0.506; the largest change of a kind 0.074). First character of point 3, Argagarg in U and X: low blocks go up in both (+0.053 and +0.052), but slow throws go up against U (+0.035) and down against X (-0.074), reversals stay (-0.006) against U and go up against X (+0.069). So mostly different weaknesses, from one of the three characters needed.
 
+Reading (2026-12-30), point 3 with five characters that two or three loops attacked: Persephone the same in U and X (more reversals, fewer slow throws); River partly (more high blocks in all three, dodges down against U and W, up against X); Argagarg partly (low blocks); Jaina and Troq not (the largest changes differ, and against Troq all are under 0.02). The point fails as written: the loops share some weaknesses, not most.
+
 ## 2026-12-27: speed: every small gain together (job 1229e-all-together)
 Tags: branch speed/all-together cac6bdc with engine-7b92ba1; not merged
 
@@ -2162,6 +2164,9 @@ Exploitability (a copy of the main, 3,000 iterations): X falls by at least 0.01 
 Refuted if the characters close faster and the copy finds as much as before: then new weaknesses are as easy to find as old ones, and speed is not what is missing.
 Limits: one loop, one seed; X and U differ in more than this rule (X is weaker and has more to gain); the loops train against each other, so a gain in X also reaches the others; a group takes longer to collect, up to eight hours without a new main.
 
+First group (2026-12-30, X rounds 19 to 26): the main beat all four in eight turns of 500, 4,000 iterations, 1,000 per character. Start and after each turn, as Rook / Jaina / Argagarg / Zane: 0.575/0.820/0.789/0.753, 0.523/0.799/0.756/0.727, 0.440/0.768/0.703/0.683, 0.398/0.719/0.623/0.638, 0.346/0.691/0.566/0.602, 0.298/0.639/0.444/0.537, 0.274/0.606/0.382/0.504, 0.232/0.529/0.318/0.436, 0.222/0.497/0.266/0.397. That is just at the bar of 1,000, and Rook had had 2,000 iterations alone before (1,500 per character with them). Sealed mean (generation 6) 0.460 at r18, 0.479 at r26: nothing lost. The second group and the exploitability of r31 (queued) decide.
+Against it: the next exploiter of the whole main won most, beyond the main itself, against River, Troq and Grave, but Rook came 4th, Jaina 6th, Argagarg 9th and Zane 10th of 22 (+0.105 to +0.126). So the four are not among X's strong characters after the group.
+
 ## 2026-12-28: loop W gives its one exploiter a fixed 30 % of the games
 Tags: island W, switch data/full/TOGETHER ("W 1 0.3"), python/loop_league.py (--together 1); investigation attack-together; U stays as it is
 
@@ -2183,6 +2188,8 @@ Third reading (2026-12-29, W rounds 19 to 22): the whole run against Grave went 
 
 Fourth reading (2026-12-29, W rounds 23 to 25): BalBasBeta went 0.808, 0.685, 0.529 (440 iterations), 0.402 (380 iterations): 1,320 iterations, 0.148 per 500 above 0.6. Grave and BalBasBeta together: 0.109 per 500 above 0.6, between the 0.09 that refutes and the 0.12 that confirms, and 1,530 iterations per character against 2,370 before and the 1,000 hoped for. Sealed mean 0.580 (r25), as at r18. Undecided on speed; the next row decides.
 
+Fifth reading (2026-12-30, W rounds 30 to 33): the next row's Troq went 0.767, 0.612, 0.423 and Onimaru 0.765, 0.639, 0.485, 1,000 iterations each, 0.156 per 500 on average. Over the turns that start above 0.6 of all four characters it is 0.13 per 500, above the 0.12 that confirms. Per character 1,265 iterations on average, against 2,370 before and the 1,000 hoped for. Sealed mean (generation 6) 0.567 at r18, 0.581 at r33. So the larger share does close a character faster; the exploitability number of r25 was 0.575 against 0.587 at r10. (From W's r26 on the compact engine plays, which changes the time and not the games.)
+
 ## 2026-12-28: a net under two names is one file on disk
 Tags: python/one_copy.py, tests/test_one_copy.py, loop_league.py, league_two_pop.py, shared_exploiter.py, full_stream.py (save_policy); all islands; what is trained does not change
 
@@ -2196,6 +2203,9 @@ Cale: "I would expect that generic exploiter difficulty wouldn't move until we'v
 Evidence that the fixes last, from U's rankings of what general exploiters win against each character: Rook 1st at r12, then 18th (r19), 20th (r27), 22nd (r35); Onimaru 1st at r19, then 22nd and 19th; BalBasBeta 1st at r27, then 20th. The rankings are relative to the main itself, and the first three use four exploiters, r35 one.
 Until then a loop is judged by those rankings: the characters already attacked should stay in the lower half. U's next ranking, after the general exploiter of r59, is the first with eight of them.
 
+Reading (2026-12-30). U r63 0.535 (r46 and r40 0.548); W r25 0.575 (r10 0.587). One run each.
+The rankings do not say what was hoped. Characters already attacked, by their place among 22 (1 = where the general exploiter wins most beyond the main itself): U at r70 Argagarg 22, Menelker 21, Gloria 20, Rook 18, BalBasBeta 13, Jaina 9, Troq 8, Onimaru 3; W at r30 BalBasBeta 18, Setsuki 11, Grave 6, River 4, Gwen 3; X at r32 Zane 10, Argagarg 9, Persephone 7, Jaina 6, Rook 4. Five of U's eight are in the lower half, one of W's five and none of X's five; the mean place of all 18 is 10.7, against 11.5 by chance. They were chosen for being near the top (or at random), so some of them have come down; but a character that was attacked is not safe afterwards. U holds the old exploiters themselves (none won half at r67 to r69), so the new general exploiter finds other ways to beat the same characters.
+
 ## 2026-12-29: the main plays the attacked character against the other loops' exploiters too (Cale)
 Tags: loops U, W, X; python/loop_league.py (--peer-chars), switch data/full/PEERCHARS ("UWX"), python/yomi/supervisor.py; switched on once X has finished its first group of four (the round is noted here)
 
@@ -2206,6 +2216,8 @@ Cale: "When the mains are training against the single-character exploiters, does
 2. Over the following five rounds of each main that win rate falls by at least 0.03 on average: the weakness is practised and closes without an exploiter of the loop's own.
 3. The sealed mean does not fall by more than 0.01.
 Side effects to keep in mind: a turn of the main ends early only when it holds every exploiter in its pool, so while one of these wins half or more, turns run the full 500 iterations (loop_main_open rises too); the iterations per character are then not comparable with before. The exploiters in focus keep their fixed share; the rest of the pool shares the remainder by difficulty, so these take games from the other old exploiters.
+
+Switched on 2026-12-30, 12:10 EST, after X's round 31 (its group of four was beaten in r26), so it counts from the next main turns of U r79, W r34 and X r32. Before it, what the other loops' single-character exploiters won on average in each main's last three rounds: U 0.276, 0.277, 0.273 (13 or 14 exploiters, 7 to 8 % of the games), W 0.298, 0.308, 0.312 (14 to 16, 9 to 10 %), X 0.369, 0.362, 0.363 (15, 16 %).
 
 ## 2026-12-29: games of nets against nets inside the hub, played by a compact rules engine (speed test)
 Tags: speed; branch rust-engine/hub (not merged), hub build 63392b2, rules engine 99cbd2c; switch YOMI_ENGINE, off by default and set only inside the job; no loop changes
@@ -2253,6 +2265,13 @@ The Hard AI's games (8 % of a play call) hold the call up while they are on work
 Prediction: play gets 5 to 20 % shorter. The mean iteration gets at most 5 % shorter, because the update is already the longer half with the engine on.
 Rule: it goes on if the mean iteration is not more than 1 % longer, decisions per iteration are within 2 %, KL, entropy and the win rate against the Hard AI are within 3 standard errors of the base arms, and the log has no engine error and no difference found by the check. Refuted as a speed gain if play is not shorter in both new arms; then it is still worth having for the processes it frees, if the rule holds.
 
+Result (2026-12-30, docs/results/2026-12-30-engine-hard-ai.md): it holds. Mean iteration 10.3 % shorter (1.854 to 1.662 s), play 15.6 %, update 5.9 %; decisions, KL and entropy the same, Hard AI win rate 0.004 lower (2.6 standard errors of a running average, to be watched live). Live for U, W and X from 2026-12-30 (below).
+
 ## 2026-12-30: panel generation 6: sealed member F-r18 replaced by X-r24 (automatic)
 
 Sealed panel member F-r18 was saturated: the 3 best islands' newest nets beat it 0.70 on average (U 0.74, W 0.70, X 0.67). It is retired (it may join the pools again) and X-r24 is sealed in its place (the best islands' newest mains beat it 0.58); it leaves every pool from the next round. The panel rows from now on are generation 6. Queue job 0000-panel-extend-g6 plays the new member against the nets scored so far; expected: the order of the islands' newest nets does not change by more than 0.02. Rule (python/panel_members.py refresh --auto, run by the supervisor after a panel run): swap when the 3 best islands beat a member 0.70 on average, at most one swap per 40 island rounds.
+
+## 2026-12-30: the compact rules engine is on for all three loops, with the Hard AI's games
+Tags: islands U, W, X; hub 015bc35, rules engine 1d6bfe4 (interface version 2); data/full/SPEED `engine UWX`; what is trained does not change
+
+W's rounds since 2026-12-29 met the condition for U and X. Its main turns took 1.42 to 1.50 s an iteration (r27 to r33) against 2.17 and 2.21 s (r23, r25), a third less; its exploiter turns 1.41 s against 1.91 s. In the finished stages looked at some 5,000 games each were played again by the old engine without a difference, caps and crashes 0, and the win rate against the Hard AI is in the old range. KL is not a clean comparison, since each round has other opponents (0.012 to 0.018, before 0.014 to 0.015). 1231u held its rule as well, so version 2 goes live for all three at once. To watch in the first rounds: the win rate against the Hard AI (0.004 lower in 1231u).
