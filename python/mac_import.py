@@ -61,8 +61,12 @@ def read(path):
 def bring(path):
     with zipfile.ZipFile(path) as z:
         if mac_run.LOOK in z.namelist():
+            job, res, log = checked(z), json.loads(z.read(mac_run.LOOK)), z.read("train.log").decode("utf-8", "replace")
+            if job.get("kind") == "trial":   # python/mac_trial.py
+                from yomi import db
+                db.put_blob(f"data/full/exp/{job['name']}.json", dict(res, log=log)); print("\n".join(log.splitlines()[-4:])); return
             import looks
-            return looks.keep(checked(z), json.loads(z.read(mac_run.LOOK)), z.read("train.log").decode("utf-8", "replace"))
+            return looks.keep(job, res, log)
     job, rows, z = read(path); out = os.path.join(ROOT, *job["out"].split("/"))
     if os.path.exists(out):
         sys.exit(f"{out} exists already")

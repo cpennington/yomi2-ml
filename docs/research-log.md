@@ -2344,3 +2344,14 @@ Compared with W's Troq (r30), Onimaru (r32) and Gwen (r34), the runs since the m
 Prediction, over W's next five single-character runs: at least 30 % fewer iterations a character (exploiter and main together, until the exploiter is below half), exploiters that hand over at 0.03 to 0.08 less than the three above (0.782 on average), and W's next yardstick (r40; r25: 0.575) no higher than 0.575.
 Keep and extend to U and X if the first and the last hold. Back to 500 if the yardstick is above 0.585, or if fewer than 15 % of the iterations are saved. In between: one more yardstick.
 Watch: characters closed by short runs that the next ranking finds open again; runs that end below half and call for a new exploiter. Limits: one loop, characters differ, and U and X differ from W in more than this, so they only show the usual course.
+
+## 2026-12-30: the Mac's update without unused inputs (trial mac-update-1)
+Tags: python/mac_trial.py, full_stream.py step_graph() (also on a Mac's GPU, without a recording), mac_run.py, mac_queue.py `trial`; the Mac only, no job uses it yet
+
+Cale: "And then queue the work to speed up the mac". An iteration there takes about 5.5 s: the games 5.4 s, nearly all of it their networks on the CPU, and beside them the update 4.7 s on the GPU (tuning of 2026-12-25). Two savings of the desktop's update never reached the Mac: the magnet and the guesser's targets once per update (YOMI_UPDATE_ONCE), and leaving out the input columns that are zero in every row (YOMI_LIVE_COLUMNS). The recorded step itself needs an NVIDIA GPU, but its code also takes the step without a recording.
+
+### Hypothesis for mac-update-1
+Three forms of the update in turns: now, once, live (once and the used columns only), on a copy of U r78 with six gems.
+Prediction: the same step (KL from the start within 1 % of today's, weights no further away than with another order of the rows). The update alone at least 15 % shorter with live. The iteration only 2 to 8 % shorter, because the games are the longer half.
+Rule: the same step and an iteration at least 3 % shorter: new exploiter jobs for the Mac get the three settings in their environment. Yardsticks made before and after stay comparable, as the step is the same within rounding.
+Next, whatever this gives: the games' networks on the Mac's GPU, then the compact engine there (it needs a build for Apple chips and must not go into a public package).

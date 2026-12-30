@@ -54,7 +54,7 @@ class JobFailed(SystemExit):
 def sound(job):
     """Does a queue file ask only for what a job may: a run into its own folder, with nets from data/full? Pure."""
     ok = lambda p: re.fullmatch(r"data/full/[\w./-]+\.pt", p) and ".." not in p
-    return bool(job.get("kind") in (None, "look") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", job["name"]) and job["out"] == "data/full/exp/" + job["name"] and all(ok(p) and re.fullmatch(r"[0-9a-f]{64}", h) for p, h in job["nets"].items())
+    return bool(job.get("kind") in (None, "look", "trial") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", job["name"]) and job["out"] == "data/full/exp/" + job["name"] and all(ok(p) and re.fullmatch(r"[0-9a-f]{64}", h) for p, h in job["nets"].items())
                 and all(isinstance(x, str) for x in job["args"]) and all(k.startswith("YOMI_") for k in job["env"]))
 
 
@@ -223,11 +223,11 @@ def stop(p):
 def run_job(job, workers, precision, end, a, test):
     """True: finished and packed. False: the time is up."""
     out = os.path.join(ROOT, *job["out"].split("/")); os.makedirs(out, exist_ok=True); log = os.path.join(out, "train.log"); state = os.path.join(out, "state.pt")
-    look = job.get("kind") == "look"; done = os.path.join(out, LOOK if look else "last.pt")
+    look = job.get("kind") in ("look", "trial"); done = os.path.join(out, LOOK if look else "last.pt")
     if not os.path.exists(done):
         cmd = [sys.executable, os.path.join(ROOT, "python", "full_stream.py"), *job["args"], "--out", job["out"], "--workers", str(workers), "--precision", precision, "--resume"]
         if look:   # from the start each time: it takes minutes
-            cmd = [sys.executable, "-u", os.path.join(ROOT, "python", "same_spot.py"), *job["args"], "--json", done, "--workers", str(workers)]
+            cmd = [sys.executable, "-u", os.path.join(ROOT, "python", "mac_trial.py" if job["kind"] == "trial" else "same_spot.py"), *job["args"], "--json", done, "--workers", str(workers)]
         print(f"{time.strftime('%H:%M')} {job['name']}: {workers} workers, {precision}{', continuing' if os.path.exists(state) else ''}; progress in {log}", flush=True)
         with open(log, "a", encoding="utf-8") as lf:
             p = subprocess.Popen(cmd, cwd=ROOT, stdout=lf, stderr=subprocess.STDOUT, env=dict(os.environ, YOMI_DB_WRITE="0", YOMI_HUB_LISTEN="off", **job["env"]))

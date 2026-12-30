@@ -85,6 +85,9 @@ Every command first updates the package from `update/` in the shared folder (pyt
 To publish: `python python/mac_package.py --zip --send D:/mac-results/update`, with `--keep-engine` when no C# changed, and `YOMI_NETS` naming the main checkout.
 `watch` looks for a new version between jobs and restarts itself with it.
 
+The queue also takes trials (`python python/mac_queue.py trial NAME NET`, python/mac_trial.py, about four minutes, first in line): whether a shorter form of the
+update is the same step on the Mac, and what an iteration gains. `collect` stores the result in the run database as `data/full/exp/NAME.json`.
+
 `python/mac_import.py` checks the file (contents, job name, the hashes of the nets it trained against, all iterations there), puts it in
 `data/full/exp/NAME` and writes its rows to the run database, so `exploit_curve.py` and the dashboard read it like a run made here.
 

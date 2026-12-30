@@ -213,3 +213,24 @@ def test_whether_the_desktop_answers():
     finally:
         s.close()
     assert S.answers(f"smb://ann@127.0.0.1:{port}/x") is False
+
+
+def test_a_trial_of_a_shorter_update_goes_through_the_queue(tmp_path):
+    import mac_queue as Q, mac_run as M
+    desk, share, mac = (str(tmp_path / x) for x in ("desk", "share", "mac")); os.makedirs(share); os.makedirs(mac); os.makedirs(f"{desk}/data/full/t"); t = "data/full/t/best.pt"; open(f"{desk}/{t}", "w").write("net")
+    Q.trial("mac-update-1", t, root=desk, share=share); M.sync(mac, share); j = M.waiting(mac)[0]
+    assert j["kind"] == "trial" and M.sound(j) and M.fetch(j, mac, share) and not M.sound(dict(j, kind="shell"))
+    for bad in (("mac-update-1", t), ("x", "../t.pt"), ("x/y", t)):
+        try:
+            Q.trial(*bad, root=desk, share=share); assert False, bad
+        except SystemExit:
+            pass
+
+
+def test_what_a_trial_says():
+    from mac_trial import verdict
+    kl = {"once": [0.001, -0.002, 0.003], "live": [0.05, 0.051, 0.049]}; apart = {"once": 0.01, "live": 0.01, "order": 0.03}; secs = {"now": [5, 5, 6], "once": [4.5, 4.6, 6.5], "live": [4, 4, 4]}
+    v = verdict(kl, apart, secs)
+    assert v["once"]["same"] and not v["once"]["always_shorter"] and abs(v["once"]["shorter"] - 0.08) < 1e-9
+    assert not v["live"]["same"] and v["live"]["always_shorter"], "faster, but another step"
+    assert not verdict(kl, dict(apart, once=0.04), secs)["once"]["same"], "further away than another order of the rows"
