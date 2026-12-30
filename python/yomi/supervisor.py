@@ -290,8 +290,13 @@ class Supervisor:
                 pc = ["--peer-chars"] if I in open(f"{F}/PEERCHARS").read() else []
             except OSError:
                 pc = []
+            try:   # 2026-12-30 (Cale): data/full/CHARTURN gives a loop's single-character exploiters turns of another length: "W 200" = 200 iterations instead of 500; a line each
+                ct = next((x for x in map(str.split, open(f"{F}/CHARTURN").read().splitlines()) if len(x) == 2 and I in x[0]), [])
+            except OSError:
+                ct = []
+            ct = ["--char-turn-iters", ct[1]] if ct and ce else []
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
-                    *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), *tg, *pc, "--out", T,
+                    *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), *tg, *pc, *ct, "--out", T,
                     "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", str(registry.public_inputs(I, n)), "--belief-aux", "0.5"]
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"

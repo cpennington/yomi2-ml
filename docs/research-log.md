@@ -2332,3 +2332,15 @@ Tags: data/full/SPEED `exgraph X 32`, `live X 32` (from about 1:54 PM EST); code
 Change: the exploiters' update step is recorded as one GPU graph and leaves out input columns that are zero in every row. Same step within rounding (1232a, 1232d).
 Expected: about 10 % less time a turn than X's r32-league-exploiter9 without it (744 s for 500 iterations, KL 0.0588). Exploiters of different characters differ, so time is read from several turns.
 Taken back if a turn crashes, reports "step graph: off", has more games at the move cap than usual, or if KL lies clearly outside that of X's earlier exploiter turns.
+
+## 2026-12-30: shorter turns for the exploiters of a single character (loop W)
+Tags: python/loop_league.py --char-turn-iters, data/full/CHARTURN ("W 200"); W only, from its next single-character run on; U and X keep 500
+
+Cale: "Yes, let's trial shorter exploiter loops". Exploiters took 29 of the three loops' 61 training hours in three days. An exploiter's run is 3 or 4 turns of 500 iterations: it ends when a turn gains less than 0.03 (CHAR_LEVEL), at most after 4. In W's eight single-character runs so far the first, second and third turn won 0.678, 0.753 and 0.789 on average, and 0.812 in the four that had a fourth: the later turns add less and less.
+Change: such a turn is 200 iterations. The rule for levelling off is the same, so a run is 400 to 800 iterations instead of 1,000 to 2,000. That makes the exploiters weaker as well as quicker, which is the point to test. Runs against the whole main keep 500, because all others start from that exploiter and it picks their characters. The main's turns keep 500.
+
+### Hypothesis: shorter exploiter runs
+Compared with W's Troq (r30), Onimaru (r32) and Gwen (r34), the runs since the main gives the attacked character 0.3 of its games: exploiter runs of 1,503, 2,004 and 1,503 iterations; Troq and Onimaru took 2,505 and 3,006 iterations with the main's turns until the main won.
+Prediction, over W's next five single-character runs: at least 30 % fewer iterations a character (exploiter and main together, until the exploiter is below half), exploiters that hand over at 0.03 to 0.08 less than the three above (0.782 on average), and W's next yardstick (r40; r25: 0.575) no higher than 0.575.
+Keep and extend to U and X if the first and the last hold. Back to 500 if the yardstick is above 0.585, or if fewer than 15 % of the iterations are saved. In between: one more yardstick.
+Watch: characters closed by short runs that the next ranking finds open again; runs that end below half and call for a new exploiter. Limits: one loop, characters differ, and U and X differ from W in more than this, so they only show the usual course.

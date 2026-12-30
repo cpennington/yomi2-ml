@@ -19,6 +19,7 @@ has levelled off (loop_rule.levelled, looser for a single character; Cale, 2026-
 has not handed over yet won after each turn of its run; cont: the last exploiter of the whole main).
 With --together N (2026-12-28, Cale; 1: one at a time, but with the fixed share) the main waits until N exploiters of the row have levelled off, each on a character of its own, and then trains against all of them at once: they share --focus-share
 of its games equally. After each of its turns they are all measured; the main goes on while any wins half or more. "<island>/loop-group": snaps {exploiter: its win rate}, hist [1] once the main trains.
+With --char-turn-iters N (2026-12-30, Cale) a turn of a single-character exploiter is N iterations long; the rule for levelling off stays, so its whole run is shorter too. All other turns keep --turn-iters.
 The state between turns is the row "<island>/loop-turns" of the exploiters' state table: cont (the current exploiter), win_rate (its last measured rate), hist (the rates since this side took over),
 gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (starts used).
 
@@ -130,6 +131,7 @@ def parse(argv=None):
     ap.add_argument("--elite-list", required=True)
     ap.add_argument("--group-own", nargs="*", default=[], help="folders of the parent island: its history counts as this island's own")
     ap.add_argument("--turn-iters", type=int, default=500, help="iterations of a turn")
+    ap.add_argument("--char-turn-iters", type=int, default=0, help="iterations of an exploiter's turn against a single character; 0: --turn-iters")
     ap.add_argument("--turn-games", type=int, default=TURN_GAMES)
     ap.add_argument("--group-mix", default="hard=0.08,elite=0.25,snap=0.42,recent=0.10,self=0.15")
     ap.add_argument("--group-picks", default="elite=3,snap=6,recent=2")
@@ -245,7 +247,7 @@ def main(argv=None):
             print(f"round {r}: the exploiter attacks {names[char]}; then " + (", ".join(names[c] for c in row_left) or "the whole main"), flush=True)
         elif not chars and char is not None:   # switched off again: the exploiter goes on against the whole main
             char, hist = None, []
-        L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), *(["--opp-char", str(char)] if char is not None else []), "--field", f"target={a.init}", "--iters", str(a.turn_iters),
+        L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), *(["--opp-char", str(char)] if char is not None else []), "--field", f"target={a.init}", "--iters", str(a.turn_iters if char is None else a.char_turn_iters or a.turn_iters),
                "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games // 2), "--field-games", str(a.eval_games)], out)
         cur = os.path.join(out, "last.pt"); win = win_rates(a.init, [cur], a.turn_games, 72_000_000 + r * 10_000 + turns, None if char is None else {cur: char})[cur]
         if char is not None:

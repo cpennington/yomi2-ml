@@ -399,3 +399,34 @@ def test_loops_that_train_with_each_other():
         assert R.next_by_budget(["U", "W", "X"], {"U": 17500, "W": 17000, "X": 17600}) == "W"
     finally:
         R.sealed_paths, R.guests, R.refresh, R.active_islands = keep; R.use_fixture(); R._cache["t"] = 0.0
+
+
+def test_the_switch_for_shorter_turns_against_one_character():
+    import registry as R
+    from yomi import supervisor as S
+    keep = R.sealed_paths, R.guests, R.refresh; R.sealed_paths, R.guests, R.refresh = (lambda: set()), (lambda *a, **k: []), (lambda: None); R.use_fixture([], stages=[]); real = open
+    try:
+        for text, want in (("W 200", 0), ("W 300\nX 200\n", 200), ("X", 0), (None, 0)):
+            def fake(p, *a, **k):
+                import io
+                if str(p).endswith("/CHAREXP"): return io.StringIO("UWX all")
+                if str(p).endswith("/CHARTURN"):
+                    if text is None: raise FileNotFoundError(p)
+                    return io.StringIO(text)
+                return real(p, *a, **k)
+            S.open = fake; a = LL.parse(S.Supervisor(dry=True).round_cmd("X", 1)[2:]); assert a.char_turn_iters == want and a.turn_iters == 500 and a.trainer[0] == "--hub", text
+    finally:
+        del S.open; R.sealed_paths, R.guests, R.refresh = keep; R.use_fixture(); R._cache["t"] = 0.0
+
+
+def test_only_the_turns_against_one_character_are_shorter(tmp_path):
+    old = LL.char_names, LL.weakest, LL.queue_look; LL.char_names, LL.weakest, LL.queue_look = (lambda: ["Aa", "Bb"]), (lambda *a: [(0, 0.1), (1, -0.1)]), (lambda *a: None)
+    try:
+        lo = Loop(tmp_path, lambda p, t, c=None: 0.3 if t != "m/r00-reader-main/best.pt" else 0.6, ["--char-exploiters", "all", "--char-turn-iters", "200"])
+        seen = []
+        for r in (1, 1, 1, 1, 2, 2, 2):
+            n, a = lo.turn(r if lo.main.startswith("m/") else 2); seen.append((n.endswith("reader-main"), "--opp-char" in a, a[a.index("--iters") + 1]))
+        assert (False, True, "200") in seen and (False, False, "500") in seen and (True, False, "500") in seen, seen
+        assert all(i == ("200" if c else "500") for _, c, i in seen), seen
+    finally:
+        LL.char_names, LL.weakest, LL.queue_look = old
