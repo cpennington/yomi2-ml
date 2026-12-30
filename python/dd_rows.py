@@ -343,6 +343,17 @@ def round_tables(I, rnd, matchups, pairs, best):
     return out + [flat("gem_round", island=I, round=rnd, games_type=t, gem=g, wins=int(e["wins"]), seats=int(e["seats"]), **cells(e, "vs", "games")) for (t, g), e in sorted(gm.items()) if e["seats"]]
 
 
+def matchup_ranges(d):
+    """d: matchup_ranges.report(). Kinds matchup_range (one line a character, by average estimate: against every opponent the estimate, the limits that exploiters set, if any, and the games),
+    matchup_attack (what a loop's main kept with a character that an exploiter attacked) and matchup_summary (one line). All loops together, only as they are now (2026-12-30, Cale)."""
+    has = lambda **kv: {k: v for k, v in kv.items() if v is not None}; s = d["summary"]
+    vs = lambda a: {b: has(est=c[0], low=c[1], high=c[2], games=c[3]) for b in d["names"] for c in [d["cells"].get(f"{a}|{b}")] if c}
+    return ([flat("matchup_range", character=a, rank=i, vs=vs(a)) for i, a in enumerate(d["names"], 1)]
+            + [flat("matchup_attack", island=x["loop"], character=x["char"], round=x["round"], own=x["own"], kept=x["kept"]) for x in d["attacks"]]
+            + [flat("matchup_summary", matchups=s["matchups"], both=s["both"], one=s["one"], width=s["width"], rounds=d["rounds"], loops=", ".join(d["loops"]), holds_n=len(s["holds"]),
+                    holds=", ".join(f"{a} over {b}" for a, b in s["holds"]) or "none yet")])
+
+
 def by_round(db, I, newest=ROUNDS):
     """round_tables of the island's newest finished rounds (None: all of them)."""
     import dashboard as D

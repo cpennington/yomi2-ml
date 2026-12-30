@@ -65,7 +65,7 @@ BLOB = "data/full/exp/datadog-all-islands.json"   # when every island's own tabl
 def collect(island=None, every=False, league=True, jobs=False):
     """[rows] and the names of the groups that failed. league: scores, pairs and the league tables; jobs: the experiments; island: that island's opponents, characters and gems;
     every: those of all islands. A group that fails leaves the others alone."""
-    import registry, tournament as T
+    import matchup_ranges, registry, tournament as T
     import dd_rows as R
     from yomi.db import connect, sealed_rows
     db = connect(); out, bad = [], []
@@ -73,7 +73,7 @@ def collect(island=None, every=False, league=True, jobs=False):
     def scores():
         roster = T.roster(db); new = set(T.latest(roster))
         return score_rows(sealed_rows(db), {v["dir"]: k for k, v in registry.ISLANDS.items()}, registry.round_of) + pair_rows([n for n in roster if n[0] in new], T.results(db))
-    todo = ([("scores", scores), ("league", lambda: R.league(db))] if league else []) + ([("experiments", lambda: R.experiments(db))] if jobs else [])
+    todo = ([("scores", scores), ("league", lambda: R.league(db)), ("matchup ranges", lambda: R.matchup_ranges(matchup_ranges.report()))] if league else []) + ([("experiments", lambda: R.experiments(db))] if jobs else [])
     todo += [(f"island {I}", lambda I=I: R.island(db, I)) for I in (list(registry.ISLANDS) if every else [island] if island else []) if db.execute("SELECT 1 FROM panel WHERE path LIKE ? LIMIT 1",
              (f"%/{os.path.basename(registry.ISLANDS[I]['dir'])}/r%",)).fetchone()]
     for name, f in todo:

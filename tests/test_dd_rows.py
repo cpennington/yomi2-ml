@@ -98,3 +98,15 @@ def test_the_exploiters_win_rate_while_the_main_trains():
     t = [dict(kind="loop_turn", island="U", turn=n, run=1, round=n, side=s, iters=i, total_iters=a) for n, s, i, a in ((1, "exploiter", 500, 500), (2, "main", 300, 800))] + [dict(kind="loop_now")]
     c = R.loop_mains(t, {2: [(10, 0.59), (310, 0.5)]})
     assert [(x["turn"], x["step"], x["total_iters"], x["win_rate"]) for x in c] == [(2, 10, 510, 0.59)]
+
+
+def test_matchup_ranges_leave_out_the_limits_nobody_set():
+    import dd_logs as L, dd_rows as R
+    d = {"names": ["A", "B"], "cells": {"A|B": [0.6, 0.2, None, 100], "B|A": [0.4, None, 0.8, 100]}, "loops": ["U", "W"], "rounds": 5,
+         "summary": {"matchups": 1, "both": 0, "one": 1, "width": None, "holds": []}, "attacks": [{"char": "A", "loop": "U", "round": 7, "own": None, "kept": 0.21234567}]}
+    a, b, x, s = R.matchup_ranges(d)
+    assert a == {"kind": "matchup_range", "character": "A", "rank": 1, "vs": {"B": {"est": 0.6, "low": 0.2, "games": 100}}} and b["rank"] == 2 and b["vs"]["A"] == {"est": 0.4, "high": 0.8, "games": 100}
+    assert x == {"kind": "matchup_attack", "island": "U", "character": "A", "round": 7, "kept": 0.21235}
+    assert s == {"kind": "matchup_summary", "matchups": 1, "both": 0, "one": 1, "rounds": 5, "loops": "U, W", "holds_n": 0, "holds": "none yet"}
+    assert R.matchup_ranges(dict(d, summary=dict(d["summary"], holds=[["A", "B"]])))[-1]["holds"] == "A over B"
+    assert {L.unit(r) for r in (a, x, s)} == {(L.TABLES, k) for k in ("matchup_range", "matchup_attack", "matchup_summary")}, "whole tables"
