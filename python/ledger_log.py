@@ -49,13 +49,15 @@ def quantities(x):
                     + [x[:, OFF_ZONES + 2 * NR + SLOT + 28 + a:OFF_ZONES + 2 * NR + SLOT + 28 + b].sum(1) * 4 for a, b in ((0, 6), (6, 11), (11, 22), (22, 28), (28, 33), (33, 44))], 1).astype(np.float32)   # my hand's dodges, low, high, full blocks by card type
 
 
-def boundaries(key, actor, hist):
-    """Indices of boundary rows: per (key, actor), its first row and each row whose history slot differs from that seat's previous row."""
-    order = np.lexsort((np.arange(len(key)), actor, key))   # play order within each seat of each game
-    k, a, h = key[order], actor[order], hist[order]
-    first = np.ones(len(order), bool); first[1:] = (k[1:] != k[:-1]) | (a[1:] != a[:-1])
-    changed = np.zeros(len(order), bool); changed[1:] = np.abs(h[1:] - h[:-1]).sum(1) > 0
-    return order[first | changed]
+def sampled(key, actor, winner, rate, rng):
+    """(rows, the row before each of the same seat, or -1) of a sample, at `rate`, of all rows of decided games. A row that turns out to be no boundary is dropped later, so
+    every boundary has the same chance as if all were looked for first; only these rows' inputs are needed (2026-12-30, speed: all rows' took some 0.2 s an iteration)."""
+    key, actor = np.asarray(key).astype(np.int64), np.asarray(actor).astype(np.int64)
+    seat = key * 4 + actor; order = np.argsort(seat, kind="stable")   # play order within each seat of each game
+    at = np.flatnonzero(rng.random(len(order)) < rate); i = order[at]
+    before = np.where((at > 0) & (seat[order[at - 1]] == seat[i]), order[at - 1], -1)
+    keep = (winner[i] == 0) | (winner[i] == 1)
+    return i[keep], before[keep]
 
 
 def record(stage, step, key, actor, winner, fs, nf, densify, dev, rate=None):
@@ -66,18 +68,15 @@ def record(stage, step, key, actor, winner, fs, nf, densify, dev, rate=None):
         return 0
     try:
         import torch
-        cols = torch.as_tensor(COLS, device=dev)
-        parts = []
-        for b in range(0, len(key), 8192):
-            parts.append(densify(fs, torch.arange(b, min(b + 8192, len(key)), device=dev), nf)[:, cols].cpu().numpy())
-        x = np.concatenate(parts)
-        hist = x[:, OFF_ZONES + 2 * NR:OFF_ZONES + 2 * NR + SLOT]
-        idx = boundaries(np.asarray(key), np.asarray(actor), hist)
-        idx = idx[(winner[idx] == 0) | (winner[idx] == 1)]
-        idx = idx[np.random.default_rng(int(step) * 7919 + random.randrange(1 << 30)).random(len(idx)) < rate]
+        idx, before = sampled(key, actor, winner, rate, np.random.default_rng(int(step) * 7919 + random.randrange(1 << 30)))
         if len(idx) == 0:
             return 0
-        xs = x[idx]; q = quantities(xs)
+        x = densify(fs, torch.as_tensor(np.concatenate([idx, np.maximum(before, 0)]), device=dev), nf)[:, torch.as_tensor(COLS, device=dev)].cpu().numpy()
+        xs, prev = x[:len(idx)], x[len(idx):]; hist = slice(OFF_ZONES + 2 * NR, OFF_ZONES + 2 * NR + SLOT)
+        edge = (before < 0) | (np.abs(xs[:, hist] - prev[:, hist]).sum(1) > 0); idx, xs = idx[edge], xs[edge]
+        if len(idx) == 0:
+            return 0
+        q = quantities(xs)
         mc = xs[:, :NC].argmax(1); oc = xs[:, NC:2 * NC].argmax(1)
         late = ((q[:, 14] + q[:, 15]) > 0) | (np.minimum(xs[:, 56], xs[:, 66]) * 100 <= 30)
         won = winner[idx] == np.asarray(actor)[idx]

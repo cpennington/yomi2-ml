@@ -2204,6 +2204,7 @@ Evidence that the fixes last, from U's rankings of what general exploiters win a
 Until then a loop is judged by those rankings: the characters already attacked should stay in the lower half. U's next ranking, after the general exploiter of r59, is the first with eight of them.
 
 Reading (2026-12-30). U r63 0.535 (r46 and r40 0.548); W r25 0.575 (r10 0.587). One run each.
+Reading (2026-12-30, evening). U r78 0.532 (r63 0.535). One run; the step is within the noise.
 The rankings do not say what was hoped. Characters already attacked, by their place among 22 (1 = where the general exploiter wins most beyond the main itself): U at r70 Argagarg 22, Menelker 21, Gloria 20, Rook 18, BalBasBeta 13, Jaina 9, Troq 8, Onimaru 3; W at r30 BalBasBeta 18, Setsuki 11, Grave 6, River 4, Gwen 3; X at r32 Zane 10, Argagarg 9, Persephone 7, Jaina 6, Rook 4. Five of U's eight are in the lower half, one of W's five and none of X's five; the mean place of all 18 is 10.7, against 11.5 by chance. They were chosen for being near the top (or at random), so some of them have come down; but a character that was attacked is not safe afterwards. U holds the old exploiters themselves (none won half at r67 to r69), so the new general exploiter finds other ways to beat the same characters.
 
 ## 2026-12-29: the main plays the attacked character against the other loops' exploiters too (Cale)
@@ -2412,6 +2413,10 @@ Copies of U round 80's main and fourth exploiter turn, 60 iterations an arm, two
 Prediction: the ledger takes 0.15 to 0.25 s in base and under 0.02 s in new; new's plain iterations are at least 8 % shorter on both copies. keep saves another 1 to 3 %, with GPU memory at most 9 GB.
 Rule: new goes to all loops if both arms are shorter than both base arms on both copies and KL and entropy stay within the spread of the base arms. keep goes on if its mean is at least 1 % below new on both copies and memory stays under 9 GB. The clocks decide what is looked at next.
 
+### Result of 1234a-loop-parts (docs/results/2026-12-30-loop-profile.md)
+The ledger took 0.24 s (exploiter) and 0.27 s (main) of an iteration and takes 0.02 s with the change; plain iterations are 13 % shorter on both copies, 10 % in the undisturbed second arms. keep saves nothing more and stays out.
+The KL part of the rule was not met as written: the exploiter's KL was 0.0366 and 0.0371 against 0.0352 and 0.0356. The change cannot reach the training (rows and all random states the same after old and new), so it goes to all loops on that check; the first turns' KL is looked at beside earlier turns.
+
 ## 2026-12-30: the evaluations between rounds on the compact engine (job 1234b-eval-engine)
 Tags: python/hub_eval.py compact_engine(), YOMI_EVAL_ENGINE; the line "evals" in data/full/SPEED; off until the job is read; no change to training
 
@@ -2422,3 +2427,14 @@ On the CPU with greedy moves, 152 games in 26 matches were the same with both en
 U round 80's main plays its panel (24,576 games) and its round robin on the GPU, with the worker processes and with the compact engine: greedy moves once each at a quarter of the games, then sampled moves twice each in turn, all games.
 Prediction: with greedy moves at least 99 % of the games are the same (another batch can round a near-tie the other way). With sampled moves the panel and the round robin together take at most half the time, some 30 s a round less.
 Rule: the line "evals" goes into SPEED if at least 99 % of the greedy games are the same, the sampled sealed scores of the two engines differ by at most 0.012 (three standard errors of the difference of two means of two), and the time is at least 25 % shorter.
+
+### Result of 1234b-eval-engine
+All three parts hold. Greedy: 9,844 of 9,856 games the same (99.88 %). Sampled, two runs each: sealed 0.6647 and 0.6678 with the compact engine, 0.6694 and 0.6707 without; Hard AI 0.8752, 0.8740 and 0.8722, 0.8759; round robin 0.6583, 0.6688 and 0.6630, 0.6683.
+Panel and round robin together took 7.7 s against 49.8 s, so about 42 s less after each main. The line "evals" goes into data/full/SPEED.
+The old engine replayed 10 to 239 games a run without a difference and left out 17 to 29. That is the check's own limit: its queue holds 64 games, and an evaluation of 4 s fills it faster than one worker replays them; what is waiting when the hub closes is left out too.
+
+## 2026-12-30: the shorter update for the exploiters of U and X
+Tags: data/full/SPEED, lines "exgraph UX" and "live UX"; W not before its r40 yardstick
+
+X's trial (round 32, Rook, r32-league-exploiter10 to 13) ended without a crash, a capped game or a "step graph: off": KL 0.0799, 0.0595, 0.0521, 0.0481 over the four turns, against 0.0758 and 0.0588 for the first two turns of a run without it in the same round (Grave). Only the first turn can be compared on time, 648 s against 744, as the PC got faster RAM after it.
+So the exploiter turns of U and X use it from the next one on. The mains do not. Back out by removing the two lines: if a stage crashes, prints "step graph: off" repeatedly, or a turn's KL leaves the range of earlier turns at the same place in the run.
