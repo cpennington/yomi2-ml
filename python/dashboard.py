@@ -106,6 +106,11 @@ def _about_islands():
     return json.dumps(island_docs.island_docs()).encode()
 
 
+def _matchup_ranges():
+    import matchup_ranges
+    return json.dumps(matchup_ranges.report()).encode()
+
+
 def _investigations():
     from yomi import investigations
     db = investigations.connect()
@@ -120,6 +125,7 @@ ROUTES = {
     "/api/gemgrid": lambda q: gemgrid_json(q.get("net", ""), q.get("isl", "")),
     "/api/aboutislands": lambda q: _about_islands(),
     "/api/investigations": lambda q: _investigations(),
+    "/api/matchupranges": lambda q: _matchup_ranges(),
     "/api/panelgen": lambda q: panel_generations(),
     "/api/xexp": lambda q: shared_exploiters(),
     "/api/island": lambda q: island_detail(q.get("letter", "")),

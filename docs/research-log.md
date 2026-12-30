@@ -2344,3 +2344,11 @@ Compared with W's Troq (r30), Onimaru (r32) and Gwen (r34), the runs since the m
 Prediction, over W's next five single-character runs: at least 30 % fewer iterations a character (exploiter and main together, until the exploiter is below half), exploiters that hand over at 0.03 to 0.08 less than the three above (0.782 on average), and W's next yardstick (r40; r25: 0.575) no higher than 0.575.
 Keep and extend to U and X if the first and the last hold. Back to 500 if the yardstick is above 0.585, or if fewer than 15 % of the iterations are saved. In between: one more yardstick.
 Watch: characters closed by short runs that the next ranking finds open again; runs that end below half and call for a new exploiter. Limits: one loop, characters differ, and U and X differ from W in more than this, so they only show the usual course.
+
+## 2026-12-30: matchup estimates with exploiter ranges after every round (Cale; no training change)
+Tags: python/matchup_ranges.py, web/src/MatchupRanges.svelte, dashboard Overview; follows matchup-limits (2026-12-24)
+
+Cale: "Do we have a way to regularly report the estimated matchup values, bounded by exploiter evidence?" The one-time ranges of 2026-12-24 took GPU games of their own. The single-character exploiters of the loops play every character against the attacked one while they train, some 47,000 games a matchup in their last 500 iterations, and the run database keeps the results, so the ranges now come from there, without games.
+Estimate: the three mains against themselves over their last five rounds. Limits: each loop's latest exploiter of a character, the tightest of the loops, only runs of 1,000 iterations or more.
+First numbers: 14 of 22 characters attacked, 91 of 231 matchups with limits on both sides, 112 on one; the ranges are 0.60 wide on average and no favorite holds over its whole range. The attacked characters keep 0.10 to 0.25 of their games on average, 0.42 to 0.62 against the main itself. With U's first exploiters of 500 iterations counted as well the width was 0.50 and ten favorites seemed to hold, eight of them Rook's: weak exploiters make a range look narrow.
+Use: the width, and what a character keeps when the same loop attacks it again, should shrink and rise if the loops get harder to exploit. Loop W's trial runs of 400 to 800 iterations do not count here.

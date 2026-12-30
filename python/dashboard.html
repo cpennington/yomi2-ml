@@ -147,6 +147,7 @@ label { cursor: pointer; }
       <div class="legend" id="tourLegend"></div>
       <div class="chart" id="tourChart"><div class="tip"></div></div>
     </div>
+    <div id="svelteRanges"></div>   <!-- web/src/MatchupRanges.svelte -->
     <div class="card" id="settledCard">
       <h2>Settledness</h2>
       <div class="sub">How close each island is to flat: for four signals (character matchups, self-play gain, exploiter win rate, sealed score) the planner estimates the change per round and divides its 95% upper bound by a margin. A ratio of 1 or less is flat; the island's score is its largest ratio, so 1 or less means settled and the least settled island trains next.</div>
