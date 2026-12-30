@@ -43,3 +43,10 @@ def test_groups_come_by_moved_odds_and_small_ones_are_left_out():
     d = np.tile([1.0, 0.0], (7, 1)); x = d.copy(); x[:3] = [0.9, 0.1]; x[3:6] = [0.5, 0.5]; g = np.array([0, 0, 0, 1, 1, 1, 2])
     r = by_group(x, d, g, ["A", "B", "C"], least=3)
     assert [z[0] for z in r] == ["B", "A"] and abs(r[0][2] - 0.5) < 1e-9 and np.allclose(r[1][3], [-0.1, 0.1])
+
+
+def test_grave_and_midori_are_put_right_and_others_still_caught():
+    from same_spot import known
+    row = np.array([0, 2, 0, 5])
+    assert known(row, 0).tolist() == [0, 0, 0, 5] and known(row, 2).tolist() == [2, 2, 2, 5], "row 3 is not the character dealt: positions() stops there"
+    assert known(row, 5).tolist() == [0, 2, 0, 5] and row.tolist() == [0, 2, 0, 5]

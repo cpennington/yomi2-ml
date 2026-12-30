@@ -22,6 +22,13 @@ def force(seat, char):
     return f"--c{seat} {char}"
 
 
+def known(its, char):
+    """The characters openers() read for the side that was dealt char, with Midori and Grave put right: a Dragon Form that dragon() misses reads as Grave, and now and then an effect of
+    Grave's shares Dragon Form's hashed column and reads as Midori (one row in some 10,000; look-x32-grave, 2026-12-30). Pure."""
+    from char_states import MIDORI
+    return np.where(np.isin(its, (0, MIDORI)) & (char in (0, MIDORI)), char, its)
+
+
 def by_group(x, d, group, names, least=100):
     """[(name, rows, odds moved, change of the mix by kind)] of x against d [rows, kinds] for every group with enough rows, most moved first. Pure."""
     out = []
@@ -41,7 +48,7 @@ def positions(nets, plays, char, games, me_has, workers=24):
     from nets import load_net
     from act_head import read_table
     from card_habits import openers
-    from char_states import MIDORI, columns
+    from char_states import columns
     from ppo_update import pick_device
     dev = pick_device(); os.environ.setdefault("YOMI_HUB_LISTEN", "off")
     V = json.load(open(os.path.join(HERE, "..", "data", "full", "vocab.json"), encoding="utf-8")); ph = V["phases"]; more = [(None, [c], 1) for c in columns(V["characters"][char], int(not me_has))]; T = read_table().numpy(); hub = Hub(); parts = []
@@ -53,7 +60,7 @@ def positions(nets, plays, char, games, me_has, workers=24):
                 specs = [sp + (0.0, 0, force(s if me_has else 1 - s, char)) for sp in specs]
                 _, rows = hub.play(N[a], specs, [s] * len(specs), [nets[b]] * len(specs), record=True, dense=False, seed=first)
                 c, o, key, S, *p = openers(rows, hub.F, ph, list(N.values()), T, dev, more)
-                its = c if me_has else o; its[(its == 0) & (char == MIDORI)] = MIDORI   # a Dragon Form that dragon() misses
+                its = known(c if me_has else o, char); c, o = (its, o) if me_has else (c, its)
                 if not (its == char).all():
                     raise RuntimeError("the character was not fixed")
                 parts.append((c, o, np.char.add(f"{i}{s}-", key.astype(str)), S, *p))
