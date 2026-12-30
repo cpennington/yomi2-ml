@@ -2288,15 +2288,18 @@ nothing and get no gradient, yet the first layer multiplies them; it is nearly h
 ### Hypothesis for 1232a-live-check
 Real rows of U round 78's main and U round 75's second exploiter, on the GPU alone: the recorded step and the recorded step with `live` change the weights like today's step, off by at most 1.5 times what another order of the rows within each minibatch does, policy and critic.
 Prediction: both pass; a replayed step is at least 15 % shorter with `live`. If one fails, 1232b and 1232c do not run.
+Result (2026-12-30, docs/results/2026-12-30-recorded-update-step.md): held on accuracy, policy and critic. A replayed step is 11 % shorter with `live` on the main (15 % predicted) and 15 % on the exploiter.
 
 ### Hypothesis for 1232b-update-main
 A copy of U round 78's main stage, 100 iterations an arm, evaluated every 20: base, graph, live, live, graph, base. "live" is graph plus `live`; the compact engine, version 2, in all.
 Prediction: the update falls from about 1.55 s to 1.1 s with graph and to 1.0 s with live, and the mean iteration gets at least 10 % shorter with live.
 Rule: a setting goes to a live round if its mean iteration is at least 3 % shorter, both its arms beat both base arms, and KL, entropy and evaluations look like the base arms'. Live is taken over graph only if it is also shorter than graph. Refuted if neither is 3 % shorter.
+Result (2026-12-30, docs/results/2026-12-30-recorded-update-step.md): refuted. The update got 26 % shorter with live, but play slowed beside it and set the pace: mean iteration 1.001 of base with graph, 0.977 with live, which one 6.4 s iteration in a base arm explains; the medians show no gain. Off for the mains.
 
 ### Hypothesis for 1232c-update-exploiter
 The same on a copy of U round 75's second exploiter, whose critic's step is in the recording: base, live, live, base. The update is far longer than play here, so more should reach the iteration.
 Prediction: the mean iteration at least 15 % shorter. The rule of 1232b; judged by itself, as mains and exploiters have switches of their own.
+Result (2026-12-30, docs/results/2026-12-30-recorded-update-step.md): the speed part holds, 11.6 % shorter (15 % predicted), both live arms faster than both base arms. Open: KL is 5 % lower in both live arms, chance or a small shift in one direction. Not switched on before that is settled.
 
 ## 2026-12-30: loop U gives its exploiter a fixed 30 % of the games too (Cale)
 Tags: island U, switch data/full/TOGETHER ("U 1 0.3"); investigation attack-together; W and X stay as they are
