@@ -2374,3 +2374,9 @@ It needs the inputs with the two extra gems' columns (2,521 public instead of 2,
 Old and new engine in turns, beside an update, five rounds; the new one also with 8 hub threads and with 8 workers. First 512 games of which every fourth is played again by the old engine.
 Prediction: no difference, and the best setting's iteration 5 to 15 % shorter: the game workers use about a quarter of the processor time, but the hub never waits for them, so the gain can only come from the room they leave to the networks.
 Rule: no difference and at least 5 % shorter by the median, in every round: new exploiter jobs for the Mac use the engine with that setting and the wider inputs. Below that it stays off and the networks on the Mac's GPU come first.
+
+## 2026-12-30: the desktop's RAM runs at 3200 from 3:14 PM EST on (machine change)
+Tags: hardware; every timing on the desktop; nothing in the training changes
+
+Cale changed the BIOS setting and the PC restarted at 3:14 PM EST. Times from before and after are not comparable. One pair spans it: W's exploiter run of round 36, plain iterations 1.377 s before (r36-reader-exploiter) and 1.233 s after (r36-league-exploiter2), about 10 % shorter, where consecutive turns of earlier runs differed by about 2 %; the restart itself may be part of it.
+For X's trial of the shorter update only the first turn (r32-league-exploiter10, 648 s) can be compared with the 744 s before it; later turns are judged by KL, caps and crashes. W's trial of 200-iteration turns counts iterations, so it is not affected.
