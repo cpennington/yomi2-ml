@@ -2380,3 +2380,12 @@ Tags: hardware; every timing on the desktop; nothing in the training changes
 
 Cale changed the BIOS setting and the PC restarted at 3:14 PM EST. Times from before and after are not comparable. One pair spans it: W's exploiter run of round 36, plain iterations 1.377 s before (r36-reader-exploiter) and 1.233 s after (r36-league-exploiter2), about 10 % shorter, where consecutive turns of earlier runs differed by about 2 %; the restart itself may be part of it.
 For X's trial of the shorter update only the first turn (r32-league-exploiter10, 648 s) can be compared with the 744 s before it; later turns are judged by KL, caps and crashes. W's trial of 200-iteration turns counts iterations, so it is not affected.
+
+## 2026-12-30: is the newest U enough better than U r50 for a new version? (job 1233a-u79-vs-u50)
+Tags: python/gem_check.py, python/mismatch_sweep.py, python/card_habits.py, python/net_compare.py; no change to training
+
+Cale: "How do our latest compare with U-50? Has there been enough gain (at last on some characters) to publish a new version?" The published bot is U r50. Sealed mean on today's panel (generation 6), five rounds each: U r48 to r52 0.642, U r75 to r79 0.657; against Hard AI 0.862 and 0.877. W is at 0.59 and X at 0.48. In training games U r75 to r79 won 0.580 of 4,140 against U r50, which is in U's pool. By character on the sealed nets the gain runs from -0.016 (River) to +0.040 (Troq), standard error about 0.011 and corrected for the changed panel only on average.
+U r50 against U r7, the last release, was +0.027 on the sealed nets, +0.018 against Hard AI and 0.622 head to head.
+
+### Hypothesis for 1233a-u79-vs-u50
+The same games as 1230e, with U r79 and U r50. U r79 wins 0.55 to 0.59 with the six old gems, and more than half of both seats together with at least 18 of the 22 characters; against Hard AI at least 0.01 more. Worth a release by this measure from 0.55; below 0.53 it is not.
