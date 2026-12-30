@@ -2311,3 +2311,15 @@ Speed: Onimaru, Gwen, Rook and Vendetta take at most 1,500 iterations of the mai
 Strength: the sealed mean does not fall by more than 0.01 from r78 (0.652, generation 6).
 Exploitability: at r93 not above r78's.
 Limits: the attacked character against the other loops' exploiters (PEERCHARS) starts with the same round. It takes games from the pool, not from the exploiter in play, but it can close a weakness that the loops share before U attacks it.
+
+## 2026-12-30: is the exploiters' lower KL with the shorter update chance? (accuracy check), and where play's time goes
+Tags: data/speed-compile/direction_check.py, code 05df6b6; no loop changes
+
+### Hypothesis for 1232d-direction-check
+1232c's exploiters had 5 % less KL in both live arms, and 1232a could not see a small shift in one direction. The rows of 2,048 games of U round 75's second exploiter's start net against its target; today's step, graph, live, and today's step with another order of the rows, 4 updates from the same start, 8 seeds.
+Prediction: chance. The KL from the start net, paired by seed, differs by less than 1 % for graph and live, with a standard error of 0.5 % or less.
+Rule: then `exgraph` with `live` gets a trial round in one loop's exploiter turns. A shift of more than 1 % and more than three standard errors keeps both off until its cause is found. With a larger standard error the check says nothing.
+
+### The next batch prepared while the GPU works (YOMI_HUB_PIPE): not tested
+It was proposed after 1232b. The code shows it would do nothing with the compact engine: every batch waits for all of the engine's jobs, so no job is left whose rows could be prepared meanwhile. In two halves there would be twice as many batches of half the size.
+Read from the calls instead: a call has about 590 batches because it lasts as long as its longest game, while 2,048 games in flight throughout would need about 127. But the late batches are small and cheap. Over 380 iterations each of U r79 and W r34 the hub's loop takes 0.06 and 0.14 ms a batch plus 0.33 and 0.29 s per 100,000 decisions; in the copies of 1232b 0.36 to 0.48 ms, with a wide error. So games that run on across iterations would save 0.03 to 0.25 s of an iteration, not the 1.5 times it looks like.
