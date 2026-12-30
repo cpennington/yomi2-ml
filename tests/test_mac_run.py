@@ -253,7 +253,7 @@ def test_the_engine_trial_needs_the_engine_and_compares_with_today(tmp_path):
 
 
 def test_the_progress_line_counts_only_training_time():
-    import time
+    import time, mac_run as M
     now = time.mktime((2026, 12, 30, 14, 0, 0, 0, 0, -1)); it = lambda i, s: f"iter {i}: 126,922 decisions in 1s (192,963/s), kl 0.06  [{s}s]"
     assert M.progress(["iter 0: win rate 0.5"], 3000, now) == (0, None) and M.progress([it(1, 9), it(2, 15)], 3000, now) == (2, None)
     log = [it(i, 6 * i) for i in range(1, 201)] + [it(i, 6 * i + 4000) for i in range(201, 301)] + [it(i, 6 * (i - 290)) for i in range(291, 1501)]   # a long wait, then a start from a checkpoint
