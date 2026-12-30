@@ -211,6 +211,26 @@ def pack(job, out, log, test, dest):
     os.replace(dest + ".tmp", dest)
 
 
+def progress(lines, total, now):
+    """(iterations done, the time it will be finished or None) from the log's "iter" lines, by the mean of the last 100 iterations. Each line ends with the seconds since its start: a step back is a
+    start from a checkpoint, and one of over ten times the median was a wait (battery, heat); neither counts. Pure."""
+    at = [(int(m.group(1)), int(m.group(2))) for m in (re.match(r"iter (\d+):.*\[(\d+)s\]\s*$", x) for x in lines) if m]
+    if not at:
+        return 0, None
+    d = [(t - s) / (j - i) for (i, s), (j, t) in zip(at, at[1:]) if j > i and t >= s][-100:]
+    top = 10 * max(sorted(d)[len(d) // 2], 1) if d else 0; d = [x for x in d if x <= top]
+    return at[-1][0], now + sum(d) / len(d) * max(total - at[-1][0], 0) if len(d) >= 5 else None
+
+
+def bar(done, total, ready, now, width=24):
+    """[#####-------]  52 %, 1569 of 3000, about 2 h 10 min left, ready 17:45. Pure."""
+    part = min(done / max(total, 1), 1); n = int(part * width); text = f"[{'#' * n}{'-' * (width - n)}] {int(100 * part):3d} %, iter {done} of {total}"
+    if ready is None:
+        return text
+    left = max(int((ready - now) / 60 + 0.5), 1); day = "" if time.localtime(ready)[:3] == time.localtime(now)[:3] else time.strftime("%a ", time.localtime(ready))
+    return f"{text}, about {f'{left // 60} h ' if left >= 60 else ''}{left % 60} min left, ready {day}{time.strftime('%H:%M', time.localtime(ready))}"
+
+
 def stop(p):
     if p.poll() is None:
         p.terminate()
@@ -233,20 +253,28 @@ def run_job(job, workers, precision, end, a, test):
             p = subprocess.Popen(cmd, cwd=ROOT, stdout=lf, stderr=subprocess.STDOUT, env=dict(os.environ, YOMI_DB_WRITE="0", YOMI_HUB_LISTEN="off", **job["env"]))
             prof = mac_profile.Profile(ROOT, out, a.profile_minutes, done=lambda: mac_share.send(ROOT)) if a.profile and not look else None; a.profile = a.profile and look   # once per run
             try:
-                late = None; shown = 0; was = ""   # late: when the time ran out; then the next checkpoint ends the run
+                late = None; shown = 0; was = ""; live = sys.stdout.isatty(); began = time.time()   # live: the bar stays on the last line of the window. late: when the time ran out; then the next checkpoint ends the run
                 while p.poll() is None:
-                    time.sleep(a.poll); why = why_wait(pmset("batt"), pmset("therm"), a.on_battery); set_pause(why); awake(not why); tidy(out)
+                    time.sleep(a.poll); print("\x1b[K" if live else "", end="", flush=True); why = why_wait(pmset("batt"), pmset("therm"), a.on_battery); set_pause(why); awake(not why); tidy(out)
                     now = time.time()
+                    last = [x for x in open(log, encoding="utf-8", errors="replace").read().splitlines() if look or x.startswith("iter ")]
+                    if look:
+                        line = f"{job['name']}: running for {int((now - began) / 60)} min (these take minutes)"
+                    else:
+                        n, ready = progress(last, job["iters"], now); line = f"{job['name']} " + bar(n, job["iters"], None if why else ready, now) + (f", waiting: {why}" if why else "")
                     if now - shown > 300 or why != was:
-                        shown, was = now, why; last = [x for x in open(log, encoding="utf-8", errors="replace").read().splitlines() if look or x.startswith("iter ")]
+                        shown, was = now, why
                         print(f"{time.strftime('%H:%M')} {last[-1][:150] if last else 'starting'}", flush=True)
-                        say(f"{job['name']}, an analysis" if look else f"{job['name']}, {' '.join(last[-1].split()[:2]) if last else 'starting'} of {job['iters']}{', waiting: ' + why if why else ''}")
+                        if not live and not look: print(line, flush=True)
+                        say(line)
+                    if live:   # the cursor stays at its start, so that the next line printed takes its place
+                        print(line[:shutil.get_terminal_size().columns - 1] + "\r", end="", flush=True)
                     if now > end and late is None:
                         late = now
                     if late and (os.path.exists(PAUSE) or now - late > 900 or (os.path.exists(state) and os.path.getmtime(state) > late)):
                         stop(p); print(f"time is up; {job['name']} goes on from its last checkpoint next time", flush=True); return False
             finally:
-                stop(p); set_pause(None); awake(False)
+                print("\x1b[K" if live else "", end="", flush=True); stop(p); set_pause(None); awake(False)
                 if prof:
                     prof.close()
         if p.returncode:

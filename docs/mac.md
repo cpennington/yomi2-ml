@@ -66,6 +66,9 @@ begun still finishes. A failed job sends its log and is not tried again until th
 The queue also holds analyses (`"kind": "look"`, python/looks.py): python/same_spot.py on two exploiters of a loop, minutes instead of hours, put first by the
 loops themselves. An analysis that is cut off starts again. `collect` stores the result in the run database only; `python python/looks.py show` prints it.
 
+While a job runs, the last line of the window is a bar with the percentage, the time left and when it will be ready, from the last 100 iterations (new every half minute); every five minutes
+the training log's newest line comes above it. `mac_queue.py list` on the desktop shows the same line.
+
 Results copy themselves to the desktop's shared folder when it is connected (`/Volumes/mac-results`, python/mac_share.py); `bash run.sh send` copies
 what is missing later. On the desktop that folder is `mac-results`, outside the repo.
 
