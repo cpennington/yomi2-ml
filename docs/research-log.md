@@ -2395,3 +2395,5 @@ U r50 against U r7, the last release, was +0.027 on the sealed nets, +0.018 agai
 
 ### Hypothesis for 1233a-u79-vs-u50
 The same games as 1230e, with U r79 and U r50. U r79 wins 0.55 to 0.59 with the six old gems, and more than half of both seats together with at least 18 of the 22 characters; against Hard AI at least 0.01 more. Worth a release by this measure from 0.55; below 0.53 it is not.
+
+Result (2026-12-30, [note](results/2026-12-30-u-r79-against-u-r50.md)): held between the two, mixed against Hard AI. U r79 wins 0.583 against U r50 and more than half with all 22 characters, all of it from the combat cards. Against Hard +0.011 over the eight gems, -0.001 (standard error 0.005) in the run by character. It passes the limit for a release.
