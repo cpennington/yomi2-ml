@@ -2397,3 +2397,16 @@ U r50 against U r7, the last release, was +0.027 on the sealed nets, +0.018 agai
 The same games as 1230e, with U r79 and U r50. U r79 wins 0.55 to 0.59 with the six old gems, and more than half of both seats together with at least 18 of the 22 characters; against Hard AI at least 0.01 more. Worth a release by this measure from 0.55; below 0.53 it is not.
 
 Result (2026-12-30, [note](results/2026-12-30-u-r79-against-u-r50.md)): held between the two, mixed against Hard AI. U r79 wins 0.583 against U r50 and more than half with all 22 characters, all of it from the combat cards. Against Hard +0.011 over the eight gems, -0.001 (standard error 0.005) in the run by character. It passes the limit for a release.
+
+## 2026-12-30: the resource ledger's sample costs a tenth of every iteration (job 1234a-loop-parts)
+Tags: python/ledger_log.py record(), sampled(); data/speed-compile/loop_parts.py; no change to what is trained
+
+Cale: "While we wait for more results, profile the loops and see if there's any large or small gains to make". Since the compact engine the update is the longer half in all loops, mains too: over the stages after 3:15 PM EST an iteration of U's main took 1.42 s, its update 1.38 and its games 1.15; U's exploiter 1.39, 1.37 and 0.76.
+Where the time goes (share of the wall time, gaps between stages included): plain iterations 77 to 92 %, evaluations beyond a plain iteration 4 % (exploiters) and 6.5 % (mains), gaps between stages 3 to 14 %.
+The update in real stages is some 0.15 s longer than in the copies the speed jobs time, for the same number of rows. One part runs only in real stages: ledger_log.record() makes the 379 ledger columns of every row dense, copies them all to the CPU (221 MB for 146,000 rows), compares each row with the one before, and then keeps 0.6 % of them. The CPU half alone takes 0.14 s on made-up rows of that size.
+Change: draw the sample first and fetch only those rows and the ones before them. Every boundary has the same chance as before; with a rate of 1 the rows written are the same (tests/test_ledger_sample.py). The choice took 5 to 8 ms.
+
+### Hypothesis for 1234a-loop-parts
+Copies of U round 80's main and fourth exploiter turn, 60 iterations an arm, two arms each, the ledger on in all. "base" is main as it is, "new" the change above, "keep" the change and no torch.cuda.empty_cache() after each update. Each part of the iteration is clocked in all arms, evaluations apart.
+Prediction: the ledger takes 0.15 to 0.25 s in base and under 0.02 s in new; new's plain iterations are at least 8 % shorter on both copies. keep saves another 1 to 3 %, with GPU memory at most 9 GB.
+Rule: new goes to all loops if both arms are shorter than both base arms on both copies and KL and entropy stay within the spread of the base arms. keep goes on if its mean is at least 1 % below new on both copies and memory stays under 9 GB. The clocks decide what is looked at next.
