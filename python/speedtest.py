@@ -31,7 +31,7 @@ from ppo_update import autocast, gae, pick_device, ppo_update, set_precision, sy
 
 DESKTOP_ITER = 2.1        # seconds: exabT/r09..r11-reader-exploiter, 2026-12, 16 workers, while the machine did its usual work
 WORTH_IT = 1 / 3          # of the desktop's speed: below this a port of more than exploiter runs is not worth it
-HIDE = 2515               # the first hidden-information column (--oracle-from)
+HIDE = 2521 if os.environ.get("YOMI_GEM_INPUTS") == "1" else 2515   # the first hidden-information column (--oracle-from)
 LIMITS = {"logp": 5e-3, "grad": 2e-2}   # one update step vs the CPU in fp32: 99th percentile of the log-probability error, relative gradient error
 LIMITS_BF16 = {"logp": 1.0, "grad": 0.5}   # bf16 rounds far more (0.42 and 0.21 on the desktop's NVIDIA GPU); this only catches a broken result
 

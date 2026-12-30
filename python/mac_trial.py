@@ -33,7 +33,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--net", required=True); ap.add_argument("--json", required=True); ap.add_argument("--workers", type=int, default=16); ap.add_argument("--games", type=int, default=2048)
     ap.add_argument("--rounds", type=int, default=5); ap.add_argument("--seeds", type=int, default=6); ap.add_argument("--precision", default="bf16")
+    ap.add_argument("--engine", action="store_true", help="the compact engine against the old one instead (python/mac_engine_trial.py)")
     a = ap.parse_args(argv); a.target = None
+    if a.engine:
+        import mac_engine_trial
+        return mac_engine_trial.main(a)
     import speedtest as S   # first: it sets the environment the engine reads
     import torch, torch.nn as nn, torch.nn.functional as F
     from aux_losses import BeliefAux

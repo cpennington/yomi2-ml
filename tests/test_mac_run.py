@@ -220,6 +220,8 @@ def test_a_trial_of_a_shorter_update_goes_through_the_queue(tmp_path):
     desk, share, mac = (str(tmp_path / x) for x in ("desk", "share", "mac")); os.makedirs(share); os.makedirs(mac); os.makedirs(f"{desk}/data/full/t"); t = "data/full/t/best.pt"; open(f"{desk}/{t}", "w").write("net")
     Q.trial("mac-update-1", t, root=desk, share=share); M.sync(mac, share); j = M.waiting(mac)[0]
     assert j["kind"] == "trial" and M.sound(j) and M.fetch(j, mac, share) and not M.sound(dict(j, kind="shell"))
+    Q.trial("mac-engine-1", t, engine=True, root=desk, share=share); M.sync(mac, share); j = M.waiting(mac)[0]
+    assert j["name"] == "mac-engine-1" and M.sound(j) and "--engine" in j["args"] and j["env"]["YOMI_GEM_INPUTS"] == "1"
     for bad in (("mac-update-1", t), ("x", "../t.pt"), ("x/y", t)):
         try:
             Q.trial(*bad, root=desk, share=share); assert False, bad
@@ -234,3 +236,17 @@ def test_what_a_trial_says():
     assert v["once"]["same"] and not v["once"]["always_shorter"] and abs(v["once"]["shorter"] - 0.08) < 1e-9
     assert not v["live"]["same"] and v["live"]["always_shorter"], "faster, but another step"
     assert not verdict(kl, dict(apart, once=0.04), secs)["once"]["same"], "further away than another order of the rows"
+
+
+def test_the_engine_trial_needs_the_engine_and_compares_with_today(tmp_path):
+    import mac_engine_trial as T
+    s = T.settings(4, 16, 16); assert s == [(0, 4, 16), (1, 4, 16), (1, 8, 16), (1, 8, 8)]
+    v = T.verdict({s[0]: [5, 6, 5], s[1]: [4, 6.5, 4]}); assert abs(v[s[1]]["shorter"] - 0.2) < 1e-9 and not v[s[1]]["always"]
+
+    def off():
+        try:
+            T.installed(str(tmp_path)); return False
+        except SystemExit:
+            return True
+    assert off(); os.makedirs(tmp_path / "data" / "engine"); dll = tmp_path / "e.dylib"; (tmp_path / T.ENGINE).write_text(str(dll) + "\n"); assert off()
+    dll.write_text("x"); assert not off(); (tmp_path / "e.dylib.off").write_text("differs"); assert off()
