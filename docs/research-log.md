@@ -3017,3 +3017,10 @@ The group held the last two characters of X's row, BalBasBeta (0.808) and Argaga
 Resting rule: Argagarg fell to 0.332 in two turns and rested from r42; it stayed there (0.329, 0.333) without a share. BalBasBeta fell by 0.049 and 0.066 a turn with half of the 30 %, and by 0.128 and 0.114 with all of it. One character, so only a hint, but the first one that a larger share closes a weakness faster within the same loop (see 1297a).
 
 Decided (Cale, 2026-12-31): X goes over to one exploiter at a time ("X 1 0.3" in data/full/TOGETHER) after its exploitability at r46 is measured, unless that number is clearly better than its trend. X r0, r16, r31 gave 0.634, 0.583, 0.561; going on like the last step gives about 0.54, and one run's noise is about 0.01, so clearly better means below 0.53. The switch is made when no group is half beaten.
+
+## 2026-12-31: 6 s less bookkeeping between two turns
+Tags: python/yomi/db_import.py import_nets, supervisor.py disk_guard; no change to training or to any number
+
+Measured with a list of every process the supervisor starts (08:00 to 08:27 EST, standby on): 16 s from the last iteration of an exploiter's turn to the first of the next one. 7 s of them were the supervisor's: the catalog three times (1.3 to 1.7 s each: a stat of each of 4,200 nets and a write of its row, changed or not) and scripts/tidy.ps1 (2.5 s).
+Change: the catalog takes sizes and times from the folders' listings and writes only rows that changed (import_nets 1.04 s to 0.27 s, the same 41,567 rows from the live folders, also when a third of them were missing and a third wrong before); the experiments table is rebuilt only when the log, a note or the list of jobs changed; one catalog less before a round; tidy.ps1 runs beside the stage's start and is waited for only below 20 GB of free space.
+Expected: about 5 to 6 s less between turns, to be read from the next stages' times.

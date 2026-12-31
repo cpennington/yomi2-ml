@@ -12,7 +12,7 @@
     python -m yomi db mark-archived <file> <host>   the nets listed in the file, one path per line, moved to the archive host
     python -m yomi db to-tables               move every finished stage still in the old JSON columns into the tables (safe to repeat, also while training)
 """
-import contextlib, glob, json, os, re, shutil, sys, time
+import contextlib, glob, hashlib, json, os, re, shutil, sys, time
 
 from yomi import db as store
 from yomi.db import connect, insert, rel_to
@@ -39,24 +39,50 @@ def catalog(db=None):
     return db
 
 
-def import_nets(db, rels, letters):
-    """Every .pt in the stage folders `rels`, and the nets outside them (base nets, seeds, samples)."""
-    db.execute("UPDATE nets SET state='missing' WHERE state='present'")   # re-marked present below if the file is still there; archived ones keep their state
+NET_COLS = ("island", "round", "pop", "role", "kind", "bytes", "mtime", "has_belief", "state")
 
-    def put(f, island, rnd, pop, role, kind):
-        db.execute("INSERT INTO nets(path,island,round,pop,role,kind,bytes,mtime,has_belief,state) VALUES(?,?,?,?,?,?,?,?,?,'present') "
-                   "ON CONFLICT(path) DO UPDATE SET island=excluded.island, round=excluded.round, pop=excluded.pop, role=excluded.role, kind=excluded.kind, "
-                   "bytes=excluded.bytes, mtime=excluded.mtime, has_belief=excluded.has_belief, state='present'",
-                   (rel_to(f, store.ROOT), island, rnd, pop, role, kind, os.path.getsize(f), os.path.getmtime(f), int(os.path.exists(f[:-3] + ".belief.bin"))))
+
+def import_nets(db, rels, letters):
+    """Every .pt in the stage folders `rels`, and the nets outside them (base nets, seeds, samples). Only rows that changed are written, and sizes and times come with a folder's
+    listing (2026-12-31, speed: a stat of each of the 4,200 nets and a write of its row took 1.2 s, several times a turn)."""
+    known = {r[0]: r[1:] for r in db.execute(f"SELECT path,{','.join(NET_COLS)} FROM nets")}; seen = set()
+    sql = (f"INSERT INTO nets(path,{','.join(NET_COLS)}) VALUES(?{',?' * len(NET_COLS)}) ON CONFLICT(path) DO UPDATE SET " + ", ".join(f"{c}=excluded.{c}" for c in NET_COLS))
+
+    def listing(d):
+        """{name: entry} of a folder, {} if there is none."""
+        try:
+            with os.scandir(d) as it:
+                return {e.name: e for e in it}
+        except OSError:
+            return {}
+
+    def put(path, entry, names, *what):
+        row = lambda st: (*what, st.st_size, st.st_mtime, int(entry.name[:-3] + ".belief.bin" in names), "present")
+        try:
+            new = row(entry.stat())
+            if new != known.get(path):
+                new = row(os.stat(entry.path))   # new or changed: the file itself, as a listing can lag behind
+        except OSError:
+            return   # removed since the listing
+        seen.add(path)
+        if new != known.get(path):
+            db.execute(sql, (path, *new)); known[path] = new
+
+    def nets(d):
+        names = listing(d); at = rel_to(d, store.ROOT)
+        return names, [(f"{at}/{n}", e) for n, e in names.items() if n.endswith(".pt") and not n.startswith(".")]
     for rel in rels:
-        island, rnd, pop, role, _ = store.classify(rel)
-        for f in glob.glob(os.path.join(store.F, rel, "*.pt")):
-            name = os.path.basename(f)[:-3]
+        island, rnd, pop, role, _ = store.classify(rel); names, found = nets(os.path.join(store.F, rel))
+        for path, e in found:
+            name = e.name[:-3]
             kind = "iter" if name.startswith("net-") else "ema-iter" if name.startswith("ema-0") else name
-            put(f, letters.get(rel.split("/")[0], island), rnd, pop, role, kind)
-    for f in glob.glob(os.path.join(store.F, "*", "*.pt")) + glob.glob(os.path.join(store.F, "*.pt")):
-        if not db.execute("SELECT 1 FROM nets WHERE path=?", (rel_to(f, store.ROOT),)).fetchone():
-            put(f, "misc", None, None, "sample", os.path.basename(f)[:-3])
+            put(path, e, names, letters.get(rel.split("/")[0], island), rnd, pop, role, kind)
+    for d in [e.path for e in listing(store.F).values() if e.is_dir() and not e.name.startswith(".")] + [store.F]:
+        names, found = nets(d)
+        for path, e in found:
+            if path not in known:
+                put(path, e, names, "misc", None, None, "sample", e.name[:-3])
+    db.executemany("UPDATE nets SET state='missing' WHERE path=?", [(p,) for p, r in known.items() if r[-1] == "present" and p not in seen])   # archived ones keep their state
 
 
 def import_snapshot_targets(db):
@@ -152,14 +178,19 @@ def import_experiments(db):
     path = os.path.join(store.ROOT, "docs", "research-log.md")
     if not os.path.exists(path):
         return
-    jobs = [r[0] for r in db.execute("SELECT id FROM jobs")]
+    jobs = [r[0] for r in db.execute("SELECT id FROM jobs")]; notes = sorted(glob.glob(os.path.join(store.ROOT, "docs", "results", "*.md")))
+    stamp = hashlib.md5(repr((sorted(jobs), [(f, os.path.getsize(f), os.path.getmtime(f)) for f in (path, *notes, __file__)])).encode()).hexdigest()
+    was = db.execute("SELECT body FROM blobs WHERE name='experiments-from'").fetchone()
+    if was and json.loads(was[0]) == stamp and db.execute("SELECT 1 FROM experiments LIMIT 1").fetchone():
+        return   # nothing they come from has changed (2026-12-31, speed: 0.2 s of every catalog)
     db.execute("DELETE FROM experiments")
     for day, title, tags, body in parse_research_log(read_text(path)):
         insert(db, "experiments", day, title, tags, body, json.dumps(sorted(jobs_named(body, jobs))))
-    for f in sorted(glob.glob(os.path.join(store.ROOT, "docs", "results", "*.md"))):   # one write-up per finished experiment
+    for f in notes:   # one write-up per finished experiment
         if note := parse_result_note(read_text(f)):
             day, title, body, jobs_line = note
             insert(db, "experiments", day, title, "results: " + os.path.basename(f), body, json.dumps(sorted(jobs_named(jobs_line, jobs) | jobs_named(body, jobs))))
+    insert(db, "blobs", "experiments-from", time.time(), json.dumps(stamp))
 
 
 # --- the jsonl history ----------------------------------------------------------------------------------------
