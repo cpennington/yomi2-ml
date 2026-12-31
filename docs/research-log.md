@@ -2669,3 +2669,18 @@ Exploiter: refuted twice. The check showed the stream works (0.061 s beside a bu
 Not separated: the exploiter's new arms also had the new hub, so 0.9 % could come from it. To be watched in the first real exploiter turns.
 
 Goes live: the winners' lookup and the faster rows for everyone (with a new hub), `ahead UX`.
+
+## 2026-12-30: several small wins together (job 1239a-small-wins)
+Tags: python/ppo_update.py GaeRows; python/ledger_log.py record(later=); YOMI_CARRY_GAMES, `carry` and `excarry` in data/full/SPEED, off; src/Yomi.Headless/SelfPlayHub.Carry.cs
+
+Cale, 10:01 PM: "If there are multiple small wins, we can take them". So a change no longer has to bring 2 or 3 % by itself, only to be measurably faster. In one branch, on top of 0e63801:
+- GAE on the GPU instead of NumPy, 0.015 s of an exploiter's update and 0.020 s of a main's. The operations are the same, and so are the bytes (tests/test_gae_rows.py; the job checks it on the GPU).
+- The resource ledger's rows are worked out and written on a thread of their own; 0.017 and 0.025 to 0.045 s, part of it waiting for the disk. The same rows (tests/test_ledger_sample.py).
+- Games that run on (1236c: -2.7 % and -1.0 %), from branch speed/carry-games. With the new rows writer the unfinished games' rows were not taken out first, and the hub refused to write; found by python/carry_check.py on the CPU and repaired, never live.
+  This one changes what is learned from: a tenth of the games ends an iteration later, its last moves made with the newer weights. The probabilities recorded are the ones really played with.
+
+### Hypothesis for 1239a-small-wins
+Copies of W round 38's fourth league exploiter and U round 81's main, 60 iterations an arm: base, small, all, all, small, base each. base: 0e63801 with its hub, as live, with `ahead`. small: GAE and ledger. all: small and games that run on, with a hub built from this branch.
+Prediction: small 1 to 3 % shorter than base for both. all 3 to 5 % shorter than base for the exploiter and 2 to 4 % for the main.
+Rule, for each kind by itself: a step is taken when both its arms are shorter than both arms of the step before (small against base, all against small), whatever the size. If the arms overlap, it is not taken now. KL and entropy: all arms of 1237b, 1237c and this job's base span the noise (main KL 0.0145 to 0.0155); outside that span by more than 3 %, it is looked at before anything goes live. Decisions within 2 %, both checks "SAME", no error.
+small then goes live with the merge. Games that run on go live only with Cale's yes, first in one island.
