@@ -620,7 +620,7 @@ class Trainer:
             print("step graph: off, the hub in this process has no recording lock (an older engine)", flush=True); return None
         from graph_step import GraphStep
         return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev, critic=self.critic, opt_c=self.opt_c,
-                         live=os.environ.get("YOMI_LIVE_COLUMNS") == "1", capture=self.dev.type == "cuda", ahead=ahead, xtype=torch.bfloat16 if ahead and a.precision == "bf16" else torch.float32)   # a Mac takes the same step without a recording, for the used columns (2026-12-30)
+                         live=os.environ.get("YOMI_LIVE_COLUMNS") == "1", capture=self.dev.type == "cuda", ahead=ahead, cap=int(os.environ.get("YOMI_STEPS_CAP", "0")), xtype=torch.bfloat16 if ahead and a.precision == "bf16" else torch.float32)   # a Mac takes the same step without a recording, for the used columns (2026-12-30)
 
     def aux_loss(self):
         a = self.a

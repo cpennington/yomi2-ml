@@ -13,6 +13,8 @@ the only difference in the arithmetic, and it changes no more than rounding.
 
 live (YOMI_LIVE_COLUMNS=1, 2026-12-30): an update's rows use about 1,500 of the 2,795 input columns; the rest are zero in every row, so they add nothing to the first layer and get no
 gradient. The step then works on the used columns only: their weights are taken out, and their gradient goes back to its place in the full matrix, which the optimizer steps as before."""
+import collections
+
 import torch
 import torch.nn.functional as F
 
@@ -23,7 +25,7 @@ from hub import densify_into, live_columns
 class GraphStep:
     """run(i) takes one step on rows i (True), or returns False if the caller must take it. start(...) once an update, finish() after it."""
 
-    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, critic=None, opt_c=None, live=False, capture=True, ahead=False, xtype=torch.float32):
+    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, critic=None, opt_c=None, live=False, capture=True, ahead=False, cap=0, xtype=torch.float32):
         self.critic, self.opts = critic, [opt] if critic is None else [opt_c, opt]
         self.net, self.opt, self.batch, self.ac, self.dev, self.hide = net, opt, batch, ac, dev, hide_from
         self.clip, self.alpha, self.value_coef, self.max_norm = clip, alpha, value_coef, max_grad_norm
@@ -33,6 +35,7 @@ class GraphStep:
         self.graph, self.room, self.lrs, self.hidden = None, 0, None, None
         self.recorded = self.steps = 0
         self.ahead = ahead       # an epoch's sizes are read back once (epoch) and not in every step, so that Python never waits for the GPU between steps
+        self.cap, self.sent = cap if capture and dev.type == "cuda" else 0, collections.deque()   # cap: the most steps handed to the GPU and not done yet (0: no limit); see _hold
         self.sizes, self.xtype = None, xtype   # xtype: the inputs' precision; bfloat16 saves autocast a copy a step, to the same bits
         self.used = None         # rows(): one_pass.used_columns, if known already
 
@@ -198,10 +201,17 @@ class GraphStep:
             self.pos.zero_(); self.hidden.zero_(); self.prior.zero_()
             self.pos[:k] = pos; self.hidden[:k] = aux.hidden[place]; self.prior[:k] = aux.prior[place]
         self.graph(); self.steps += 1
+        if self.cap: self._hold()
         return True
+
+    def _hold(self):
+        """Waits until at most cap - 1 steps are left on the GPU. With ahead nothing else holds Python back, and beside a full queue of steps the hub's launches took about six times as long (job 1296a)."""
+        e = torch.cuda.Event(blocking=True); e.record(); self.sent.append(e)
+        while len(self.sent) >= self.cap: self.sent.popleft().synchronize()
 
     def finish(self, sums):
         """Adds this update's sums (pg, kl, entropy, value_loss) to the caller's and the guesser's to its own."""
+        self.sent.clear()
         if self.graph is None: self.src = self.features = self.legal = self.aux = self.sizes = self.used = None; return   # no step was recorded
         for k, v in zip(("pg", "kl", "entropy", "value_loss"), self.sums): sums[k] = sums[k] + v
         if self.aux is not None:
