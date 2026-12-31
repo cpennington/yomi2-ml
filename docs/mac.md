@@ -88,6 +88,10 @@ Every command first updates the package from `update/` in the shared folder (pyt
 To publish: `python python/mac_package.py --zip --send D:/mac-results/update`, with `--keep-engine` when no C# changed, and `YOMI_NETS` naming the main checkout.
 `watch` looks for a new version between jobs and restarts itself with it.
 
+The compact rules engine is private and not in the package. When `engine/` in the shared folder holds another version than the Mac uses, `watch` and `train` build it before the next job
+(python/mac_engine.py, about two minutes), replay the recorded games beside it, and use it only if all of them are the same; the report goes back to `engine/`. Its file `hub` names the package's
+program it belongs to, and the build waits until that package is installed. So the engine is sent first, then the package. A failed build stops nothing and is tried again at the next start.
+
 The queue also takes trials (`python python/mac_queue.py trial NAME NET`, python/mac_trial.py, about four minutes, first in line): whether a shorter form of the
 update is the same step on the Mac, and what an iteration gains. With `--on-engine 4` it does so beside games on the compact engine, with 4 hub threads. With `--engine` it times the compact engine instead
 (python/mac_engine_trial.py), which must be on the Mac already: it is private, never in the package. `collect` stores the result in the run database as `data/full/exp/NAME.json`.
