@@ -2507,3 +2507,21 @@ All 2,048 games of an iteration start together, and the call ends with the longe
 Copies of U round 81's main and of W round 38's fourth league exploiter, 40 iterations each, as the loops run them (the main with `graph`, `live` and `behind`), with a log of every batch: rows, nets, seconds.
 Prediction: half of the batches hold under a tenth of the rows, and those batches take at least 30 % of the loop's time.
 Rule: letting games run on is built only if the logged times say that a call with full batches throughout would be at least 0.15 s shorter in one of the two (for the main counted with the nets of two iterations in each batch). Otherwise the idea is dropped.
+
+### Result of 1236a-batch-sizes
+Half of the batches are small, as predicted (47 % and 50 % hold under a tenth of the largest), but they take 26 % (exploiter) and 16 % (main) of the loop's time, not 30 %. An exploiter's games meet no second set of nets when they run on (the same opponent, and the learner plays them with its new weights), so its row is "the same nets": 0.46 to 0.55 s against 0.845. The rule is met and it is built.
+Read another way: when a tenth of the games is left, 96 % of the decisions are made, after 0.65 of 0.845 s (exploiter) and 0.70 of 0.824 s (main).
+Limits: the games' time is not the iteration's. In these copies the update took 0.93 of 1.06 s (exploiter) and 1.01 of 1.25 s (main), beside the games.
+
+## 2026-12-30: the last tenth of an iteration's games runs on beside the next iteration's (job 1236b-carry)
+Tags: src/Yomi.Headless/SelfPlayHub.Carry.cs, python/hub.py play(carry=), python/full_stream.py YOMI_CARRY_GAMES; `carry` and `excarry` in data/full/SPEED; off
+
+Change: a play call ends when at most a tenth of its games is left. Those go on in the next call, beside its new games.
+What it changes in training: a long game's decisions are learned from one iteration later (or more), and its later moves are made with newer weights. Each row holds the probability its move had when it was made, so the update's ratio is right. No game is lost or counted twice, except those still running when a stage ends (at most a tenth of one iteration). The first iteration of a stage misses its longest games.
+Check: python/carry_check.py plays the same calls with greedy moves with and without it. On the CPU all games that ended had the same results and rows (281 and 173 games, a tenth and four tenths carried, also with `behind` and with an evaluation call between).
+
+### Hypothesis for 1236b-carry
+First the same check on the GPU. Then copies of W round 38's fourth league exploiter (`exgraph`, `live`, `behind`), 60 iterations an arm in the order off, on, on, off, then U round 81's main (`graph`, `live`, `behind`), off and on. Read from iteration 8 on, evaluations included.
+On the GPU a net's numbers depend a little on the batch size, so up to 1 % of the greedy games may take another move at a near tie; none may be missing or end twice.
+Prediction: the games' loop 0.1 to 0.2 s shorter in both; the iteration 5 to 10 % shorter for the exploiter and 2 to 6 % for the main, whose batches hold more nets. The decisions an iteration stay the same within 2 %, KL and entropy within the spread of the off arms.
+Rule: exploiter: both on arms at least 3 % shorter than both off arms, with the same decisions, KL and entropy as said, and the check "SAME": then `excarry` is tried in the exploiter turns of one round of X, judged by the final win rates of its turns against the last rounds', and the capped games. Main: at least 3 % shorter for `carry`, after a second pair of arms. Otherwise it stays off.
