@@ -2594,6 +2594,7 @@ The same with seeds 3, 4 and 5, and 6 and 7 after any other queued work, one job
 Result 1240a (2026-12-31): refuted, 3 puzzles from 40 positions. With 1239b 10 from 74, 14 per 100. Weighed 0.178 against 0.230 by counting, better by 0.051 (se 0.012) a game.
 Result 1240b (2026-12-31): held, 6 puzzles from 39 positions in 18 minutes; 16 from 113 in all. Weighed 0.175 against 0.194 by counting, better by 0.021 (se 0.009) a game.
 Result 1240c (2026-12-31): refuted, 3 puzzles from 33 positions; 19 from 146 in all, 13 per 100. Weighed 0.164 against 0.201 by counting, better by 0.038 (se 0.012) a game.
+Result 1290a (2026-12-31): 13 puzzles from 38 positions, above the 4 to 11; 32 from 184 in all, 17 per 100. Weighed 0.151 against 0.188 by counting, better by 0.037 (se 0.011) a game. With 32 in stock 1290b (seed 7) is not needed and was put aside (queue/held).
 
 ## 2026-12-31: the loops' limit of iterations raised from 60,000 to 120,000 (registry.py budget of U, W, X)
 X reached 60,000 with round 38; U stood at 59,660 and W at 59,600, so all three would have stopped tonight. The limit came from the comparison with T, which has ended; Cale's plan for the loops (attack all 22 characters, exploitability every 15 rounds) goes on far beyond it. Nothing else changes, and nothing that is learned: the island that has trained least still goes next. Prediction: none, the loops carry on as before.
