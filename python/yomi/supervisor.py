@@ -215,10 +215,14 @@ class Supervisor:
         return planner.plan_order(cands, "db")
 
     # ---- disk guard and pinned code
+    _tidy = None
+
     def disk_guard(self):
-        if not self.dry and F == "data/full":
-            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/tidy.ps1"], cwd=ROOT, capture_output=True, creationflags=0x08000000)
+        if not self.dry and F == "data/full" and (self._tidy is None or self._tidy.poll() is not None):   # beside the next stage's start (2026-12-31, speed: 2.5 s before each); waited for only when space is short
+            self._tidy = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/tidy.ps1"], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
         g = self.free_gb()
+        if g < 20 and self._tidy is not None:
+            self._tidy.wait(); g = self.free_gb()
         if g < 20:
             self.say(f"disk: {g} GB free, deleting per-eval checkpoints and hub caches")
             if not self.dry:
@@ -291,11 +295,13 @@ class Supervisor:
                 else:
                     self.run([PY, "-u", "python/elite.py", "select", "--out", ef, *(["--skip", *(registry.ISLANDS[x]["dir"] for x in apart)] if apart else []),
                               *(["--per-island", str(registry.ISLANDS[I]["elite_per"])] if registry.ISLANDS[I].get("elite_per") else [])], log=f"{F}/elite.log", env=dict(self.env, YOMI_ORACLE=""))
+                    registry.refresh()
             try:
                 mix = open(f"{F}/GROUPMIX").read().split()[0]
             except (OSError, IndexError):
                 mix = "hard=0.11,elite=0.44,snap=0.15,recent=0.15,self=0.15"   # Hard as one more elite: the same share as each of the 4 elite nets drawn per iteration
-        registry.refresh()   # the catalog, then the pool from the database
+        if self.dry or not strong:
+            registry.refresh()   # the catalog, then the pool from the database (the islands with strong nets have just done it)
         pool = registry.pool_for(I, n, record=not self.dry)
         if registry.ISLANDS[I].get("loop"):   # 2026-12-24 (Cale): the alternating loop; its stages end when they have trained enough
             par = registry.history_dirs(I)
