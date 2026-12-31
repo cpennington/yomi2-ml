@@ -1195,7 +1195,7 @@ public static unsafe partial class SelfPlayHub
                 turn.Writing = Task.Factory.StartNew(() =>
                 {
                     int ok = 2;
-                    try { using (var view = map.CreateViewStream(0, at)) PutAll(view); ok = 1; }
+                    try { WriteRows(rows, nrows, map, at); ok = 1; }
                     catch (Exception e) { Log($"rows not written: {e.Message}"); }
                     Thread.MemoryBarrier();
                     using var flag = map.CreateViewAccessor(at, 4); flag.Write(0, ok);

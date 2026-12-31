@@ -346,10 +346,10 @@ def decode_rows(b, dev, dense=True):
     M = ((t(mask).unsqueeze(-1) >> shifts) & 1).view(n, -1)[:, :na].bool()
     rest = {"m": M, "a": t(act.astype(np.int64)), "lp": t(lp), "v": t(v), "key": key.copy(), "actor": actor.copy()}
     if not dense:
-        # Columns as int32 and values made float16 on the CPU (the same rounding as .half()), so no int64 or float32
-        # copy of every nonzero lands on the GPU: about 10 bytes less per nonzero, held through the whole update.
+        # Values made float16 on the CPU (the same rounding as .half()) and columns int32 on the GPU, so no int64 or float32 copy of every nonzero lands there: about 10 bytes less per nonzero, held
+        # through the whole update. The columns were widened on the CPU until 2026-12-30: 0.05 s of a main's update, half of it for memory touched the first time (job 1237a).
         rowptr = torch.zeros(n + 1, dtype=torch.int64, device=dev); rowptr[1:] = torch.cumsum(t(nnz).long(), 0)
-        colt = torch.from_numpy(col.astype(np.int32)).to(dev)
+        colt = torch.from_numpy(col.astype(np.int32)) if near else t(col.view(np.int16)).int().bitwise_and_(0xFFFF)   # torch has no uint16 to widen: as int16, then without the sign's bits
         return {"fs": (rowptr, colt, host(val).half().to(dev)), "nf": nf, **rest}   # torch's half: the same bits as NumPy's float16, 15 times as fast (2026-12-27)
     # Dense features and unpacked masks are built on the GPU (the same tensors as building the scatter index and
     # unpacking the bits with NumPy, which took most of this function's time).

@@ -575,9 +575,9 @@ class Trainer:
         targets, advantages = torch.from_numpy(returns).to(dev), None
         parts.done("prep")
         if critic is not None:   # the oracle critic's values replace the ones recorded with the policy
+            many = int(os.environ.get("YOMI_CRITIC_ROWS", "0")) or a.batch   # rows a batch (2026-12-30, speed): larger ones round the values a little differently
             with torch.no_grad(), self.ac(critic=True):
-                values = torch.cat([critic(gpu_hub.densify(features, torch.arange(b, min(b + a.batch, n), device=dev), nf),
-                                           legal[b:min(b + a.batch, n)])[1] for b in range(0, n, a.batch)])
+                values = torch.cat([critic(gpu_hub.densify(features, torch.arange(b, min(b + many, n), device=dev), nf), legal[b:min(b + many, n)])[1] for b in range(0, n, many)])
         parts.done("critic_prepass")
         if a.gae_lambda < 1:
             adv, tgt = gae(key, actor, returns, values.float().cpu().numpy(), a.gae_lambda)

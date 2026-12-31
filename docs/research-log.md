@@ -2605,3 +2605,33 @@ The winner of each row came from a Python dictionary, row by row: 0.040 s for 17
 Copies of W round 38's fourth league exploiter, 60 iterations an arm, old, new, new, old, and of U round 81's main, old, new, new, old. old: the code of the loops; new: this one with YOMI_DECODE_AHEAD=1. Everything else as the loops run now.
 Prediction: the exploiter's iteration 7 to 12 % shorter, the main's 1 to 4 % (only the lookup).
 Rule, for each kind by itself: both new arms shorter than both old ones and at least 2 % by the mean: it goes live (`ahead UX` for the exploiters; the lookup comes with the merge). KL and entropy within the spread of old or 3 % of it, the same number of decisions within 2 %, no error. The rows and the learning are the same as before, only earlier, so no trial round is needed.
+
+## 2026-12-30: profile after graph, live and behind (job 1237a-fine-profile), and faster rows for the main (job 1237c-rows-faster)
+Tags: src/Yomi.Headless/SelfPlayHub.Rows.cs, python/hub.py decode_rows; YOMI_CRITIC_ROWS, `criticrows` in data/full/SPEED, off
+
+Copies of W round 38's fourth league exploiter and U round 81's main, 80 iterations each; seconds of an iteration without an evaluation, beside the next games:
+
+| | exploiter | main |
+|---|---|---|
+| iteration | 0.915 | 1.252 |
+| games (hub, all iterations) | 0.683 | 1.062 |
+| update | 0.898 | 1.141 |
+| steps (ppo_update without before_epochs) | 0.526 | 0.655 |
+| before_epochs (magnet, hand targets) | 0.107 | 0.178 |
+| critic's pass | 0.098 | |
+| decode | 0.088 | 0.206 |
+| of it waiting for the hub's rows | 0.000 | 0.094 |
+| of it widening the columns | 0.034 | 0.047 |
+| winners' lookup and the rest of the preparation | 0.035 | 0.041 |
+| ledger, gae | 0.032 | 0.045 |
+| games done before the update ended | 0.179 | 0.006 |
+
+An evaluation iteration of the main spends 0.36 s on the games and 0.08 s on saving nets, 0.045 s an iteration.
+
+Change: the hub copies the rows into shared memory with four threads instead of through a stream on one, and the columns are widened on the GPU. The same bytes: on the CPU a call's rows are the same written before the reply and behind it, and decode's tests compare every array.
+The critic values the rows in batches of 16,384 as the magnet does, with YOMI_CRITIC_ROWS. Its values round differently, as with any other batch size.
+
+### Hypothesis for 1237c-rows-faster
+Copies as above, 60 iterations an arm, old, new, new, old each. old: the code and hub of 1237b's new arms with `ahead`. new: this code with a hub of its own, and YOMI_CRITIC_ROWS=16384 for the exploiter.
+Prediction: the main waits 0.03 s for the rows instead of 0.09, widens for nothing, and its iteration is 4 to 9 % shorter. The exploiter's is 3 to 6 % shorter, from the critic alone, since its rows are decoded beside the update.
+Rule, for each kind by itself: both new arms shorter than both old ones and at least 2 % by the mean, KL and entropy within the spread of old or 3 % of it, decisions within 2 %, no error. Main: merged with a new published hub, no trial round (the same rows). Exploiter: `criticrows UX`, no trial round either, as `once` had none.
