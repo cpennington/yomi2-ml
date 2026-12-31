@@ -2938,3 +2938,13 @@ The update beside the games did get shorter on the main (0.970 to 0.870 s) but n
 The top arms are the first with all live switches together: 1.161 s for this main and 0.792 for this exploiter, against 1.310 and 0.929 in 1291b's base arms, before steps, onepass and direct (-11 and -15 %).
 Seen on the way: with steps and direct together the hub's thread needs longer to hand a batch's upload to the driver, 0.29 s an iteration on the main and 0.20 on the exploiter (`up`), against 0.04 in 1295a without steps. It costs nothing while the update is the longer half.
 Decision: no change. Details: docs/results/2026-12-31-games-first-on-the-gpu.md.
+
+## 2026-12-31: U's sealed score fell after r80; an extra exploitability run at r86 (Cale)
+Tags: island U, eh-u86-from-u86-s1 (Mac); investigation loop-exploitability; no change to any island
+
+Cale: "It looks like U's sealed score is dropping. Is it still getting less exploitable?" The sealed mean (generation 6) is 0.659 over r74 to r80 and 0.647 over r81 to r86, about the level of r52 to r58. Most of it is against R-r5, X-r9, E-r14 and X-r24. The last exploitability value, r78 (0.532), is older than the fall. Changed in U around then: the fixed 30 % share (from r79), the compact engine (from about r79), the nets' input without River's hidden hand (from r82), short exploiter turns (from r84). W and X run the same engine without such a fall, and W has had the 30 % share since r18. Cale said yes to an extra run now. The regular one at r93 stays: `yardstick.py tick` counts from the last measured round and would wait until r101, so r93 has to be queued by hand.
+
+### Hypothesis for eh-u86-from-u86-s1
+The sealed score measures strength against eight old nets, not the best answer to U, so the fall need not make U easier to exploit: the copy wins 0.525 to 0.540 over its last 500 of 3,000 iterations (r78 0.532).
+Refuted above 0.542 (r78's value plus the noise of 0.01): U then became both weaker and easier to exploit, and the 30 % share is the first setting to question. Below 0.522: harder to exploit despite the lower sealed score.
+Limits: one seed; r86 is measured with the corrected input for River and Dragon Midori, r78 with the old one.
