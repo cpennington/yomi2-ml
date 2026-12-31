@@ -108,11 +108,32 @@ def recent_rate(played, need=600, every=10):
     return out
 
 
-def loop_mains(turns, curves):
+def against_several(turns, trained, groups):
+    """The main's turns against several exploiters at once (X, --together 4), corrected: loop_turns() names the one trained last, not the hardest. (Pure.)
+    trained: {exploiter's folder: the number of the turn that trained it}; groups: {turn: {exploiter's folder: its curve, as from recent_rate()}}. The hardest is the one that wins most at the end of its curve.
+    Returns the turns with attacks (all the characters, the hardest first) and exploiter (the hardest one's label) put right, and {turn: [curves in that order]}."""
+    by, curves, out = {t["turn"]: t for t in turns if t["kind"] == "loop_turn"}, {}, []
+    for t in turns:
+        g = groups.get(t["turn"]) if t["kind"] == "loop_turn" else None
+        order = sorted((d for d in g if g[d] and d in trained), key=lambda d: -g[d][-1][1]) if g else []
+        if order:
+            own = [by[trained[d]] for d in order]; t = dict(t, exploiter=own[0]["exploiter"], attacks=", ".join(o["attacks"] for o in own)); curves[t["turn"]] = [g[d] for d in order]
+        out.append(t)
+    return out, curves
+
+
+def loop_mains(turns, curves, several={}):
     """What the exploiter wins while the main trains against it (2026-12-26, Cale), from the main's training games. turns: loop_turns(); curves: {turn: [(step, the exploiter's win rate)]}.
-    kind loop_main: total_iters is the loop's running total at that point, as in loop_turn. An exploiter's own curve is in its iter lines (vs_target)."""
-    return [flat("loop_main", **{k: t[k] for k in ("island", "turn", "run", "round")}, step=s, total_iters=t["total_iters"] - t["iters"] + s, win_rate=v)
-            for t in turns if t["kind"] == "loop_turn" and t["side"] == "main" for s, v in curves.get(t["turn"], ()) if s <= t["iters"]]
+    kind loop_main: total_iters is the loop's running total at that point, as in loop_turn. An exploiter's own curve is in its iter lines (vs_target).
+    several: {turn: curves, the hardest exploiter's first} of the turns against more than one: win_rate is the hardest one's, win_2 and on are the others'."""
+    out = []
+    for t in turns:
+        if t["kind"] != "loop_turn" or t["side"] != "main":
+            continue
+        first, *others = several.get(t["turn"]) or [curves.get(t["turn"], ())]; others = [dict(c) for c in others]
+        out += [flat("loop_main", **{k: t[k] for k in ("island", "turn", "run", "round")}, step=s, total_iters=t["total_iters"] - t["iters"] + s, win_rate=v, **{f"win_{n}": c.get(s) for n, c in enumerate(others, 2)})
+                for s, v in first if s <= t["iters"]]
+    return out
 
 
 def loops(db):
@@ -124,17 +145,21 @@ def loops(db):
         if not v.get("loop"):
             continue
         home = os.path.basename(v["dir"]); stats = {(r, k): x for r, k, x in db.execute("SELECT round, key, value FROM round_stats WHERE island=? AND key LIKE 'loop_%' AND value IS NOT NULL", (I,))}
-        stats.update({(r, "exploit"): x for r, x in db.execute("SELECT round, best FROM exploit_results WHERE island=? AND pop='reader'", (I,))}); st, curves, cur = [], {}, None
+        stats.update({(r, "exploit"): x for r, x in db.execute("SELECT round, best FROM exploit_results WHERE island=? AND pop='reader'", (I,))}); st, curves, cur, trained, groups = [], {}, None, {}, {}
+        won = lambda i, folder: recent_rate(db.execute("SELECT step, SUM(games), SUM(wins) FROM league_play WHERE stage_id=? AND opp LIKE ? GROUP BY step ORDER BY step", (i, folder + "/%")).fetchall())
         for i, d, r, cfg, n in db.execute("SELECT id, dir, round, config, last_step FROM stages WHERE dir LIKE ? AND status='done' ORDER BY t_start", (home + "/r%",)).fetchall():
             c = json.loads(cfg or "{}"); name = d.split("/")[1]; role = "exploiter" if "exploiter" in name else "main"; st.append((r, role, name, c.get("init"), c.get("opp_char"), int(n or 0)))
             if role == "main" and cur:
-                curves[len(st)] = recent_rate(db.execute("SELECT step, SUM(games), SUM(wins) FROM league_play WHERE stage_id=? AND opp LIKE ? GROUP BY step ORDER BY step", (i, cur + "%")).fetchall())
+                focus = ["/".join(p.replace("\\", "/").split("/")[-3:-1]) for p in c.get("focus") or []]
+                if len(focus) > 1:
+                    groups[len(st)] = {f: won(i, f) for f in focus}
+                curves[len(st)] = won(i, cur)
             if role == "exploiter":
-                cur = f"{home}/{name}/"
+                cur = f"{home}/{name}"; trained[cur] = len(st)
                 e = [x for x, in db.execute("SELECT vs_target FROM iters WHERE stage_id=? AND vs_target IS NOT NULL ORDER BY step DESC LIMIT 5", (i,))]
                 if e:
                     stats[r, name] = sum(e) / len(e)
-        t = loop_turns(I, home, st, stats, names, yomidb.load_exploit(home + "/loop-turns", db)); out += t + loop_mains(t, curves)
+        t = loop_turns(I, home, st, stats, names, yomidb.load_exploit(home + "/loop-turns", db)); t, several = against_several(t, trained, groups); out += t + loop_mains(t, curves, several)
     return out
 
 
