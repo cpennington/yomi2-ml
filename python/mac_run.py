@@ -12,7 +12,7 @@ Workers and precision come from the newest full speed test in the folder, which 
 """
 import argparse, glob, json, os, re, shutil, signal, subprocess, sys, threading, time, zipfile
 
-import mac_profile, mac_share, mac_update
+import mac_engine, mac_profile, mac_share, mac_update
 
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAUSE = os.path.join(ROOT, "data", "full", "PAUSE")
@@ -329,6 +329,7 @@ def work(a, workers, precision, end, test):
             env = {k: v for k, v in os.environ.items() if k != "YOMI_NO_UPDATE"}
             os.execvpe("bash", ["bash", os.path.join(ROOT, "run.sh"), "watch", *(x for x in sys.argv[1:] if x not in ("--watch", "--profile"))], {**env, "YOMI_UNTIL": str(end)})
         seen = seen or now
+        mac_engine.build(ROOT, share, say)
         todo = [j for j in waiting(ROOT) if (j["name"], j.get("order")) not in failed]
         why = why_wait(pmset("batt"), pmset("therm"), a.on_battery) if a.watch else None
         job = None if why else next((j for j in todo if fetch(j, ROOT, share)), None)

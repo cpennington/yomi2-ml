@@ -255,6 +255,34 @@ def test_the_engine_trial_needs_the_engine_and_compares_with_today(tmp_path):
     dll.write_text("x"); assert not off(); (tmp_path / "e.dylib.off").write_text("differs"); assert off()
 
 
+def test_a_new_engine_is_built_once_with_its_package(tmp_path):
+    import types
+    import mac_engine as E
+    root, share = tmp_path / "root", tmp_path / "share"; (root / "data" / "engine").mkdir(parents=True); (share / "engine").mkdir(parents=True)
+    calls = []
+
+    def works(rev, code=0):
+        def run(cmd, cwd, **k):
+            calls.append(rev); assert cmd[1].endswith("build-mac.sh") and cwd == str(root)
+            if not code:
+                at = root / "data" / "engine" / f"yomi2_engine-{rev}.dylib"; at.write_text("x"); (root / "data" / "engine" / "yomi2_engine.txt").write_text(f"{at}\n")
+            return types.SimpleNamespace(returncode=code)
+        return run
+    go = lambda run, mac=True, s=str(share): E.build(str(root), s, run=run, mac=mac)
+    E.FAILED.clear()
+    assert not go(works("aaaaaaa"), s=None) and not go(works("aaaaaaa"))   # no folder, no version yet (rev comes last)
+    (share / "engine" / "build-mac.sh").write_text("x"); (share / "engine" / "rev").write_text("aaaaaaa\n")
+    assert not go(works("aaaaaaa"), mac=False) and not calls
+    assert go(works("aaaaaaa")) and not go(works("aaaaaaa")) and calls == ["aaaaaaa"]
+    (share / "engine" / "rev").write_text("bbbbbbb\n"); (root / "bin").mkdir(); program = root / "bin" / "Yomi.Headless.dll"; program.write_text("the new one"); (share / "engine" / "hub").write_text(E.sha(program) + "\n"); program.write_text("the old one")
+    assert not go(works("bbbbbbb")) and len(calls) == 1, "its package is not installed"
+    program.write_text("the new one")
+    assert not go(works("bbbbbbb", code=1)) and not go(works("bbbbbbb")) and len(calls) == 2 and E.installed(str(root)) == "aaaaaaa", "a failed one waits for the next start"
+    E.FAILED.clear()
+    assert go(works("bbbbbbb")) and E.installed(str(root)) == "bbbbbbb"
+    E.FAILED.clear()
+
+
 def test_the_progress_line_counts_only_training_time():
     import time, mac_run as M
     now = time.mktime((2026, 12, 30, 14, 0, 0, 0, 0, -1)); it = lambda i, s: f"iter {i}: 126,922 decisions in 1s (192,963/s), kl 0.06  [{s}s]"
