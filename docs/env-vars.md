@@ -41,7 +41,7 @@ The hub (selfplay-hub) and its game workers.
 | `YOMI_LIVE_COLUMNS` | off | `=1`, with `YOMI_STEP_GRAPH`: the recorded step leaves out the input columns that are zero in every row of the update (about 1,300 of 2,795); the supervisor's `live` in `data/full/SPEED` |
 | `YOMI_ONE_PASS` | off | `=1`, with the recorded step and `YOMI_LIVE_COLUMNS`: the critic's, the magnet's and the hand guesser's passes before the steps run together, on the used input columns (python/one_pass.py); `onepass` in `data/full/SPEED` |
 | `YOMI_STEPS_AHEAD` | off | `=1`, with `YOMI_STEP_GRAPH`: the sizes of an epoch's minibatches are read back once, so Python does not wait for the GPU between steps, and the inputs are filled in the networks' precision; same bits; `steps` in `data/full/SPEED` |
-| `YOMI_STEPS_CAP` | 0 | with `YOMI_STEPS_AHEAD`: the most steps of the update handed to the GPU and not done yet (0: no limit); same bits; `cap` in `data/full/SPEED` sets 3 |
+| `YOMI_STEPS_CAP` | 0 | with `YOMI_STEPS_AHEAD`: the most steps of the update handed to the GPU and not done yet (0: no limit); same bits; `cap` in `data/full/SPEED` sets 2 |
 | `YOMI_STANDBY` | set by the supervisor | the folder of the process that waits with torch loaded (python/standby.py), which league_two_pop.run hands its trainer to; the supervisor keeps one while the file `data/full/STANDBY` exists |
 | `YOMI_UPDATE_PRIORITY` | 0 (off) | `1` or `2`: Windows priority "above normal" or "highest" for the update's two threads (python/cpu_share.py); ignored off Windows |
 | `YOMI_WORKER_CORES` | off | `=1`: the trainer's game workers keep off the last quarter of the hardware threads (16: they use 0 to 11); ignored off Windows and below 8 threads |
