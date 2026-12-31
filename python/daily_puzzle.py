@@ -9,13 +9,15 @@ solved mix, by the prices of either judge. It must not be the card that is best 
 
 The output is derived from the game (card keys and results): it stays in data/ and goes to the site with scripts/upload-puzzles.mjs of the replay site, never into git.
 """
-import argparse, collections, json, os
+import argparse, collections, json, os, re
 import numpy as np
 from combat_gap import flip, load, solve
 
 KINDS = ["attack", "reversal", "throw", "dodge", "block"]
-LEAVE_OUT = {"River", "Lum", "Quince", "DragonMidori", "Bigby"}   # hidden state, or rules a short page cannot show
-
+# Lasting states the page explains beside a player (STATES in the replay site's src/lib/puzzle.ts), by the engine's tag: any player's, then those of one character. A number is how many combats are left.
+STATES = {"LR": "longrange", "GS+": "boost", "RO": "restrained", "DE": "countdown"}
+OWN = {"River": {"FS": "finesse", "HS": "hyper"}, "Quince": {"TT": "truths", "PM": "mirror"}, "Lum": {"BA": "bamboo", "BO": "bomb", "CA": "cake", "CH": "cherries", "FW": "fireworks", "FI": "fish"}}
+COUNTED = {"DE": r"\d+", "PM": r"\d", "FW": r"\d", "TT": "[XYZ]"}   # what to keep of the rest of the tag
 
 SLACK = 1.0   # win chance in points: less than half the lead a puzzle needs, so a near tie for one bot does not throw a clear answer out
 
@@ -51,6 +53,25 @@ def worth(u, q):
     return 0.5 + np.einsum("ijab,jb->iaj", np.nan_to_num(u), q) / 2
 
 
+def states(seat):
+    """The states of a seat of the board, such as "finesse", "fireworks:2" or "truths:X"."""
+    out = ["dragon"] if seat["character"] == "Dragon Midori" else []; tags = STATES | OWN.get(seat["character"], {})
+    for e in seat["effects"]:
+        t = next((t for t in tags if e.startswith(t)), None)
+        if t is None: continue
+        rest = re.match(COUNTED[t], e[len(t):]) if t in COUNTED else None
+        if t in COUNTED and not rest: continue
+        out.append(tags[t] + (f":{int(rest[0]) if rest[0].isdigit() else rest[0]}" if rest else ""))
+    return sorted(set(out))
+
+
+def aside(seat, h=None):
+    """The cards a seat has set aside (River's hand in a stance, Midori's human hand): what the other player knows of it, or with h all of that hand."""
+    x = seat.get("aside")
+    if not x: return {}
+    return {"aside": {"known": count(x["known"]), "hidden": x["hidden"]} if h is None else count(x["hands"][h])}
+
+
 def count(cards):
     return [{"key": k, "n": n} for k, n in sorted(collections.Counter(cards).items())]
 
@@ -58,7 +79,6 @@ def count(cards):
 def puzzles(d, gap=2.0, min_hands=40, why=None):
     """The best puzzle of a position, or None; why counts what stopped each seat."""
     why = collections.Counter() if why is None else why; b = d["board"]
-    if LEAVE_OUT & set(d["characters"]): why["character left out"] += 2; return None
     if b["storm"]: why["gem storm"] += 2; return None
     both = d["u"] if d["u2"] is None else (d["u"] + d["u2"]) / 2; solved = solve(both, d["legal"]); found = []
     for s in (0, 1):
@@ -95,11 +115,12 @@ def puzzles(d, gap=2.0, min_hands=40, why=None):
             if best_hand is None or ahead > best_hand[0]: best_hand = (ahead, h, a, m, best, against, lad)
         if best_hand is None: why[stop] += 1; continue
         ahead, h, a, m, best, against, (you, they) = best_hand; ask = min(hold, key=lambda k: abs(op["hold"][k][1] - 0.5)); pct = lambda v: round(100 * float(v), 1)
-        side = lambda x: {k: x[k] for k in ("character", "gem", "life", "meter", "kd", "edge")} | {k: count(x[k]) for k in ("known", "discard", "ongoing")}
+        side = lambda x: {k: x[k] for k in ("character", "gem", "life", "meter", "kd", "edge")} | {k: count(x[k]) for k in ("known", "discard", "ongoing", "bottom")} | {"states": states(x)}
+        seen = {"known": count(me["aside"]["known"])} if me["stance"] else {}   # the stance cards are public anyway
         found.append((ahead, s, {
-            "format": "yomi-puzzle/1", "turn": d["turn"], "you": side(me) | {"hand": count(me["hands"][h])}, "them": side(op) | {"hidden": op["hidden"]}, "unseen": count(op["unplaced"]),
+            "format": "yomi-puzzle/1", "turn": d["turn"], "you": side(me) | {"hand": count(me["hands"][h])} | aside(me, h) | seen, "them": side(op) | {"hidden": op["hidden"]} | aside(op), "unseen": count(op["unplaced"]),
             "history": [{"you": x["cards"][s], "them": x["cards"][o], "result": "even" if x["winner"] < 0 else "won" if x["winner"] == s else "lost"} for x in b["history"]],
-            "hold": {"kind": KINDS[ask], "count": pct(op["hold"][ask][0]), "read": pct(op["hold"][ask][1])},
+            "hold": {"kind": KINDS[ask], "count": pct(op["hold"][ask][0]), "read": pct(op["hold"][ask][1])} | ({"aside": True} if op["stance"] else {}),
             "range": {"avg": [pct(share_) for share_ in np.mean([share[n] for n in nets], 0)], "lo": [pct(min(share[n][k] for n in nets)) for k in range(5)], "hi": [pct(max(share[n][k] for n in nets)) for k in range(5)]},
             "options": [{"key": key[s][d["names"][s][c]], "win": pct(m[i]), "against": [None if v is None else round(v, 1) for v in against[i]]} for i, c in enumerate(a)],
             "best": best, "ladder": {"you": you, "they": [KINDS[k] for k in they]}, "bots": len(nets)}))
@@ -112,7 +133,7 @@ def check(pos):
     rows = []
     for d in pos:
         for s in d["board"]["seats"]:
-            real = {d["board"]["kinds"][k] for k in s["unplaced"][:s["hidden"]]}
+            real = {d["board"]["kinds"][k] for k in s["unplaced"][:s.get("asked", s["hidden"])]}
             rows += [(d["game"], (c - (k in real)) ** 2, (r - (k in real)) ** 2) for k, (c, r) in zip(KINDS, s["hold"]) if 0.02 < c < 0.98]
     x = np.array(rows); games = np.unique(x[:, 0]); diff = np.array([(x[x[:, 0] == g, 1] - x[x[:, 0] == g, 2]).mean() for g in games])
     se = diff.std(ddof=1) / len(diff) ** 0.5; used = [s["used"] for d in pos for s in d["board"]["seats"]]; eff = [s["effective"] for d in pos for s in d["board"]["seats"]]
@@ -131,7 +152,7 @@ def main():
         if x is None: continue
         n += 1; ahead, s, p = x; best = p["options"][p["best"]]
         with open(os.path.join(a.out, f"{d['nets'][0]}-{d['game']}-{s}.json"), "w", encoding="utf-8") as f: json.dump(p, f)
-        print(f"game {d['game']} seat {s}: {p['you']['character']} against {p['them']['character']}, {best['key']} {best['win']:.0f}%, {ahead:.1f} points ahead" + "".join(f", {z['character']} has {', '.join(z['effects'])}" for z in d['board']['seats'] if z['effects']))   # the page does not show effects: look at these by hand
+        print(f"game {d['game']} seat {s}: {p['you']['character']} against {p['them']['character']}, {best['key']} {best['win']:.0f}%, {ahead:.1f} points ahead" + "".join(f", {z['character']} has {', '.join(z['effects'])}" for z in d['board']['seats'] if z['effects']))   # the page shows those in STATES and OWN: look at the others by hand
     print(f"{n} puzzles from {len(pos)} positions"); print("\n".join(f"  {v} {k}" for k, v in why.most_common()))
 
 
