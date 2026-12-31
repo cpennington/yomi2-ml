@@ -2583,3 +2583,11 @@ A first try on four games (23 positions, 50 shuffles) ran through; it is too sma
 ### Hypothesis for 1237b-hand-guess
 Played by U r79 itself, the weighed hands have a smaller squared error than the net's own guesser in both measures (kinds held, cards held), by at least two standard errors over games. Played by T r14 the advantage is smaller, but the weighed hands stay better than counting.
 Rule: if the weighed hands are not better than the guesser in the first set by two standard errors in either measure, the idea stops here as a way to stronger play (the puzzles use it for something else). If they are, the next step is training on solved combats with weighed hands (the even ones of 2026-12-26 made a copy that lost to its own start). If 800 shuffles are clearly better than 200, the number of shuffles is the limit, and the guesser should propose them.
+
+## 2026-12-30: a finer profile of an iteration (job 1237a-fine-profile)
+Tags: data/speed-compile/1237a-fine-profile.sh (speed thread); code 99d8132 with the carried games off; no change to any island
+
+Cale asked for another round of profiling. Copies of W round 38's fourth league exploiter and U round 81's main with today's settings, 80 iterations each, with finer clocks on decoding, the passes before the epochs and the lookups.
+
+### Hypothesis for 1237a-fine-profile
+None is tested: it reads out times. The iterations should take what the off arms of 1236c took (0.97 and 1.37 s); if they do not, the clocks themselves cost time and the parts are only shares.
