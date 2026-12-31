@@ -75,15 +75,28 @@ class Supervisor:
     def free_gb(self):
         return shutil.disk_usage(ROOT).free // 2**30
 
-    def run(self, cmd, log=None, env=None, check_stop=False, job=None):
+    def ready(self, cmd, log, env):
+        """Starts a command that loads and then waits for a line on its stdin, for run(proc=) (2026-12-31, speed). None in a dry run."""
+        if self.dry:
+            return None
+        with open(log, "a", encoding="utf-8") as out:
+            return subprocess.Popen(cmd, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, text=True)
+
+    def run(self, cmd, log=None, env=None, check_stop=False, job=None, proc=None):
         """Run a command in the repo, output appended to `log`; returns the exit code. A dry run only says what it would do.
+        proc: the command, started by ready() before; it goes on now.
         job: a test-queue job id: its output is not written to a file but streamed into the database (table job_log, the last 200 lines)."""
         if self.dry:
             self.say("DRY RUN would run: " + " ".join(cmd) + (f" >> {log}" if log else ""))
             return 0
-        out = open(log, "a", encoding="utf-8") if log and not job else None
+        out = open(log, "a", encoding="utf-8") if log and not job and proc is None else None
         try:
-            proc = subprocess.Popen(cmd, cwd=ROOT, env=env or self.env, stdout=subprocess.PIPE if job else out,
+            if proc is not None:
+                try:
+                    proc.stdin.write("go\n"); proc.stdin.close()
+                except OSError:
+                    pass   # it has ended already: its exit code says how
+            proc = proc or subprocess.Popen(cmd, cwd=ROOT, env=env or self.env, stdout=subprocess.PIPE if job else out,
                                     stderr=subprocess.STDOUT if (out or job) else None, text=bool(job), encoding="utf-8" if job else None, errors="replace" if job else None)
             pump = self.pump_job_log(proc, job) if job else None
             tick = 0
@@ -486,8 +499,10 @@ class Supervisor:
                 time.sleep(600)
             return False
         self.say(f"island {I} round {n} done")
+        cmd, env = [PY, "-u", "python/tournament.py", "update", "--wait"], dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True))
+        tour = self.ready(cmd, f"{F}/tournament.log", env)   # it loads beside the panel and plays after it
         self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True, n=n)))
-        self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)))   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
+        self.run(cmd, log=f"{F}/tournament.log", env=env, proc=tour)   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
         b = registry.ISLANDS[I].get("budget")
         if n == registry.ISLANDS[I].get("maxround") or (b and not self.dry and registry.spent(I) >= b[1]):
             self.notify(f"Island {I} finished its last round ({n})", "Its panel row and tournament pairs are in the database; the results note is due.")

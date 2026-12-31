@@ -2985,3 +2985,11 @@ Change: after a recorded step Python waits until at most cap - 1 steps are left 
 Copies of U round 81's main and W round 38's fourth league exploiter with all live switches, 50 iterations an arm: no cap, 3, 2, 2, 3, no cap each.
 Prediction: `up` and `netq` fall by at least half on the main, its games end before the update, and its iteration gets 4 to 9 % shorter. The exploiter stays within 1 %.
 Rule: the better of 2 and 3 goes live for all if both its arms beat both arms without a cap on the main and the exploiter's mean is at most 0.5 % slower, with KL and entropy within the spread of the arms without a cap or 3 % of it, decisions within 2 % and no error.
+
+## 2026-12-31: shorter pauses between turns: programs load beside the one before them
+Tags: python/loop_league.py load_torch_early, python/tournament.py --wait, supervisor.py ready/run(proc=); no change to training or to any number
+
+Between two stages passed 47 s after a main's round and 20 s after an exploiter's turn (7.4 % of the wall clock, 05:51 to 07:06 EST). Four programs of a main's round import torch one after another (the trainer, the exploiters' win rates after it, the panel, the tournament), two of an exploiter's turn; each import takes 4.7 s.
+- 2.2 of the 4.7 s go into a search through every installed package: torch looks for the package that provides triton (torch/_native/triton_utils.py), and ziglang alone has 19,546 files. It searches only because triton-windows is installed (2026-12-26, for torch.compile, which was refuted). Hiding triton gives 2.5 s. Removing the package is Cale's call; asked on 2026-12-31.
+- The turn's own program (loop_league) now imports torch 20 s into the stage and not after it, and the tournament's program loads while the panel plays and waits for the supervisor's word. It plays after the panel as before: the same games, seeds, environment and roster.
+Expected: 5 s less after an exploiter's turn and about 9 s less after a main's round; about half of that once triton is gone, since the imports are then shorter themselves. To be read from the stages' start times.
