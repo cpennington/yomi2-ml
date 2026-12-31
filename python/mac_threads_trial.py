@@ -61,8 +61,8 @@ def load(path, batches, rows):
     for _ in sys.stdin: go(batches); print("ok", flush=True)
 
 
-def main(a, S, b, play, update, dev):
-    """b: speedtest's Bench with the first number of threads; play(games, hub) and update(form, seed): mac_trial's."""
+def main(a, S, b, play, update, dev, still_on):
+    """still_on() stops the trial if the compact engine was switched off. b: speedtest's Bench with the first number of threads; play(games, hub) and update(form, seed): mac_trial's."""
     import torch
     threads = [int(t) for t in a.threads.split(",")]; hubs, more = {threads[0]: b.hub}, []; second = None
     try:
@@ -84,7 +84,7 @@ def main(a, S, b, play, update, dev):
     finally:
         for h in more: h.close()
         if second: second.close()
-    v = verdict(secs)
+    still_on(); v = verdict(secs)
     for t, x in v.items():
         print(f"{t} threads: iteration {100 * x['shorter']:.1f} % shorter than with {threads[0]}, in {x['rounds']} of {x['of']} rounds ({st.median(secs[t]):.2f} s against {st.median(secs[threads[0]]):.2f})", flush=True)
     print(f"{batches} batches of {rows} rows on the graphics cores: {st.median(gpu['load']):.2f} s alone, {st.median(gpu['load beside']):.2f} beside the update; the update {st.median(gpu['update']):.2f} s alone, "

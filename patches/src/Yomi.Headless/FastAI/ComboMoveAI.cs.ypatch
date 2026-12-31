@@ -47,7 +47,12 @@ ops
 ~ YPhase_ContinueCombo.cs 1010 [[0, 110], "phase.", [110, 91]]
 = YPhase_ContinueCombo.cs 1011 1
 ~ YPhase_ContinueCombo.cs 1012 ["\t\t\tvar", [9, 10], "ComboAI.", [19, 126]]
-= YPhase_ContinueCombo.cs 1013 42
+= YPhase_ContinueCombo.cs 1013 11
+~ YPhase_ContinueCombo.cs 1024 [[0, 20], "X64.Int(", [25, 4], ");"]
+= CardData.cs 434 1
+= YPhase_ContinueCombo.cs 1026 6
+~ YPhase_ContinueCombo.cs 1032 [[0, 14], "X64.Int(", [19, 35], ");"]
+= YPhase_ContinueCombo.cs 1033 22
 ~ YPhase_ContinueCombo.cs 1061 [[0, 23], "Log && YRulesGame.allow", [23, 6]]
 = AIMoveAnalysis.cs 80 1
 = YPhase_ContinueCombo.cs 1055 10
