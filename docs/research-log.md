@@ -2585,6 +2585,7 @@ Result (2026-12-30): it ran through, no game failed. The weighed hands beat coun
 ### Hypothesis for 1239b-puzzle-pilot2
 Branch daily-puzzle-2 (2aa105f): only the 17 characters a puzzle can show; 1,000 shuffles, at least 40 evenly weighed ones left for the opponent; a combat with a storm, too few likely hands or nets far apart is passed over before its table and the game goes on; the answer may be up to 1 point behind another card in a single net's or judge's reading, but still leads by 2 points on average.
 Prediction (from the branch): 10 to 25 puzzles from 100 tables, and the weighed hands again beat counting by at least two standard errors. Below 5 a longer run is not worth its time as it stands.
+Changed before it ran: branch daily-puzzle-3 (f0d6598), all characters; the redraw follows River's, Dragon Midori's and Bigby's hidden cards, and odds against River in a stance are averaged over the deals, since these packaged nets still get the old input.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
 
