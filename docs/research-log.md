@@ -2472,3 +2472,24 @@ Tags: python/mac_queue.py UPDATE; data/full/exp/mac-update-2a.json, mac-update-2
 Beside games on the compact engine, live made the iteration 6.5 % shorter with 4 hub threads (5.94 to 5.56 s, in every round) and 10.0 % with 8 (5.61 to 5.04 s, not in every round). The same step as today's in both. So by the rule new exploiter jobs get the three settings.
 The rule would also take 8 threads: live's median there is 9 % lower. They stay at 4 all the same. The two trials ran one after the other, single iterations with 8 threads went from 4.2 to 6.9 s, and in mac-engine-1, where both took turns, 4 threads were 5 % faster. That comparison was a mistake in the rule: it needs both in one trial.
 Both trials were slower than mac-engine-1 (4.07 s with the engine and today's update); why is not known, so the trials' seconds are not comparable with each other.
+
+### Result of 1235a-main-profile (docs/results/2026-12-30-main-profile.md)
+Held for both (`graph`, `live` and `behind`): 1.316 and 1.444 s an iteration against 1.510 and 1.501, 8.4 % shorter, by the rule at least 3.8 %. live alone gained nothing, keep and lanes no more than both. The arms were disturbed: loading the opponents' nets took 0.20 to 0.25 s instead of 0.08.
+
+## 2026-12-30: trial of `graph` and `behind` in X's round 34
+Tags: data/full/SPEED `graph X 34`, `behind X 34` (with `live UX`); X only, main and exploiter turns, ends with the round
+
+### Hypothesis for the trial
+X's round-34 main takes 4 to 10 % less time an iteration than round 33's, evaluations included, at about the same number of decisions (1.265 s and some 149,500). Exploiter turns: the step is the one they have, `behind` is new; their games were the longer half with `live` (1232c), so 2 to 6 % shorter.
+Rule: the main at least 3 % shorter with KL, entropy and field mean in the range of rounds 32 and 33, no capped games, no crash: `graph` and `behind` go to U, and to W after its r40 yardstick. Below 3 %, or with a crash or "step graph: off", the two lines go. Written while W's round 38 trained, before X's round 34 began.
+
+## 2026-12-30: opponents' nets kept in memory (job 1235b-net-cache)
+Tags: src/Yomi.Headless/NetCache.cs, SelfPlayHub.cs LoadNets; YOMI_HUB_NET_CACHE; `netcache` in data/full/SPEED; off
+
+A main reads about 8 net files again in every iteration while all games wait: 0.07 s in quiet minutes, 0.2 to 0.5 s while something else uses the disk. The hub can keep the files' weights in memory from their second reading on, up to 4,000 MB and a quarter of the machine's memory. The PC has 32 GB since today, about 11 to 12 of them free beside the training.
+On the CPU, nine calls against four nets that came and went gave the same greedy games with nothing kept, with 60 MB and with 4,000 MB, and a net file that changed was read again.
+
+### Hypothesis for 1235b-net-cache
+Copies of U round 81's main with `graph`, `live` and `behind`, 120 iterations an arm in the order off, on, on, off, everything else as in 1235a. The first 40 iterations fill the memory and are left out.
+Prediction: the time for nets falls by 0.03 to 0.05 s in quiet iterations and its 90th percentile by more; the mean iteration is 2 to 5 % shorter. The process takes 3 to 4 GB more memory, and at least 5 GB stay free.
+Rule: `netcache` goes on for all loops if the time for nets is lower in both on arms than in both off arms, the mean iteration is not longer than in off by the mean of the pairs, at least 5 GB of memory stay free, and nothing fails.
