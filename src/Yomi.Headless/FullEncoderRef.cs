@@ -87,12 +87,14 @@ public sealed class FullEncoderRef
             x[o++] = p.isKnockedDown ? 1 : 0; x[o++] = p.usedGemStorm ? 1 : 0; x[o++] = p.reshuffledDeckTimes / 3f;
             x[o++] = p.Hand.Count / 10f; x[o++] = p.Deck.Count / 40f; x[o++] = p.Table.Count / 3f; x[o++] = p.ShenanigansCards.Count / 3f;
         }
+        var setAside = new List<CardData>(); FullEncoder.SetAside(opp, setAside);   // River's hand while a stance has replaced it
         int z = offZones;
         void Zone(IEnumerable<CardInstance> cards) { foreach (var c in cards) x[z + (int)c.data.rank] += 0.25f; z += NR; }
         Zone(self.Hand); Zone(self.Discard); Zone(self.Table); Zone(self.Ongoing); Zone(self.ItemCards); Zone(self.RiverStanceCards);
         Zone(self.DestroyedCards); Zone(self.revealedHandCards);
         Zone(opp.revealedHandCards); Zone(opp.Discard); Zone(oppHidden ? [] : opp.Table); Zone(opp.Ongoing); Zone(opp.ItemCards);
-        Zone(opp.RiverStanceCards); Zone(opp.DestroyedCards);
+        int zs = z; Zone(opp.RiverStanceCards); foreach (var c in setAside) x[zs + (int)c.rank] -= 0.25f;
+        Zone(opp.DestroyedCards);
 
         if (g.phaseStack.Count > 0) x[offPhase + phases.GetValueOrDefault(g.phaseStack[^1].Id(), nPhase - 1)] = 1;
         foreach (var ph in g.phaseStack) x[offPhase + nPhase + phases.GetValueOrDefault(ph.Id(), nPhase - 1)] = 1;
@@ -107,9 +109,9 @@ public sealed class FullEncoderRef
         if (g.gemStormActiveTurns > 0) x[o + gems.GetValueOrDefault(g.gemStormActiveColor)] = 1;
 
         o = offEff;
-        foreach (var e in self.effects) if (!e.StartsWith("AI")) x[o + Hash(e, EffHash)] = 1;
+        foreach (var e in self.effects) if (!e.StartsWith("AI")) x[o + Hash(FullEncoder.Tag(e), EffHash)] = 1;
         o += EffHash;
-        foreach (var e in opp.effects) if (!e.StartsWith("AI")) x[o + Hash(e, EffHash)] = 1;
+        foreach (var e in opp.effects) if (!e.StartsWith("AI")) x[o + Hash(FullEncoder.Tag(e), EffHash)] = 1;
         o += EffHash;
         foreach (var e in self.combatEffects) x[o + Hash(e, CombatHash)] = 1;
         o += CombatHash;
@@ -123,6 +125,7 @@ public sealed class FullEncoderRef
         foreach (var c in opp.Hand) x[o + (int)c.data.rank] += 0.25f;
         foreach (var c in opp.Deck) x[o + (int)c.data.rank] += 0.25f;
         foreach (var c in opp.ShenanigansCards) x[o + (int)c.data.rank] += 0.25f;
+        foreach (var c in setAside) x[o + (int)c.rank] += 0.25f;
         if (oppHidden) foreach (var c in opp.Table) x[o + (int)c.data.rank] += 0.25f;
         foreach (var c in opp.revealedHandCards) x[o + (int)c.data.rank] = Math.Max(0, x[o + (int)c.data.rank] - 0.25f);
 
@@ -150,6 +153,7 @@ public sealed class FullEncoderRef
         foreach (var c in opp.Hand) Props(x, o, c.data, 1);
         foreach (var c in opp.Deck) Props(x, o, c.data, 1);
         foreach (var c in opp.ShenanigansCards) Props(x, o, c.data, 1);
+        foreach (var c in setAside) Props(x, o, c, 1);
         if (oppHidden) foreach (var c in opp.Table) Props(x, o, c.data, 1);
         foreach (var c in opp.revealedHandCards) Props(x, o, c.data, -1);
 

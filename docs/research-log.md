@@ -2701,3 +2701,13 @@ Checked on the real engine with U r79's package: the hidden hand was redrawn fro
 U r79 on both sides, River in seat 1, all 22 characters in seat 0, three arms on the same deals: seat 0 with its input as it is, with the mean over 16 redraws of the hidden hand in its place (what counting would tell), and with one redraw (a wrong hand).
 Prediction: the look is worth less than 1 point of win rate against the mean, so U r79's numbers against River stand as they are within their noise. One wrong hand costs more than the mean. Refuted if the true hand is worth 1 point or more by at least two standard errors.
 Limit: this is what U r79 has learned to do with it. An exploiter against River may use it more.
+
+## 2026-12-31: the input no longer tells hidden cards, and a check for all of them (leakcheck)
+Tags: src/Yomi.Headless/FullEncoder.cs SetAside, Tag; src/Yomi.Headless/LeakCheck.cs, HiddenCards.Redraw; scripts/check.sh; live only with a new hub and a new compact engine together (not yet)
+
+Cale: "Yes, fix River. Look for the same class of errors elsewhere, and whether there is a systematic fix/test for it. (Dragon Midori's could have the same issue)".
+The check: at every decision everything the mover cannot see is dealt again (order of both decks, the opponent's hand against the deck, River's hand set aside in a stance, the human hand and deck Dragon Midori keeps in effect tags, a face-down card against the hand) and the input must not change. At every first opener other choices are played, and the second player's input must be the same after each. All 22 characters in both seats, Hard AI with one random move in five.
+Before the fix, 88 games: two leaks and no others. River in a stance (stance zone, unseen cards, card properties; every decision), and Dragon Midori (one of 128 effect columns, picked by a hash of the whole hidden hand, and one by a hash of the deck in its order; every decision). The second is no knowledge a net could use, only noise: any other hand picks another column.
+The change: River's set-aside hand counts as unseen, its cards shown before the stance stay in the stance zone; the tags HH and HD are hashed without their cards, which also gives Dragon Midori a steady column. After it, 1,320 games: 155,093 decisions and 55,245 other face-down cards, no change. The input keeps its size; the nets go on from their weights.
+Expected: mains lose a little against River at first (1238c says how much the look was worth) and River's exploiters find a little more. U, W and X switch at the same time, all opponents in their pools with them.
+Limit: the check knows only the hidden places written in HiddenCards.Redraw. A new effect that lists cards must be added there.

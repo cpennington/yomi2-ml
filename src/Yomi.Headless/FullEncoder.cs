@@ -102,6 +102,34 @@ public sealed class FullEncoder
         Features = f;
     }
 
+    /// <summary>Which part of the input feature i belongs to, for messages (LeakCheck).</summary>
+    public string Place(int i)
+    {
+        string[] zones = ["my hand", "my discard", "my table", "my ongoing", "my items", "my stance zone", "my destroyed", "my shown cards", "their shown cards", "their discard", "their table", "their ongoing", "their items",
+            "their stance zone", "their destroyed"];
+        if (i < offZones) return "players"; if (i < offPhase) return zones[(i - offZones) / NR]; if (i < offGlobal) return "phase"; if (i < offEff) return "globals";
+        if (i < offUnseen) return i < offEff + EffHash ? "my effects" : i < offEff + 2 * EffHash ? "their effects" : "combat effects";
+        if (i < offHist) return i < offUnseen + NR ? "my deck" : "their unseen cards"; if (i < offProps) return "history"; if (i < offSummary) return "card properties";
+        return i < offSummary + 2 * SummaryBlock ? "summary" : "later blocks";
+    }
+
+    [ThreadStatic] static List<CardData> setAside;
+
+    /// <summary>In Finesse and Hyper Finesse the engine keeps River's normal hand in RiverStanceCards, beside the public stance cards. The opponent must not see it (until 2026-12-31 every net did): these are its
+    /// cards but for those shown before the stance (the effect BK), counted by rank. They count as unseen; the shown ones stay in the stance zone. Empty outside a stance.</summary>
+    internal static void SetAside(YPlayer p, List<CardData> cards)
+    {
+        cards.Clear(); if (p.RiverStanceCards.Count == 0) return;
+        foreach (var c in p.RiverStanceCards) if (!c.data.rank.IsRiverStanceCard()) cards.Add(c.data);
+        if (cards.Count == 0) return;
+        foreach (var e in p.effects)
+            if (e.StartsWith("BK", StringComparison.Ordinal))
+                for (int k = 2; k + 1 < e.Length; k += 2) { var r = RankEx.FromCharacter(e[k]); int at = cards.FindIndex(c => c.rank == r); if (at >= 0) cards.RemoveAt(at); }
+    }
+
+    /// <summary>The text of an effect that is hashed. Dragon Midori keeps the human hand and deck in HH and HD, card by card; only the tag counts.</summary>
+    internal static string Tag(string e) => e.StartsWith("HH", StringComparison.Ordinal) ? "HH" : e.StartsWith("HD", StringComparison.Ordinal) ? "HD" : e;
+
     static bool IsChoice(string m) => !m.Contains(' ');
 
     /// <summary>Action id of a move string, or -1 if it is not a known move shape.</summary>
@@ -132,12 +160,14 @@ public sealed class FullEncoder
             x[o++] = p.isKnockedDown ? 1 : 0; x[o++] = p.usedGemStorm ? 1 : 0; x[o++] = p.reshuffledDeckTimes / 3f;
             x[o++] = p.Hand.Count / 10f; x[o++] = p.Deck.Count / 40f; x[o++] = p.Table.Count / 3f; x[o++] = p.ShenanigansCards.Count / 3f;
         }
+        SetAside(opp, setAside ??= new List<CardData>(16));   // River's hand while a stance has replaced it
         int z = offZones;
         void Zone(List<CardInstance> cards) { foreach (var c in cards) x[z + (int)c.data.rank] += 0.25f; z += NR; }   // List: no boxed enumerator
         Zone(self.Hand); Zone(self.Discard); Zone(self.Table); Zone(self.Ongoing); Zone(self.ItemCards); Zone(self.RiverStanceCards);
         Zone(self.DestroyedCards); Zone(self.revealedHandCards);
         Zone(opp.revealedHandCards); Zone(opp.Discard); if (oppHidden) z += NR; else Zone(opp.Table); Zone(opp.Ongoing); Zone(opp.ItemCards);
-        Zone(opp.RiverStanceCards); Zone(opp.DestroyedCards);
+        int zs = z; Zone(opp.RiverStanceCards); foreach (var c in setAside) x[zs + (int)c.rank] -= 0.25f;
+        Zone(opp.DestroyedCards);
 
         if (g.phaseStack.Count > 0) x[offPhase + phases.GetValueOrDefault(g.phaseStack[^1].Id(), nPhase - 1)] = 1;
         foreach (var ph in g.phaseStack) x[offPhase + nPhase + phases.GetValueOrDefault(ph.Id(), nPhase - 1)] = 1;
@@ -158,9 +188,9 @@ public sealed class FullEncoder
         }
 
         o = offEff;
-        foreach (var e in self.effects) if (!e.StartsWith("AI")) x[o + Hash(e, EffHash)] = 1;
+        foreach (var e in self.effects) if (!e.StartsWith("AI")) x[o + Hash(Tag(e), EffHash)] = 1;
         o += EffHash;
-        foreach (var e in opp.effects) if (!e.StartsWith("AI")) x[o + Hash(e, EffHash)] = 1;
+        foreach (var e in opp.effects) if (!e.StartsWith("AI")) x[o + Hash(Tag(e), EffHash)] = 1;
         o += EffHash;
         foreach (var e in self.combatEffects) x[o + Hash(e, CombatHash)] = 1;
         o += CombatHash;
@@ -174,6 +204,7 @@ public sealed class FullEncoder
         foreach (var c in opp.Hand) x[o + (int)c.data.rank] += 0.25f;
         foreach (var c in opp.Deck) x[o + (int)c.data.rank] += 0.25f;
         foreach (var c in opp.ShenanigansCards) x[o + (int)c.data.rank] += 0.25f;
+        foreach (var c in setAside) x[o + (int)c.rank] += 0.25f;
         if (oppHidden) foreach (var c in opp.Table) x[o + (int)c.data.rank] += 0.25f;
         foreach (var c in opp.revealedHandCards) x[o + (int)c.data.rank] = Math.Max(0, x[o + (int)c.data.rank] - 0.25f);
 
@@ -201,6 +232,7 @@ public sealed class FullEncoder
         foreach (var c in opp.Hand) Props(x, o, c.data, 1);
         foreach (var c in opp.Deck) Props(x, o, c.data, 1);
         foreach (var c in opp.ShenanigansCards) Props(x, o, c.data, 1);
+        foreach (var c in setAside) Props(x, o, c, 1);
         if (oppHidden) foreach (var c in opp.Table) Props(x, o, c.data, 1);
         foreach (var c in opp.revealedHandCards) Props(x, o, c.data, -1);
 

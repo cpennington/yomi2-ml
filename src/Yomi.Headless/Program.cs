@@ -31,6 +31,7 @@ return cmd switch
     "selfplay-hub" => SelfPlayHub.Run(opts, FindRepoRoot()),
     "remote-workers" => RemoteWorkers.Run(opts, FindRepoRoot()),   // game workers for a hub on another PC
     "encbench" => EncBench.Run(opts, SetupFor, FindRepoRoot()),
+    "leakcheck" => LeakCheck.Run(opts, FindRepoRoot()),
     "loopbench" => LoopBench.Run(opts, SetupFor, FindRepoRoot()),
     "enginetrace" => EngineTrace.Run(opts, FindRepoRoot()),   // decisions of random games, to check another engine against this one
     "copybench" => CopyBench.Run(opts, SetupFor),
