@@ -94,7 +94,7 @@ ISLANDS = {
     # U (2026-12-24, Cale): the alternating loop (python/loop_league.py) from T's round-8 main, with T's pool and history. T itself goes on with its fixed rounds from round 9 as the comparison.
     # budget=(first round, iterations): the two take turns so that both have trained the same number of iterations (a loop round can be six times a fixed one), and each stops when its own are used up;
     # apart: the other's nets are left out of this one's elite list, so that neither trains against the other.
-    "U": dict(dir=f"{F}/exabU", seed=f"{F}/exabT/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 60000), apart=("T", "V"), pool_of=("T", 9), gems8=11, elite=True, loop=True, peers=("W", "X")),
+    "U": dict(dir=f"{F}/exabU", seed=f"{F}/exabT/r08-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 120000), apart=("T", "V"), pool_of=("T", 9), gems8=11, elite=True, loop=True, peers=("W", "X")),
     # V (2026-12-26, Cale: "yes, try with the opponent mix"): is U ahead of T because of its opponents? T's round-22 main continued with T's recipe, fixed rounds, pool, history and current exploiter; the one
     # difference: the main plays by U's shares (mix, picks: loop_league.py's --group-mix and --group-picks), 0.42 of the games against exploiters where T has 0.15. T is paused; the third number of the budget is
     # what T had trained, so that V takes T's turns next to U.
@@ -103,8 +103,8 @@ ISLANDS = {
     # W and X (2026-12-26, Cale: AlphaStar as a basis, 2 or 3 islands each doing the loop, for more variety in opponents): loops like U that continue nets of two other families, N's round 13 (E's family)
     # and F's round 27 (from random weights). peers: while one of them trains, a loop's strong nets are its peers' mains and their exploiters are in its pool. The third number of the budget is what U had
     # trained when they started, so that the three take turns.
-    "W": dict(dir=f"{F}/exabW", seed=f"{F}/gems8/r13-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 60000, 20000), pool_of=("N", 14), gems8=True, elite=True, loop=True, peers=("U", "X")),
-    "X": dict(dir=f"{F}/exabX", seed=f"{F}/zero/r27-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 60000, 20000), pool_of=("F", 28), gems8=True, elite=True, loop=True, peers=("U", "W")),
+    "W": dict(dir=f"{F}/exabW", seed=f"{F}/gems8/r13-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 120000, 20000), pool_of=("N", 14), gems8=True, elite=True, loop=True, peers=("U", "X")),
+    "X": dict(dir=f"{F}/exabX", seed=f"{F}/zero/r27-reader-main/best.pt", first=1, anchor=True, isolated=True, no_shared=True, maxround=200, budget=(1, 120000, 20000), pool_of=("F", 28), gems8=True, elite=True, loop=True, peers=("U", "W")),
     # gems8=<round> (2026-12-25, Cale: "We need to add Orange and Diamond to our general training regime"): from that round the encoder has the Orange and Diamond inputs and games draw all eight gems (True: from round 1).
     "F": dict(dir=f"{F}/zero", seed=f"{F}/randln/net.pt", first=1, anchor=True, isolated=True, nobase=True),   # nobase: not even the BASE nets   # nobase: not even the BASE nets   # the fresh-start league (2026-12-09): LayerNorm imitation net
 }

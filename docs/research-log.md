@@ -2592,6 +2592,10 @@ Result (2026-12-31): held. 7 puzzles from 34 positions in 22 minutes, 21 per 100
 ### Hypothesis for 1240a-puzzles, 1240b-puzzles, 1240c-puzzles, 1290a-puzzles and 1290b-puzzles
 The same with seeds 3, 4 and 5, and 6 and 7 after any other queued work, one job a round, for more puzzles; the last is dropped if seeds 4 and 5 bring the stock well above 20. For each job: Prediction: 4 to 11 puzzles from about 34 positions. With fewer than 4 the first seven were luck, and the yield is worked out again from both.
 Result 1240a (2026-12-31): refuted, 3 puzzles from 40 positions. With 1239b 10 from 74, 14 per 100. Weighed 0.178 against 0.230 by counting, better by 0.051 (se 0.012) a game.
+Result 1240b (2026-12-31): held, 6 puzzles from 39 positions in 18 minutes; 16 from 113 in all. Weighed 0.175 against 0.194 by counting, better by 0.021 (se 0.009) a game.
+
+## 2026-12-31: the loops' limit of iterations raised from 60,000 to 120,000 (registry.py budget of U, W, X)
+X reached 60,000 with round 38; U stood at 59,660 and W at 59,600, so all three would have stopped tonight. The limit came from the comparison with T, which has ended; Cale's plan for the loops (attack all 22 characters, exploitability every 15 rounds) goes on far beyond it. Nothing else changes, and nothing that is learned: the island that has trained least still goes next. Prediction: none, the loops carry on as before.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
 
