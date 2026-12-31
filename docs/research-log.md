@@ -2949,6 +2949,9 @@ The sealed score measures strength against eight old nets, not the best answer t
 Refuted above 0.542 (r78's value plus the noise of 0.01): U then became both weaker and easier to exploit, and the 30 % share is the first setting to question. Below 0.522: harder to exploit despite the lower sealed score.
 Limits: one seed; r86 is measured with the corrected input for River and Dragon Midori, r78 with the old one.
 
+### Result of eh-u86-from-u86-s1
+0.528 (r78 0.532): held. U is no easier to exploit although its sealed score fell; the step down is within the noise of one seed. By Cale's rule the lower sealed score is accepted, the 30 % share stays and 1297a stays held. Details: docs/results/2026-12-31-u-r86-exploitability.md.
+
 ## 2026-12-31: more games an iteration while an exploiter has its 30 %? (Cale; job 1297a-more-games, held)
 Tags: job 1297a-more-games (data/scratch/more-games/run.py); investigation attack-together; no change to any island
 
@@ -3080,3 +3083,10 @@ Change: these casts in the old engine give int.MinValue on every machine. 400 ga
 Meaning for the Mac's results so far: the exploiters' own games have no Hard AI. Only the win rates against the Hard AI could be touched, in rare games; the runs stay valid.
 A trial that asks for the compact engine now stops if it is off, before and after (mac-threads-1 had run without it).
 Not shown yet: that b34114e stopped for the same reason (its report comes with U round 86's log), and that no other difference is left on the Mac. The one-in-200 check goes on there and will say so.
+
+### The Mac's second stop, a new Mac package and the repeat of the thread trial (2026-12-31)
+b34114e was stopped in eh-u86-from-u86-s1 (10:51 EST, seed 26800132, net against Hard, "decision 65: other inputs"). On the desktop the old engine and b34114e agree in all 66 decisions of that game, so again the old engine played differently on the Mac. That NaN is the cause here too is likely but not shown.
+New package for the Mac from 3f827a6, with engine 5f7f53b, which the Mac builds and checks before its next job. Checked before sending: 11 iterations of a small exploiter job from the package's own Python files, with an evaluation at iteration 10, beside the same with the package before: KL, entropy and win rates alike, no difference between the engines in 12 games. That test ran on the desktop's GPU for about 20 seconds beside training, by mistake: an empty CUDA_VISIBLE_DEVICES is dropped on Windows, -1 is needed.
+
+### Hypothesis for mac-threads-2
+As mac-threads-1, now with the compact engine on: more threads for the hub's networks shorten an iteration. Same rule: a number of threads goes into new exploiter jobs if it is at least 3 % shorter than 4 by the median and shorter in at least 8 of 10 rounds.
