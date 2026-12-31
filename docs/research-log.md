@@ -3009,3 +3009,9 @@ Rule: `data/full/STANDBY` is created if both runs by the waiting process end wel
 Iteration 1 after 6.74 and 6.59 s as usual, 4.59 and 4.53 s by the waiting process; the whole run 15.7 and 15.6 against 13.5 and 13.4 s. All four ended well with 13 iteration lines and the hub's 4 lines.
 The waiting process holds 537 MB of memory, so it is to end while data/full/PAUSE exists (speed/standby-pause). `data/full/STANDBY` is created once that is merged. Details: docs/results/2026-12-31-a-process-always-waits.md.
 Not live from 07:54 to 07:56 EST: Windows takes the switch data/full/STANDBY and the folder data/full/standby for one name, so no process was started and the programs started as before. The folder is now data/full/standby-pool.
+
+## 2026-12-31: X's third group is beaten; what the resting rule did
+Tags: island X r40 to r43; investigation attack-together; no change
+
+The group held the last two characters of X's row, BalBasBeta (0.808) and Argagarg (0.712). The main beat both in 2,000 iterations, 1,000 a character, as in the first two groups. The exploiters took 1,100 and 800 iterations. One at a time with 30 %, U took 1,000 for Onimaru, 1,000 for Gwen, 500 for Rook and 1,000 for Vendetta. So attacking together is still not faster.
+Resting rule: Argagarg fell to 0.332 in two turns and rested from r42; it stayed there (0.329, 0.333) without a share. BalBasBeta fell by 0.049 and 0.066 a turn with half of the 30 %, and by 0.128 and 0.114 with all of it. One character, so only a hint, but the first one that a larger share closes a weakness faster within the same loop (see 1297a).
