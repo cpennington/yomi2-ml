@@ -2599,6 +2599,7 @@ A first try on four games (23 positions, 50 shuffles) ran through; it is too sma
 ### Hypothesis for 1238b-hand-guess
 Played by U r79 itself, the weighed hands have a smaller squared error than the net's own guesser in both measures (kinds held, cards held), by at least two standard errors over games. Played by T r14 the advantage is smaller, but the weighed hands stay better than counting.
 Rule: if the weighed hands are not better than the guesser in the first set by two standard errors in either measure, the idea stops here as a way to stronger play (the puzzles use it for something else). If they are, the next step is training on solved combats with weighed hands (the even ones of 2026-12-26 made a copy that lost to its own start). If 800 shuffles are clearly better than 200, the number of shuffles is the limit, and the guesser should propose them.
+Result (2026-12-30): held for U r79's own play, not for another net's. 260 positions of 45 games of U r79: squared error for kinds 0.154 weighed, 0.179 the guesser, 0.202 counting; cards 2.73, 2.98, 3.30; weighed better than the guesser by 0.025 (se 0.006) and 0.245 (se 0.050). Played by T r14 (281 positions, 49 games) and weighed with U r79's odds: kinds 0.187 against the guesser's 0.181 (no difference), cards 3.00 against 2.80 (worse by 0.19, se 0.07), still better than counting (3.19). 800 shuffles are clearly better than 200, so their number is a limit. By the rule the next step is training on solved combats with weighed hands; the gain counts for a player whose odds are known, as a net's own are in self-play.
 
 ## 2026-12-30: a finer profile of an iteration (job 1237a-fine-profile)
 Tags: data/speed-compile/1237a-fine-profile.sh (speed thread); code 99d8132 with the carried games off; no change to any island
@@ -2689,3 +2690,14 @@ Copies of W round 38's fourth league exploiter and U round 81's main, 60 iterati
 Prediction: small 1 to 3 % shorter than base for both. all 3 to 5 % shorter than base for the exploiter and 2 to 4 % for the main.
 Rule, for each kind by itself: a step is taken when both its arms are shorter than both arms of the step before (small against base, all against small), whatever the size. If the arms overlap, it is not taken now. KL and entropy: all arms of 1237b, 1237c and this job's base span the noise (main KL 0.0145 to 0.0155); outside that span by more than 3 %, it is looked at before anything goes live. Decisions within 2 %, both checks "SAME", no error.
 small then goes live with the merge. Games that run on go live only with Cale's yes, first in one island.
+
+## 2026-12-30: nets see River's hidden hand while River is in a stance (job 1238c-river-leak)
+Tags: src/Yomi.Headless/FullEncoder.cs, Zone(opp.RiverStanceCards) and the unseen cards; the same in the compact engine's encoder; input not changed yet
+
+Found by the puzzle thread. In Finesse and Hyper Finesse the engine moves River's normal hand to RiverStanceCards and puts five public stance cards into Hand. The encoder writes the opponent's RiverStanceCards as rank counts, so the net sees the hidden hand; and "unseen" then holds the stance cards and the deck without that hand.
+Checked on the real engine with U r79's package: the hidden hand was redrawn from hand and deck, cards already shown stayed. In a stance the input changed in 865 of 879 decisions, otherwise in 0 of 484. U r79 uses it little: against the mean over 16 redraws 0.022 of its odds move, and the likeliest move changes in 21 of 879.
+
+### Hypothesis for 1238c-river-leak
+U r79 on both sides, River in seat 1, all 22 characters in seat 0, three arms on the same deals: seat 0 with its input as it is, with the mean over 16 redraws of the hidden hand in its place (what counting would tell), and with one redraw (a wrong hand).
+Prediction: the look is worth less than 1 point of win rate against the mean, so U r79's numbers against River stand as they are within their noise. One wrong hand costs more than the mean. Refuted if the true hand is worth 1 point or more by at least two standard errors.
+Limit: this is what U r79 has learned to do with it. An exploiter against River may use it more.
