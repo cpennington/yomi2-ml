@@ -415,6 +415,7 @@ class Supervisor:
              "ahead": ("YOMI_DECODE_AHEAD", "1"),   # rows of games that end before the update does are decoded beside it (2026-12-30)
              "onepass": ("YOMI_ONE_PASS", "1"),   # with once, graph and live: the critic's and the magnet's passes in one, on the used input columns (python/one_pass.py, 2026-12-31)
              "steps": ("YOMI_STEPS_AHEAD", "1"),   # with graph: an epoch's minibatch sizes are read back once, not in every step (2026-12-31)
+             "together": ("YOMI_HUB_TOGETHER", "1"),   # the hub runs a batch's opponent nets in one pass on the GPU (GpuGroup.cs, 2026-12-31)
              "oneload": ("YOMI_HUB_RECYCLE", "0")}   # the hub loads the opponents' nets one after another, as before job 1229f: the faster way sometimes stands still for 3 to 12 s
 
     @staticmethod

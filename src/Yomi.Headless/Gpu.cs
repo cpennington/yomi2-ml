@@ -175,6 +175,14 @@ public static unsafe class Cuda
         Check(pSgemm(h, 1, 0, outF, n, inF, &al, W, inF, X, inF, &be, Y, outF), "sgemm");
     }
 
+    delegate int dSgemmBatched(IntPtr h, int ta, int tb, int m, int n, int k, float* alpha, IntPtr A, int lda, IntPtr B, int ldb, float* beta, IntPtr C, int ldc, int count);
+    /// <summary>As Linear for count blocks of n rows, each with weights of its own: X, W and Y are arrays of count pointers on the device.</summary>
+    public static void LinearBatched(IntPtr h, IntPtr X, IntPtr W, IntPtr Y, int n, int inF, int outF, int count)
+    {
+        float al = 1, be = 0;
+        Check(F<dSgemmBatched>(blas, "cublasSgemmBatched")(h, 1, 0, outF, n, inF, &al, W, inF, X, inF, &be, Y, outF, count), "sgemm batched");
+    }
+
     // --- NVRTC + driver API for the small kernels
     delegate int dRtcCreate(out IntPtr prog, string src, string name, int nh, IntPtr h, IntPtr n);
     delegate int dRtcCompile(IntPtr prog, int n, IntPtr[] opts);
@@ -267,7 +275,7 @@ public static unsafe class Cuda
 /// </summary>
 public sealed unsafe class GpuMlp : HubNet
 {
-    const string Src = @"
+    internal const string Src = @"
 extern ""C"" __global__ void scatter(const int* rowptr, const int* col, const float* val, float* x, int n, int nf) {
     int r = blockIdx.x; if (r >= n) return;
     for (int i = rowptr[r] + threadIdx.x; i < rowptr[r + 1]; i += blockDim.x) x[(long long)r * nf + col[i]] = val[i];
@@ -587,6 +595,14 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         }
         return (float*)hOut;
     }
+
+    // for GpuGroup: a net it can run with others, the sizes, and where the weights are on the device
+    internal bool Groups => lns.Count == layers.Count && Extra == null && (adS == 0 || !AdDense && 2 * adRc + 2 * adRg <= 1024);
+    internal (int[] inF, int[] outF, int[] ln, int hidden, int adS, int adFirst, int ads, int nc, int ng, int rc, int rg, int actK, int actNc, int actNg, int actNr) Sizes =>
+        ([.. layers.Select(l => l.inF)], [.. layers.Select(l => l.outF)], lnGroups, hidden, adS, adFirst, ad.Count, adNc, adNg, adRc, adRg, actK, actNc, actNg, actNr);
+    /// <summary>Per layer w, b, LayerNorm g and b; then per adapter A and B transposed; then head, its bias, act.u, its bias, act.G.</summary>
+    internal IntPtr[] Weights() =>
+        [.. layers.Zip(lns).SelectMany(l => new[] { l.First.w, l.First.b, l.Second.g, l.Second.b }), .. ad.SelectMany(a => new[] { a.a, a.bt }), head, headB, actU, actUB, actG];
 
     /// <summary>Send this net's work (and its ensemble members') to stream s with cuBLAS handle b from now on.</summary>
     public void Use(IntPtr s, IntPtr b)
