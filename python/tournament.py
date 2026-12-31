@@ -117,12 +117,7 @@ def show(rows, res):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["update", "show"]); ap.add_argument("--budget", type=int, default=40)
-    ap.add_argument("--wait", action="store_true", help="load everything, then start at a line on stdin (the supervisor's, when the panel is done); end without one")
     a = ap.parse_args()
-    if a.wait:
-        import hub_eval   # noqa: F401  2.5 to 5 s, mostly torch
-        if not sys.stdin.readline():
-            return
     from yomi import db as yomidb
     registry.refresh()
     db = yomidb.connect(); db.execute(DDL)

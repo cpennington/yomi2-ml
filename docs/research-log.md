@@ -2986,10 +2986,15 @@ Copies of U round 81's main and W round 38's fourth league exploiter with all li
 Prediction: `up` and `netq` fall by at least half on the main, its games end before the update, and its iteration gets 4 to 9 % shorter. The exploiter stays within 1 %.
 Rule: the better of 2 and 3 goes live for all if both its arms beat both arms without a cap on the main and the exploiter's mean is at most 0.5 % slower, with KL and entropy within the spread of the arms without a cap or 3 % of it, decisions within 2 % and no error.
 
-## 2026-12-31: shorter pauses between turns: programs load beside the one before them
-Tags: python/loop_league.py load_torch_early, python/tournament.py --wait, supervisor.py ready/run(proc=); no change to training or to any number
+## 2026-12-31: shorter pauses between turns: a process with torch loaded always waits (job 1299a-standby)
+Tags: python/standby.py, supervisor.py `warm`, league_two_pop.run, python/loop_league.py load_torch_early; switch: the file data/full/STANDBY; no change to training or to any number
 
-Between two stages passed 47 s after a main's round and 20 s after an exploiter's turn (7.4 % of the wall clock, 05:51 to 07:06 EST). Four programs of a main's round import torch one after another (the trainer, the exploiters' win rates after it, the panel, the tournament), two of an exploiter's turn; each import takes 4.7 s.
-- 2.2 of the 4.7 s go into a search through every installed package: torch looks for the package that provides triton (torch/_native/triton_utils.py), and ziglang alone has 19,546 files. It searches only because triton-windows is installed (2026-12-26, for torch.compile, which was refuted). Hiding triton gives 2.5 s. Removing the package is Cale's call; asked on 2026-12-31.
-- The turn's own program (loop_league) now imports torch 20 s into the stage and not after it, and the tournament's program loads while the panel plays and waits for the supervisor's word. It plays after the panel as before: the same games, seeds, environment and roster.
-Expected: 5 s less after an exploiter's turn and about 9 s less after a main's round; about half of that once triton is gone, since the imports are then shorter themselves. To be read from the stages' start times.
+Between two stages passed 47 s after a main's round and 20 s after an exploiter's turn (7.4 % of the wall clock, 05:51 to 07:06 EST). Four programs of a main's round import torch one after another (the trainer, the exploiters' win rates after it, the panel, the tournament), two of an exploiter's turn; each import took 4.7 s.
+- 2.2 of the 4.7 s were a search through every installed package for the one that provides triton (torch/_native/triton_utils.py); ziglang alone has 19,546 files. It ran because triton-windows was installed (2026-12-26, for torch.compile, which was refuted). Cale: "Yes, you can uninstall triton". Removed 07:23 EST; an import now takes 2.5 s.
+- Cale: "Can we consolidate the programs into something that just stays always running?" One process that runs everything would carry memory and settings from one program to the next (the panel and the tournament have other settings than training) and need a restart for every change. So the supervisor keeps one process waiting that has only torch loaded. It becomes the next trainer, panel or tournament, with that program's arguments, environment, output file and exit code, and ends with it; then the next one loads. If none is waiting, the program starts as before.
+- The turn's own program (loop_league) imports torch 20 s into the stage and not after it.
+
+### Hypothesis for 1299a-standby
+W round 38's fourth league exploiter, 12 iterations, started as usual and by the waiting process, twice each, with the live switches.
+Prediction: the first iteration's line comes 2 to 3 s sooner; all other lines are of the same kind, with the hub's messages in train.log.
+Rule: `data/full/STANDBY` is created if both runs by the waiting process end well, their logs hold the hub's lines and all iterations, and they reach iteration 1 at least 1.5 s sooner. After ten live stages the pauses are read from the stages' times again.
