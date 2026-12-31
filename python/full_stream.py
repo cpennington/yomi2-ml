@@ -19,7 +19,7 @@ Trainer.run() is the loop. What it orders lives in modules of its own:
 
   python python/full_stream.py --hub --iters 20 --games 1024 --out data/full/sp-smoke
 """
-import copy, json, os, sys, threading, time
+import copy, json, os, queue, sys, threading, time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -54,6 +54,27 @@ def iteration_tags(games, paused, timing, row):
             **{k: v for k, v in row.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}}
 
 
+class Crew:
+    """Threads that are used again: run(fn) calls fn on one that is idle, or on a new one. A new thread for every iteration's games left seven more behind each time: the first torch operation
+    on the CPU gives a thread helpers of its own (OpenMP), and those never end (9,000 after 1,800 iterations in one process, 3 MB of committed memory an iteration; 2026-12-31)."""
+
+    def __init__(self): self._tasks, self._lock, self._idle = queue.SimpleQueue(), threading.Lock(), 0
+
+    def run(self, fn):
+        with self._lock:
+            new = self._idle == 0; self._idle -= not new
+        self._tasks.put(fn)
+        if new: threading.Thread(target=self._work, daemon=True, name="games").start()
+
+    def _work(self):
+        while True:
+            fn = self._tasks.get(); fn(); fn = None   # nothing of the last games is held while it waits
+            with self._lock: self._idle += 1
+
+
+crew = Crew()
+
+
 class GamesInFlight:
     """One iteration's games, being played on a thread. play() returns what wait() hands back.
 
@@ -64,8 +85,7 @@ class GamesInFlight:
         self.groups, self.worker_group, self.ahead = groups, worker_group, ahead
         self._play, self._result, self._error = play, None, None
         self._played, self._turn, self._waited = threading.Event(), threading.Lock(), False
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+        crew.run(self._run)
 
     def _run(self):
         try:
