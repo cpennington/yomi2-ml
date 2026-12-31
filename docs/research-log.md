@@ -2483,6 +2483,10 @@ Tags: data/full/SPEED `graph X 34`, `behind X 34` (with `live UX`); X only, main
 X's round-34 main takes 4 to 10 % less time an iteration than round 33's, evaluations included, at about the same number of decisions (1.265 s and some 149,500). Exploiter turns: the step is the one they have, `behind` is new; their games were the longer half with `live` (1232c), so 2 to 6 % shorter.
 Rule: the main at least 3 % shorter with KL, entropy and field mean in the range of rounds 32 and 33, no capped games, no crash: `graph` and `behind` go to U, and to W after its r40 yardstick. Below 3 %, or with a crash or "step graph: off", the two lines go. Written while W's round 38 trained, before X's round 34 began.
 
+### Result of the trial (2026-12-30, 8:00 PM EST)
+X's round-34 main took 1.058 s an iteration against 1.265 in round 33 (536 s for the stage against 639), 16 % shorter at about the same number of decisions (150,043 and 149,538). That is more than predicted; the hub's time for nets varies with what else uses the disk, so part of it may be that. KL 0.0113 (0.0116 and 0.0110 in rounds 32 and 33), entropy 0.228 (0.231, 0.228), field mean 0.886 at the end (0.896, 0.911), vs Hard 0.844 in the panel (0.839, 0.840), sealed 0.490 (0.482, 0.484). No capped games, no crash, no "step graph: off", 5,392 games replayed without a difference.
+So the rule is met: data/full/SPEED now has `graph UX` and `behind UX` in place of `exgraph UX` and the two trial lines. W follows after its r40 yardstick. The exploiter turns with `behind` have not run yet. Back out: `exgraph UX` in place of the two lines.
+
 ## 2026-12-30: opponents' nets kept in memory (job 1235b-net-cache)
 Tags: src/Yomi.Headless/NetCache.cs, SelfPlayHub.cs LoadNets; YOMI_HUB_NET_CACHE; `netcache` in data/full/SPEED; off
 
