@@ -20,6 +20,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import exploit_rule
 import one_copy
+import standby
 from registry import FIELD, STEADY_LIMIT, recipe_argv
 from runlog import RunLog
 from yomi import db as yomidb
@@ -43,8 +44,9 @@ def run(args, out):
         while os.path.exists(PAUSE):
             time.sleep(15)
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "train.log"), "w") as log:
-        subprocess.run([PY, TRAINER, *args, *TRAINER_EXTRA, "--out", out], stdout=log, stderr=subprocess.STDOUT, check=True)
+    cmd = [PY, TRAINER, *args, *TRAINER_EXTRA, "--out", out]; rc = standby.run(cmd, log=os.path.join(out, "train.log"))   # by the process that waits with torch loaded, if there is one
+    if rc:
+        raise subprocess.CalledProcessError(rc, cmd)
     shutil.rmtree(os.path.join(out, "_hub"), ignore_errors=True)   # the hub's converted weights: ~1 GB a stage
 
 

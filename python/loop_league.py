@@ -26,7 +26,7 @@ gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (s
 
   python python/loop_league.py --init data/full/x/r01-reader-main/best.pt --round 2 --pool ... --elite-list data/full/elite/U.json --out data/full/x
 """
-import argparse, json, os, random, sys, time
+import argparse, importlib, json, os, random, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import league_two_pop as L
@@ -66,6 +66,11 @@ def pick_starts(rates, n, fam=family):
         if fam(p) not in seen:
             seen.add(fam(p)); out.append(p)
     return (out + [p for p in order if p not in out])[:n]
+
+
+def load_torch_early(after=20):
+    """Imports what win_rates needs while the stage trains, not after it: 2.5 to 5 s a turn (2026-12-31, speed). after: seconds, past the trainer's own start."""
+    t = threading.Timer(after, lambda: importlib.import_module("hub_eval")); t.daemon = True; t.start()
 
 
 def win_rates(target, nets, games, seed, chars=None):
@@ -249,6 +254,7 @@ def main(argv=None):
             print(f"round {r}: the exploiter attacks {names[char]}; then " + (", ".join(names[c] for c in row_left) or "the whole main"), flush=True)
         elif not chars and char is not None:   # switched off again: the exploiter goes on against the whole main
             char, hist = None, []
+        load_torch_early()
         L.run(["--init", start, *size, "--pool", a.init, *recipe_argv("exploiter"), *(["--opp-char", str(char)] if char is not None else []), "--field", f"target={a.init}", "--iters", str(a.turn_iters if char is None else a.char_turn_iters or a.turn_iters),
                "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games // 2), "--field-games", str(a.eval_games)], out)
         cur = os.path.join(out, "last.pt"); win = win_rates(a.init, [cur], a.turn_games, 72_000_000 + r * 10_000 + turns, None if char is None else {cur: char})[cur]
@@ -285,6 +291,7 @@ def main(argv=None):
     own = {**(peer_chars(pool, a.out) if a.peer_chars else {}), **char_of}; fixed = [f"{p}={own[folder(p)]}" for p in pool if folder(p) in own]
     out = stage("reader-main"); pf = a.out.rstrip("/\\") + ".reader-args"
     extra = open(pf).read().split() if os.path.exists(pf) else ["--no-critic", "--dormant-every", "50"]
+    load_torch_early()
     L.run(["--init", a.init, *size, *extra, "--magnet", a.init, "--lr", str(a.lr), "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-uniform", "0",
            "--group-mix", a.group_mix, "--group-picks", a.group_picks, "--elite-list", a.elite_list, "--group-exploiters", *(["--group-own", *a.group_own] if a.group_own else []),
            "--stop-main", str(loop_rule.GOAL), "--eval-scale", *(["--own-chars", *fixed] if fixed else []), *(["--focus", *focus, "--focus-share", str(a.focus_share)] if focus else []), "--pool", *pool, "--field", *FIELD, "--iters", str(a.turn_iters),

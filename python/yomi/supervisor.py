@@ -15,6 +15,7 @@ import glob, hashlib, json, os, re, shutil, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 import registry                      # noqa: E402
+import standby                       # noqa: E402
 import ddspan                        # noqa: E402  Datadog APM spans, off unless data/full/DDTRACE exists
 from yomi import db as yomidb        # noqa: E402
 from yomi import planner             # noqa: E402
@@ -23,7 +24,7 @@ F = os.environ.get("YOMI_F", "data/full")   # the data folder (a test points it 
 CODE = "data/code"
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")   # absolute: Windows resolves a relative program against the wrong folder when cwd is passed
 SELF = os.path.abspath(__file__)
-WATCH = [SELF, planner.__file__, os.path.join(os.path.dirname(SELF), "db.py"), registry.__file__]   # 2026-12-21: what this process has loaded and plans with; a change to any restarts it
+WATCH = [SELF, planner.__file__, os.path.join(os.path.dirname(SELF), "db.py"), registry.__file__, standby.__file__]   # 2026-12-21: what this process has loaded and plans with; a change to any restarts it
 
 
 def _git_bash():
@@ -75,15 +76,32 @@ class Supervisor:
     def free_gb(self):
         return shutil.disk_usage(ROOT).free // 2**30
 
-    def run(self, cmd, log=None, env=None, check_stop=False, job=None):
+    pool = None
+
+    def warm(self):
+        """Has a process with torch loaded waiting for the next program (python/standby.py, 2026-12-31), while data/full/STANDBY exists; {YOMI_STANDBY: its folder}."""
+        if self.dry or not os.path.exists(f"{F}/STANDBY"):
+            return {}
+        try:
+            self.pool = self.pool or standby.Pool(f"{F}/standby", self.env); self.pool.fill()
+            return {standby.KEY: os.path.abspath(self.pool.folder)}
+        except Exception as e:
+            self.say(f"standby: not started ({e!r})")
+            return {}
+
+    def run(self, cmd, log=None, env=None, check_stop=False, job=None, warm=False):
         """Run a command in the repo, output appended to `log`; returns the exit code. A dry run only says what it would do.
+        warm: by the process that waits with torch loaded, if there is one; then the next one loads.
         job: a test-queue job id: its output is not written to a file but streamed into the database (table job_log, the last 200 lines)."""
         if self.dry:
             self.say("DRY RUN would run: " + " ".join(cmd) + (f" >> {log}" if log else ""))
             return 0
-        out = open(log, "a", encoding="utf-8") if log and not job else None
+        proc = standby.hand_over(self.warm().get(standby.KEY), cmd, env or self.env, log, append=True) if warm else None
+        if proc is not None:
+            self.warm()
+        out = open(log, "a", encoding="utf-8") if log and not job and proc is None else None
         try:
-            proc = subprocess.Popen(cmd, cwd=ROOT, env=env or self.env, stdout=subprocess.PIPE if job else out,
+            proc = proc or subprocess.Popen(cmd, cwd=ROOT, env=env or self.env, stdout=subprocess.PIPE if job else out,
                                     stderr=subprocess.STDOUT if (out or job) else None, text=bool(job), encoding="utf-8" if job else None, errors="replace" if job else None)
             pump = self.pump_job_log(proc, job) if job else None
             tick = 0
@@ -95,6 +113,8 @@ class Supervisor:
                     return rc
                 except subprocess.TimeoutExpired:
                     tick += 1
+                    if not job:
+                        self.warm()   # the stage has taken the one that waited
                     if tick % 6 == 0:
                         self.disk_watch()
         finally:
@@ -471,10 +491,10 @@ class Supervisor:
     def _round(self, I):
         T = self.island(I, "dir"); n = self.next_round(I); N = f"{n:02d}"
         self.say(f"island {I} round {n} starting")
-        env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I, n=n))
+        env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I, n=n), **self.warm())
         rc = self.run(self.round_cmd(I, n), log=f"{T}.log", env=env)
         if rc == 0 and not self.dry and registry.ISLANDS[I].get("loop") and not os.path.exists(f"{T}/r{N}-{lastpop(I)}-main/last.pt"):   # the loop's exploiter had the turn: no new main to score
-            self.say(f"island {I} round {n}: a turn of the exploiter done")
+            self.say(f"island {I} round {n}: a turn of the exploiter done"); self.warm()
             self.send_results("--jobs", "--island", I)
             return True
         if rc != 0 or (not self.dry and not os.path.exists(f"{T}/r{N}-{lastpop(I)}-main/last.pt")):
@@ -486,8 +506,8 @@ class Supervisor:
                 time.sleep(600)
             return False
         self.say(f"island {I} round {n} done")
-        self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True, n=n)))
-        self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)))   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
+        self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True, n=n)), warm=True)
+        self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)), warm=True)   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
         b = registry.ISLANDS[I].get("budget")
         if n == registry.ISLANDS[I].get("maxround") or (b and not self.dry and registry.spent(I) >= b[1]):
             self.notify(f"Island {I} finished its last round ({n})", "Its panel row and tournament pairs are in the database; the results note is due.")

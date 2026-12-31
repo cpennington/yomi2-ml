@@ -2991,3 +2991,16 @@ Seconds an iteration, two arms each: main no cap 1.284 1.207, cap 3 1.144 1.140 
 `up` fell from 0.229 to 0.042 s and `netq` from 0.301 to 0.098 on the main, its games end 0.24 s before the update, and the trainer waits 0.006 s for them instead of 0.126. KL, entropy and decisions are within the bounds of the rule.
 The first arms of the main, no cap 1 and cap 3 1, still loaded triton, which was uninstalled at 7:23 AM EST while the second one ran; the others did not. Against the one arm without a cap that ran without it (1.207) cap 2 is 7.0 % faster, so the decision does not hang on it.
 Decision: `cap` sets 2 and goes live for U, W and X. Details: docs/results/2026-12-31-two-steps-ahead.md.
+
+## 2026-12-31: shorter pauses between turns: a process with torch loaded always waits (job 1299a-standby)
+Tags: python/standby.py, supervisor.py `warm`, league_two_pop.run, python/loop_league.py load_torch_early; switch: the file data/full/STANDBY; no change to training or to any number
+
+Between two stages passed 47 s after a main's round and 20 s after an exploiter's turn (7.4 % of the wall clock, 05:51 to 07:06 EST). Four programs of a main's round import torch one after another (the trainer, the exploiters' win rates after it, the panel, the tournament), two of an exploiter's turn; each import took 4.7 s.
+- 2.2 of the 4.7 s were a search through every installed package for the one that provides triton (torch/_native/triton_utils.py); ziglang alone has 19,546 files. It ran because triton-windows was installed (2026-12-26, for torch.compile, which was refuted). Cale: "Yes, you can uninstall triton". Removed 07:23 EST; an import now takes 2.5 s.
+- Cale: "Can we consolidate the programs into something that just stays always running?" One process that runs everything would carry memory and settings from one program to the next (the panel and the tournament have other settings than training) and need a restart for every change. So the supervisor keeps one process waiting that has only torch loaded. It becomes the next trainer, panel or tournament, with that program's arguments, environment, output file and exit code, and ends with it; then the next one loads. If none is waiting, the program starts as before.
+- The turn's own program (loop_league) imports torch 20 s into the stage and not after it.
+
+### Hypothesis for 1299a-standby
+W round 38's fourth league exploiter, 12 iterations, started as usual and by the waiting process, twice each, with the live switches.
+Prediction: the first iteration's line comes 2 to 3 s sooner; all other lines are of the same kind, with the hub's messages in train.log.
+Rule: `data/full/STANDBY` is created if both runs by the waiting process end well, their logs hold the hub's lines and all iterations, and they reach iteration 1 at least 1.5 s sooner. After ten live stages the pauses are read from the stages' times again.
