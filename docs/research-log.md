@@ -2878,3 +2878,21 @@ Seconds an iteration of the main, two arms each: 4 lanes 1.273 1.265, 12 lanes 1
 The trace (every 16th batch, without recorded graphs; "alone" rests on only 4 calls): on the main each of an opponent's kernels takes 0.009 to 0.023 ms more beside the update, small and big ones alike to within a factor of 2.5, while alone they differ by 6; the learner's hardly grow. On the exploiter most kernels take 1.6 to 2.6 times as long, the learner's big ones more. So the third explanation fits the main's opponents roughly and the exploiter less, and its prediction for 12 lanes failed.
 Not expected: on the exploiter 0.91 ms of a traced batch's 1.76 beside the update come after the last lane (packing, download, the join), against 0.06 alone; on the main 0.35 against 0.06.
 Decision: YOMI_HUB_LANES stays 4. Details: docs/results/2026-12-31-what-a-batch-waits-for.md.
+
+## 2026-12-31: how the hub learns that a batch is done (job 1294a-hub-flag)
+Tags: src/Yomi.Headless/HubGpu.cs Stamp, Watch; YOMI_HUB_FLAG, `flag` in data/full/SPEED, off; needs a hub published from this commit or later, the rules engine stays
+
+The last three jobs looked at what the GPU does in a batch. The untraced arms of 1293a and 1292b say the larger part is not there. From the hub's submission to its wait returning, against the GPU's own clock from the upload to the download:
+| ms a batch | hub's wait | GPU's clock | neither |
+|---|---|---|---|
+| main, beside the update | 1.42 | 0.69 | 0.73 |
+| main, alone | 0.62 | 0.61 | 0.00 |
+| exploiter, beside | 1.22 | 0.58 | 0.65 |
+| exploiter, alone | 0.31 | 0.31 | 0.00 |
+At 640 to 800 batches an iteration that is about 0.45 s of the games' 1.1 s on a main. Either the GPU starts a batch late, behind the update's work, or it is done and the hub hears of it late: both threads call one driver in one process, and a call can hold the other's up.
+Now the GPU writes a number into host memory when a batch is done, and the hub's thread watches that memory without calling the driver. In the timed batches a second number marks the beginning, and an event wait afterwards says how much later the old way would have known.
+
+### Hypothesis for 1294a-hub-flag
+Copies of U round 81's main and of W round 38's fourth league exploiter, 50 iterations an arm: off, flag, flag, off each.
+Prediction: if the hub hears late, flag_told is several tenths of a millisecond, and the iteration is 5 % or more shorter for both kinds. If the GPU begins late, flag_begun is, flag_told is about 0, and the iteration is unchanged; then the order in which the two hand work to the driver is the next thing to look at.
+Rule: `flag UWX` if both arms of a kind beat both off arms and the other kind is not more than 0.5 % slower, with KL and entropy within the spread of off or 3 % of it, decisions within 2 % and no error. The games are the same.
