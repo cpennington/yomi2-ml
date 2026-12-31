@@ -2588,8 +2588,8 @@ Prediction (from the branch): 10 to 25 puzzles from 100 tables, and the weighed 
 Changed before it ran: branch daily-puzzle-3 (f0d6598), all characters; the redraw follows River's, Dragon Midori's and Bigby's hidden cards, and odds against River in a stance are averaged over the deals, since these packaged nets still get the old input.
 Result (2026-12-31): held. 7 puzzles from 34 positions in 22 minutes, 21 per 100. The weighed hands beat counting again, 0.173 against 0.220 in squared error, better by 0.046 (se 0.012) a game; the median position keeps 136 of 1,000 shuffles. Passed over before the table: 49 combats for a storm, 34 because the nets disagree on the range, 32 for too few likely hands. No game failed.
 
-### Hypothesis for 1240a-puzzles
-The same with seed 3, for more puzzles. Prediction: 4 to 11 puzzles from about 34 positions. With fewer than 4 the first seven were luck, and the yield is worked out again from both.
+### Hypothesis for 1240a-puzzles, 1240b-puzzles and 1240c-puzzles
+The same with seeds 3, 4 and 5, one job a round, for more puzzles. For each job: Prediction: 4 to 11 puzzles from about 34 positions. With fewer than 4 the first seven were luck, and the yield is worked out again from both.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
 
