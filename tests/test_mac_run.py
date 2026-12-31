@@ -205,6 +205,36 @@ def test_a_lost_connection_is_made_again_without_a_pile_of_windows(tmp_path):
             os.environ["YOMI_SHARE"] = env
 
 
+def test_a_folder_that_hangs_does_not_hold_up_the_watch(tmp_path):
+    import threading, time, types, mac_share as S
+    free = threading.Event(); asked = []; old = S.os, S.sys, S.mount, os.environ.get("YOMI_SHARE")
+    os.environ["YOMI_SHARE"] = str(tmp_path)
+    S.os = types.SimpleNamespace(environ=os.environ, path=types.SimpleNamespace(isdir=lambda d: free.wait(30), join=os.path.join))
+    try:
+        began = time.time()
+        assert S.share(wait=0.2) is None and S.stuck() and S.share() is None and time.time() - began < 5
+        del os.environ["YOMI_SHARE"]; S.sys, S.mount = types.SimpleNamespace(platform="darwin"), asked.append
+        assert S.connect(str(tmp_path)) is None and not asked, "macOS still holds the old connection"
+        os.environ["YOMI_SHARE"] = str(tmp_path); free.set(); S._look["t"].join(5)
+        assert S.share() == str(tmp_path), "it answers again"
+    finally:
+        free.set(); S.os, S.sys, S.mount, env = old; os.environ.pop("YOMI_SHARE", None)
+        if env is not None:
+            os.environ["YOMI_SHARE"] = env
+
+
+def test_the_status_line_connects_again_during_a_run_and_sends_what_waited(tmp_path):
+    import mac_run as M, mac_share as S
+    root, desk = tmp_path / "mac", tmp_path / "share"; (root / "results").mkdir(parents=True); desk.mkdir(); (root / "results" / "earlier.zip").write_text("x")
+    old = M.ROOT, S.share, S.connect; here = [None]
+    M.ROOT, S.share, S.connect = str(root), lambda: here[0], lambda r: here.__setitem__(0, str(desk)) or here[0]
+    try:
+        M.say("76 %"); M._say["t"].join(10)
+    finally:
+        M.ROOT, S.share, S.connect = old
+    assert json.load(open(desk / "mac-status.json"))["text"] == "76 %" and (desk / "earlier.zip").exists()
+
+
 def test_whether_the_desktop_answers():
     import socket, mac_share as S
     s = socket.create_server(("127.0.0.1", 0)); port = s.getsockname()[1]

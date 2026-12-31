@@ -114,11 +114,13 @@ _say = {"t": None}
 
 
 def say(text):
-    """mac-status.json in the shared folder, for `mac_queue.py list`. On a thread: a lost connection can hang, and must not hold up the run."""
+    """mac-status.json in the shared folder, for `mac_queue.py list`; connects the folder again where it went away during a run, and sends what waited for it.
+    On a thread: a lost connection can hang, and must not hold up the run."""
     def put():
-        to = mac_share.share()
+        to = mac_share.connect(ROOT)
         try:
             if to:
+                mac_share.send(ROOT, to)
                 f = os.path.join(to, "mac-status.json")
                 with open(f + ".part", "w", encoding="utf-8") as g:
                     json.dump({"text": text}, g)

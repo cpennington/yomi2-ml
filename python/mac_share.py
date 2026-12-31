@@ -6,16 +6,32 @@ It looks for the folder macOS shows as /Volumes/mac-results (YOMI_SHARE names an
 which stays on this Mac; when it is not, connect() asks macOS to connect to it again. The password is macOS's business (the Keychain): nothing here
 sees it. A result always stays in this folder too, so a missing or broken connection loses nothing.
 """
-import glob, os, re, shutil, socket, subprocess, sys, time, urllib.parse
+import glob, os, re, shutil, socket, subprocess, sys, threading, time, urllib.parse
 
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def share():
-    """The connected folder, or None. macOS adds -1, -2 when an old connection still holds the name."""
-    named = os.environ.get("YOMI_SHARE")
-    found = [named] if named else sorted(glob.glob("/Volumes/mac-results*"))
-    return next((d for d in found if os.path.isdir(d)), None)
+_look = {"t": None}
+
+
+def stuck():
+    """Is a look at the folder still waiting for an answer?"""
+    return _look["t"] is not None and _look["t"].is_alive()
+
+
+def share(wait=20):
+    """The connected folder, or None. macOS adds -1, -2 when an old connection still holds the name.
+    Looked at on a thread: when the desktop went away (it slept), a call on the folder can hang, and must not take a watch with it."""
+    if stuck():
+        return None
+    got = []
+
+    def look():
+        named = os.environ.get("YOMI_SHARE")
+        found = [named] if named else sorted(glob.glob("/Volumes/mac-results*"))
+        got.append(next((d for d in found if os.path.isdir(d)), None))
+    _look["t"] = threading.Thread(target=look, daemon=True); _look["t"].start(); _look["t"].join(wait)
+    return got[0] if got else None
 
 
 def address(mounts, folder):
@@ -60,15 +76,30 @@ def mount(url):
 
 
 _tries = {"failed": 0, "next": 0.0}
+_connecting, _sending = threading.Lock(), threading.Lock()   # a watch does both from its loop and, during a run, from the thread of its status line
 
 
 def connect(root=ROOT, by_hand=False):
+    """As _connect; None at once while another thread is at it."""
+    if not _connecting.acquire(blocking=False):
+        return None
+    try:
+        return _connect(root, by_hand)
+    finally:
+        _connecting.release()
+
+
+def _connect(root, by_hand):
     """The connected folder, connected again where needed, or None. by_hand: the user is there, so it says what it does and always tries.
     Otherwise (a watch) a failed try is followed by a longer and longer wait, and the third by none until the next start: each may leave a window on the screen."""
     d = share()
     if d:
         remember(root); _tries.update(failed=0, next=0.0); return d
     if sys.platform != "darwin" or os.environ.get("YOMI_SHARE"):
+        return None
+    if stuck():   # macOS still holds the old connection: it answers again or macOS drops it, and then this connects
+        if by_hand:
+            print("the shared folder does not answer: eject it in Finder, then try again", flush=True)
         return None
     try:
         url = open(os.path.join(root, ".share"), encoding="utf-8").read().strip()
@@ -91,6 +122,16 @@ def connect(root=ROOT, by_hand=False):
 
 
 def send(root=ROOT, to=None):
+    """As _send, one at a time."""
+    if not _sending.acquire(timeout=300):
+        return []
+    try:
+        return _send(root, to)
+    finally:
+        _sending.release()
+
+
+def _send(root, to):
     """Copy every speed test, tuning, profile, error report and finished job the share lacks. Never raises: the result is safe here. Returns the names copied."""
     files = sorted(glob.glob(os.path.join(root, "speedtest-*.json")) + glob.glob(os.path.join(root, "profile-*.json")) + glob.glob(os.path.join(root, "error-*.txt")) + glob.glob(os.path.join(root, "tune-*.json")) + glob.glob(os.path.join(root, "results", "*.zip")))
     to = to or share(); sent = []
