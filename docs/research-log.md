@@ -2985,3 +2985,9 @@ Change: after a recorded step Python waits until at most cap - 1 steps are left 
 Copies of U round 81's main and W round 38's fourth league exploiter with all live switches, 50 iterations an arm: no cap, 3, 2, 2, 3, no cap each.
 Prediction: `up` and `netq` fall by at least half on the main, its games end before the update, and its iteration gets 4 to 9 % shorter. The exploiter stays within 1 %.
 Rule: the better of 2 and 3 goes live for all if both its arms beat both arms without a cap on the main and the exploiter's mean is at most 0.5 % slower, with KL and entropy within the spread of the arms without a cap or 3 % of it, decisions within 2 % and no error.
+
+### Result of 1298a-step-cap (2026-12-31): held, at most two steps wait, live for all
+Seconds an iteration, two arms each: main no cap 1.284 1.207, cap 3 1.144 1.140 (-8.3 %), cap 2 1.122 1.123 (-9.9 %); exploiter 0.798 0.788, 0.780 0.782 (-1.5 %), 0.781 0.779 (-1.6 %).
+`up` fell from 0.229 to 0.042 s and `netq` from 0.301 to 0.098 on the main, its games end 0.24 s before the update, and the trainer waits 0.006 s for them instead of 0.126. KL, entropy and decisions are within the bounds of the rule.
+The first arms of the main, no cap 1 and cap 3 1, still loaded triton, which was uninstalled at 7:23 AM EST while the second one ran; the others did not. Against the one arm without a cap that ran without it (1.207) cap 2 is 7.0 % faster, so the decision does not hang on it.
+Decision: `cap` sets 2 and goes live for U, W and X. Details: docs/results/2026-12-31-two-steps-ahead.md.
