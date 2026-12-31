@@ -2962,3 +2962,26 @@ Third arm, added before the job ran (Cale: "Another alternative to consider: dro
 Limits: one stretch of one loop and one exploiter; three seeds; the steps grow with the games, so the two are not told apart.
 
 Rule for starting 1297a (Cale, 2026-12-31, before eh-u86-from-u86-s1 was in): "if exploitabolity is holding or decreasing, then I think we accept the lower sealed score (based on an assumption that the net was overturned against those opponents, which was giving it holes)". So at 0.542 or below for U r86 the lower sealed score is accepted, the 30 % share stays and 1297a stays held; above it 1297a runs.
+
+## 2026-12-31: where an iteration goes after tonight's changes, and a limit on the steps the update sends ahead (job 1298a-step-cap)
+Tags: python/graph_step.py `cap`, YOMI_STEPS_CAP, `cap` in data/full/SPEED; off
+
+Cale: "Run another round of profiling". Read from the clocks of 1296a's top arms (all live switches, hub 324c6f7) and from the database, 05:51 to 07:06 EST, nine stages:
+| of the wall clock | % |
+|---|---|
+| iterations | 84.9 |
+| evaluations inside the stages (with the games that start only after them) | 6.5 |
+| between stages (47 s after a main's round, 20 s after an exploiter's turn) | 7.4 |
+| a stage's start | 1.0 |
+
+- Exploiter, 0.748 s: the update is all of it; the games end 0.15 s before it.
+- Main, 1.076 s: the games are again as long as the update. The trainer waits 0.026 s for them and then decodes the rows inside the update (0.08 s, 0.02 when they came early). Live, the mains of U, W and X wait 0.05 to 0.09 s an iteration.
+- The hub's part beside the update is 0.84 s against 0.45 alone. 0.25 of that is `up` (0.289 against 0.040 in 1295a, which had `direct` but not `steps`) and 0.27 `netq` (0.366 against 0.093): the launches themselves are slow. With `steps` Python hands the GPU step after step without waiting, so its queue is full while the hub launches.
+- U's update takes 0.24 s longer than W's with as many rows: the character adapters. Each of their products over all 800 slots takes only 0.1 ms, so working on the 48 active slots, as the hub does, promises little here.
+
+Change: after a recorded step Python waits until at most cap - 1 steps are left on the GPU. The steps, their order and their numbers are the same.
+
+### Hypothesis for 1298a-step-cap
+Copies of U round 81's main and W round 38's fourth league exploiter with all live switches, 50 iterations an arm: no cap, 3, 2, 2, 3, no cap each.
+Prediction: `up` and `netq` fall by at least half on the main, its games end before the update, and its iteration gets 4 to 9 % shorter. The exploiter stays within 1 %.
+Rule: the better of 2 and 3 goes live for all if both its arms beat both arms without a cap on the main and the exploiter's mean is at most 0.5 % slower, with KL and entropy within the spread of the arms without a cap or 3 % of it, decisions within 2 % and no error.
