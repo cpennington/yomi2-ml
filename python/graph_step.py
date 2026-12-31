@@ -23,7 +23,7 @@ from hub import densify_into, live_columns
 class GraphStep:
     """run(i) takes one step on rows i (True), or returns False if the caller must take it. start(...) once an update, finish() after it."""
 
-    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, critic=None, opt_c=None, live=False, capture=True):
+    def __init__(self, net, opt, *, batch, clip, alpha, value_coef, max_grad_norm, ac, hide_from, dev, critic=None, opt_c=None, live=False, capture=True, ahead=False, xtype=torch.float32):
         self.critic, self.opts = critic, [opt] if critic is None else [opt_c, opt]
         self.net, self.opt, self.batch, self.ac, self.dev, self.hide = net, opt, batch, ac, dev, hide_from
         self.clip, self.alpha, self.value_coef, self.max_norm = clip, alpha, value_coef, max_grad_norm
@@ -32,10 +32,13 @@ class GraphStep:
         self.capture = capture   # False: runs the same step without a graph (the CPU tests)
         self.graph, self.room, self.lrs, self.hidden = None, 0, None, None
         self.recorded = self.steps = 0
+        self.ahead = ahead       # an epoch's sizes are read back once (epoch) and not in every step, so that Python never waits for the GPU between steps
+        self.sizes, self.xtype = None, xtype   # xtype: the inputs' precision; bfloat16 saves autocast a copy a step, to the same bits
+        self.used = None         # rows(): one_pass.used_columns, if known already
 
-    def rows(self, features, legal, nf):
+    def rows(self, features, legal, nf, used=None):
         """This update's rows, before ppo_update: hub.decode_rows' sparse features, the legal moves, the input width."""
-        self.features, self.legal, self.nf = features, legal, nf
+        self.features, self.legal, self.nf, self.used = features, legal, nf, used
 
     def start(self, A, LPo, G, ADV, magnet_logps, aux):
         """The rest of them, from ppo_update. aux: the BeliefAux with its targets stored, or None."""
@@ -49,7 +52,7 @@ class GraphStep:
             with capture_lock.held(): self.graph = None   # recorded again; dropping the old one gives its memory back
         if self.live:
             ad = getattr(self.net, "ad", None)   # the adapters read who plays whom from the first columns
-            parts = live_columns(self.features, self.nf, 2 * ad.nc + 2 * ad.ng if ad is not None else 0, self.hide)
+            parts = live_columns(self.features, self.nf, 2 * ad.nc + 2 * ad.ng if ad is not None else 0, self.hide, self.used)
             limits = (self.hide, self.nf - self.hide)
             if self.critic is None: parts, limits = parts[:1], limits[:1]   # the policy never sees the hidden ones
             if self.graph is not None and any(len(p) > w for p, w in zip(parts, self.widths)):
@@ -76,6 +79,19 @@ class GraphStep:
         self.place = torch.full((self.nf,), k, dtype=torch.long, device=self.dev)   # the others: a column past the end, which nothing reads
         self.place[columns] = torch.arange(k, device=self.dev)
 
+    def epoch(self, perm):
+        """The next epoch's row order: how many values and hands to guess each full minibatch has, for run(i, k)."""
+        self.sizes = None; full = len(perm) // self.batch
+        if not self.ahead or not full: return
+        i = perm[:full * self.batch]; rowptr = self.features[0]
+        tot = (rowptr[i + 1] - rowptr[i]).view(full, -1).sum(1)
+        if self.aux is None:
+            self.sizes = tot.tolist(), None, None, None; return
+        at = self.aux.at[i]; pos = (at >= 0).nonzero().squeeze(1); hands = (at >= 0).view(full, -1).sum(1)
+        tot, hands = torch.stack((tot, hands)).tolist(); ends = [0]
+        for h in hands: ends.append(ends[-1] + h)
+        self.sizes = tot, ends, pos % self.batch, at[pos]
+
     def _lrs(self):
         return [g["lr"] for o in self.opts for g in o.param_groups]
 
@@ -89,7 +105,7 @@ class GraphStep:
     def _record(self):
         n, nf, dev, s = self.batch, self.nf, self.dev, self.src
         self.room = self.need
-        self.x = torch.zeros(n, sum(self.widths) + 64 if self.live else nf, device=dev)
+        self.x = torch.zeros(n, sum(self.widths) + 64 if self.live else nf, device=dev, dtype=self.xtype)
         self.into = {k: torch.zeros((n, *t.shape[1:]), dtype=t.dtype, device=dev) for k, t in s.items()}
         self.hidden = None
         if self.aux is not None:
@@ -165,18 +181,20 @@ class GraphStep:
         with torch.no_grad():
             self.sums += torch.stack((pg, kl, ent, vl)); self.last.copy_(torch.stack((kl, ent)))
 
-    def run(self, i):
+    def run(self, i, b=None):
         if len(i) != self.batch or (self.graph is None and not self._ready()):
             return False   # the optimizer makes its state in its first step, which must not be part of the recording
-        aux = self.aux
+        aux = self.aux; known = self.sizes if b is not None else None
         if aux is not None:
-            at = aux.at[i]; pos = (at >= 0).nonzero().squeeze(1); k = len(pos)
+            if known:
+                lo, hi = known[1][b], known[1][b + 1]; pos, place, k = known[2][lo:hi], known[3][lo:hi], hi - lo
+            else:
+                at = aux.at[i]; pos = (at >= 0).nonzero().squeeze(1); k = len(pos); place = at[pos]
             if k > (self.need if self.graph is None else self.room): return False
         if self.graph is None: self._record()
-        densify_into(self.features, i, self.x, *((0, self.place) if self.live else (self.hide if self.critic is None else 0,)))
+        densify_into(self.features, i, self.x, *((0, self.place) if self.live else (self.hide if self.critic is None else 0,)), tot=known[0][b] if known else None)
         for name, t in self.src.items(): torch.index_select(t, 0, i, out=self.into[name])
         if aux is not None:
-            place = at[pos]
             self.pos.zero_(); self.hidden.zero_(); self.prior.zero_()
             self.pos[:k] = pos; self.hidden[:k] = aux.hidden[place]; self.prior[:k] = aux.prior[place]
         self.graph(); self.steps += 1
@@ -184,8 +202,8 @@ class GraphStep:
 
     def finish(self, sums):
         """Adds this update's sums (pg, kl, entropy, value_loss) to the caller's and the guesser's to its own."""
-        if self.graph is None: self.src = self.features = self.legal = self.aux = None; return   # no step was recorded
+        if self.graph is None: self.src = self.features = self.legal = self.aux = self.sizes = self.used = None; return   # no step was recorded
         for k, v in zip(("pg", "kl", "entropy", "value_loss"), self.sums): sums[k] = sums[k] + v
         if self.aux is not None:
             for k, v in enumerate(self.guess_sums.tolist()): self.aux.stats[k] += v
-        self.src = self.features = self.legal = self.aux = None   # this update's rows go
+        self.src = self.features = self.legal = self.aux = self.sizes = self.used = None   # this update's rows go

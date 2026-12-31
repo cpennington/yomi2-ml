@@ -2774,3 +2774,34 @@ Cale asked for another round of profiling on the training iterations. Since 1237
 ### Hypothesis for 1291a-profile-now
 No setting is compared. The iterations should take what the small arms of 1239a took (0.93 and 1.18 to 1.20 s); if they do not, the clocks cost time and the parts are only shares.
 Expected of the GPU part: most of a step is matrix products, and Adam's pass over the full first layer (2,795 columns, of which about 1,650 are used) is a visible share.
+
+### Result of 1291a-profile-now (2026-12-31)
+| seconds of an iteration without an evaluation | exploiter | main |
+|---|---|---|
+| iteration (1237a: 0.915, 1.252) | 0.894 | 1.198 |
+| games beside the update, alone | 0.855, 0.326 | 1.176, 0.675 |
+| update beside the games | 0.87 | 0.99 |
+| of it the steps beside, alone | 0.50, 0.43 | 0.62, 0.42 |
+| magnet and hand targets | 0.110 | 0.175 |
+| critic's pass | 0.097 | |
+| decode | 0.074 | 0.082 |
+| GPU busy | 78 % | 75 % |
+
+The exploiter took what 1239a's arms took. The main had 172,618 decisions an iteration against about 147,500 there, probably from today's elite list for U; so its times are not comparable an iteration, only a decision.
+The update's GPU work by operation: a step is 5.3 ms (main, 142,339 rows) and 5.8 ms (exploiter, 133,408), half of it matrix products, 9 to 10 % copies (precision changes), 7.5 % Adam. The steps alone take little more than that, so only less arithmetic makes them shorter. Adam's pass over the unused columns, which I expected to matter, is at most about 1 %.
+The pass before the epochs is 106 and 74 ms, 30 % of it copies, and it works on all 2,795 columns; the critic's pass fills the same rows a second time.
+A main's batch has about 11 nets, one pass each: 0.59 ms on the GPU against 0.28 ms for the exploiter's two nets, 640 batches an iteration.
+A main reads each opponent's checkpoint once a stage, together about 9 s of play time spread over its first 40 iterations, mostly beside the update.
+Outside the iterations, last 24 hours of league.log: 74 % training stages, 22 % queue jobs, 2 % after a round, 1 % smoke tests.
+
+## 2026-12-31: the passes before the steps in one, and an epoch's sizes read once (job 1291b-one-pass)
+Tags: python/one_pass.py; python/graph_step.py epoch(); YOMI_ONE_PASS, YOMI_STEPS_AHEAD, `onepass` and `steps` in data/full/SPEED, off
+
+onepass: the critic's values, the magnet's log-probabilities and the guesser's targets in one sweep, each part of the rows filled once, on the used input columns, in bf16 from the start. The targets are the same bits; the networks round differently, as with `live`.
+steps: how many values and hands each minibatch has is read back once an epoch. Until now every step asked the GPU twice, and Python launched the next step only after the answer. The inputs are filled in bf16, which autocast did in a copy. The same bits.
+
+### Hypothesis for 1291b-one-pass
+Check first, on stored rows: the magnet's KL from fp32 and the critic's mean difference from fp32 at most 1.5 times today's; steps with the same weights as today; an update with both no further from today's than 1.5 times what another order of the rows does. Else no speed run.
+Then copies of W round 38's fourth league exploiter and U round 81's main, 50 iterations an arm, base, steps, both, both, steps, base.
+Prediction: exploiter steps -2 to -4 %, both -6 to -10 %; main steps -1 to -3 %, both -2 to -5 %.
+Rule, for each kind and each step (steps against base, both against steps): both arms shorter than both arms of the one before: it goes live (`steps UWX`, `onepass UWX`). KL and entropy within the spread of base or 3 % of it, decisions within 2 %, no error. If KL falls outside, it waits for a look over more arms, as games that run on did.

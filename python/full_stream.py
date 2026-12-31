@@ -31,6 +31,7 @@ import ddspan   # Datadog APM spans (off unless data/full/DDTRACE exists)
 import capture_lock
 import hub as gpu_hub
 import loop_rule
+import one_pass
 import match_plan
 import stream_config
 from aux_losses import AuxSum, BeliefAux
@@ -575,7 +576,13 @@ class Trainer:
         targets, advantages = torch.from_numpy(returns).to(dev), None
         parts.done("prep")
         on_gpu = GaeRows(key, actor, dev) if a.gae_lambda < 1 and n and dev.type == "cuda" else None
-        if critic is not None:   # the oracle critic's values replace the ones recorded with the policy
+        aux, graph, used, magnet_logps = self.aux_loss(), self.graph if not self.watching else None, None, None
+        if graph is not None and graph.live and n and os.environ.get("YOMI_ONE_PASS") == "1":   # the critic's, the magnet's and the guesser's passes together
+            used = one_pass.used_columns(features, nf)
+            valued, magnet_logps = one_pass.passes(features, legal, nf, used, magnet=self.magnet, critic=critic, aux=aux, ac=self.ac, hide=a.oracle_from, critic_rows=a.batch,
+                                                   dtype=torch.bfloat16 if a.precision == "bf16" else torch.float32)
+            values = values if critic is None else valued
+        elif critic is not None:   # the oracle critic's values replace the ones recorded with the policy
             with torch.no_grad(), self.ac(critic=True):
                 values = torch.cat([critic(gpu_hub.densify(features, torch.arange(b, min(b + a.batch, n), device=dev), nf),
                                            legal[b:min(b + a.batch, n)])[1] for b in range(0, n, a.batch)])
@@ -590,13 +597,13 @@ class Trainer:
         net.train()
         self.cpu.before_update(net)
         if self.graph is not None:
-            self.graph.rows(features, legal, nf)
+            self.graph.rows(features, legal, nf, used)
         stats = ppo_update(net, self.opt, self.magnet, n, lambda i: (gpu_hub.densify(features, i, nf), legal[i]), actions, logp, targets, advantages,
                            clip=a.clip, alpha=a.alpha, epochs=a.epochs, batch=a.batch, dev=dev, ac=self.ac,
-                           critic=critic, opt_c=self.opt_c, hide_from=a.oracle_from, aux=self.aux_loss(),
+                           critic=critic, opt_c=self.opt_c, hide_from=a.oracle_from, aux=aux,
                            grad_hook=self.mask_adapter_grads if a.adapter_keys in ("mine", "pair") and hasattr(net, "ad") else None,
                            gns=GradNoise() if a.gns else None,
-                           graph=self.graph if not self.watching else None,
+                           graph=graph, magnet_logps=magnet_logps,
                            once=int(os.environ.get("YOMI_UPDATE_ONCE", "0")))   # rows a batch of the magnet's pass before the epochs (0: in every minibatch, as before)
         parts.done("ppo_update")
         return n, stats
@@ -604,7 +611,7 @@ class Trainer:
     def step_graph(self):
         """The recorded step (python/graph_step.py) with YOMI_STEP_GRAPH=1 (critic: only in stages with a critic, the exploiters), or None where this stage's update is not the plain one it holds."""
         a = self.a
-        asked = os.environ.get("YOMI_STEP_GRAPH")
+        asked, ahead = os.environ.get("YOMI_STEP_GRAPH"), os.environ.get("YOMI_STEPS_AHEAD") == "1"
         if asked not in ("1", "critic") or (asked == "critic" and self.critic is None) or self.dev.type not in ("cuda", "mps") or not int(os.environ.get("YOMI_UPDATE_ONCE", "0")):
             return None
         if self.cfaux is not None or a.gns or a.gae_lambda >= 1 or a.lr_final is not None or a.lr_sched or (a.adapter_keys in ("mine", "pair") and hasattr(self.net, "ad")):
@@ -613,7 +620,7 @@ class Trainer:
             print("step graph: off, the hub in this process has no recording lock (an older engine)", flush=True); return None
         from graph_step import GraphStep
         return GraphStep(self.net, self.opt, batch=a.batch, clip=a.clip, alpha=a.alpha, value_coef=0.5, max_grad_norm=1.0, ac=self.ac, hide_from=a.oracle_from, dev=self.dev, critic=self.critic, opt_c=self.opt_c,
-                         live=os.environ.get("YOMI_LIVE_COLUMNS") == "1", capture=self.dev.type == "cuda")   # a Mac takes the same step without a recording, for the used columns (2026-12-30)
+                         live=os.environ.get("YOMI_LIVE_COLUMNS") == "1", capture=self.dev.type == "cuda", ahead=ahead, xtype=torch.bfloat16 if ahead and a.precision == "bf16" else torch.float32)   # a Mac takes the same step without a recording, for the used columns (2026-12-30)
 
     def aux_loss(self):
         a = self.a

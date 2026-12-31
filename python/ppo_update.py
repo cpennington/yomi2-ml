@@ -221,7 +221,7 @@ def before_epochs(magnet, n, get_batch, rows, dev, ac, hide_from, aux):
 
 def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alpha, epochs, batch, dev,
                ac=None, value_coef=0.5, max_grad_norm=1.0, critic=None, opt_c=None, hide_from=0, aux=None,
-               grad_hook=None, QA=None, PO=None, gns=None, once=0, graph=None):
+               grad_hook=None, QA=None, PO=None, gns=None, once=0, graph=None, magnet_logps=None):
     """One PPO update over n recorded decisions.
 
     get_batch(i) -> (x, m): features and legal mask of rows i (a device index tensor).
@@ -240,22 +240,25 @@ def ppo_update(net, opt, magnet, n, get_batch, A, LPo, G, ADV=None, *, clip, alp
     An epoch's last, smaller minibatch still runs the magnet itself: bf16 products of about 1,000 rows come out differently from
     those of 2,000 and more (job 1229d), which cancels in the KL only when the net and the magnet have the same batch size.
     graph (with once): a graph_step.GraphStep that has this update's rows; it takes the full minibatches' steps as one recorded piece of GPU work.
+    magnet_logps (with once): the magnet's log-probabilities of all rows, where one_pass.passes has worked them out; aux has stored its targets then.
     Returns the last minibatch's {"kl", "entropy"} (as floats) plus means over all minibatches.
     """
     ac = ac or (lambda critic=False: contextlib.nullcontext())
     sums = {"pg": 0.0, "kl": 0.0, "entropy": 0.0, "value_loss": 0.0}; nb = 0
-    stored = magnet_logps = None
+    stored = aux is not None if magnet_logps is not None else None
     if once:
-        magnet_logps, stored = before_epochs(magnet, n, get_batch, once, dev, ac, hide_from, aux if hasattr(aux, "store") else None)
+        if magnet_logps is None: magnet_logps, stored = before_epochs(magnet, n, get_batch, once, dev, ac, hide_from, aux if hasattr(aux, "store") else None)
         if graph is not None:
             graph.start(A, LPo, G, ADV, magnet_logps, aux)
     else:
         graph = None
     for ep in range(epochs):
         perm = torch.randperm(n, device=dev)
+        if graph is not None:
+            graph.epoch(perm)
         for b in range(0, n, batch):
             i = perm[b:b + batch]
-            if graph is not None and graph.run(i):
+            if graph is not None and graph.run(i, b // batch):
                 kl, ent = graph.last; nb += 1; continue
             x, m = get_batch(i)
             if critic is not None:
