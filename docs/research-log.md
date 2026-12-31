@@ -2948,3 +2948,14 @@ Cale: "It looks like U's sealed score is dropping. Is it still getting less expl
 The sealed score measures strength against eight old nets, not the best answer to U, so the fall need not make U easier to exploit: the copy wins 0.525 to 0.540 over its last 500 of 3,000 iterations (r78 0.532).
 Refuted above 0.542 (r78's value plus the noise of 0.01): U then became both weaker and easier to exploit, and the 30 % share is the first setting to question. Below 0.522: harder to exploit despite the lower sealed score.
 Limits: one seed; r86 is measured with the corrected input for River and Dragon Midori, r78 with the old one.
+
+## 2026-12-31: more games an iteration while an exploiter has its 30 %? (Cale; job 1297a-more-games, held)
+Tags: job 1297a-more-games (data/scratch/more-games/run.py); investigation attack-together; no change to any island
+
+Cale: "As we get more opponents, would it make sense to increase the total number of games played in a round?" A main plays 2,048 games an iteration. While an exploiter has its fixed 30 % (614 games), everyone else gets 1,434. 2,926 games (2,048 / 0.7) give the others their 2,048 back and the exploiter 878. The pool's growth (U: 265 nets at r30, 366 at r86) counts for less, since opponents are drawn by how often they win.
+Setup: U r85's main stage again, from r84's net against Vendetta's exploiter, with the stage's stored arguments and today's live switches. A pilot of 80 iterations an arm gives the pace; then 1,000 iterations of 2,048 games against as many of 2,926 as take the same time, seeds 1 to 3, in alternating order. The minibatch stays 4,096, so an iteration of 2,926 games also takes about 43 % more steps. Judged by ema.pt: the sealed panel with 4,096 games a seat (uncorrected mean), and what Vendetta's exploiter and U's older exploiters win with their characters. Cale said yes to preparing it and holding it until eh-u86-from-u86-s1 is in.
+
+### Hypothesis for 1297a-more-games
+An iteration of 2,926 games takes 30 to 45 % longer. At equal time the sealed mean ends 0.003 to 0.010 higher than with 2,048 games, and Vendetta's exploiter wins about as much (within 0.02).
+Held if the sealed mean is at least 0.006 higher and more than two standard errors over the seeds, with Vendetta's exploiter at most 0.02 and the older ones at most 0.01 higher: then it is proposed to Cale for U. Refuted if the sealed mean is not higher: then the number of games is not what the 30 % share costs, and the share itself is the next thing to test.
+Limits: one stretch of one loop and one exploiter; three seeds; the steps grow with the games, so the two are not told apart.
