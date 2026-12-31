@@ -3,6 +3,7 @@ import json, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 import loop_league as LL
+LL.load_torch_early = lambda after=20: None   # its thread would import hub_eval while a later test does, and one of the two gets half a module
 
 F = "data/full"
 
