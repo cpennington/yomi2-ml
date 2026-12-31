@@ -79,6 +79,19 @@ def test_the_supervisor_keeps_none_during_a_pause(tmp_path):
         S.F = old
 
 
+def test_the_switch_and_the_folder_have_different_names(tmp_path):
+    """Windows takes STANDBY and standby for one name (2026-12-31: the first live try could not make the folder)."""
+    from yomi import supervisor as S
+    made, old, real = [], S.F, standby.Pool.fill
+    s = S.Supervisor.__new__(S.Supervisor); s.dry, s.pool, s.env, s.say = False, None, dict(os.environ), made.append; S.F = str(tmp_path); open(tmp_path / "STANDBY", "w").close()
+    def fill(self): os.makedirs(self.root); self.folder = self.root
+    standby.Pool.fill = fill
+    try:
+        assert s.warm() == {standby.KEY: os.path.abspath(s.pool.root)} and not made
+    finally:
+        S.F, standby.Pool.fill = old, real
+
+
 def test_nothing_waits(tmp_path):
     log = str(tmp_path / "log")
     assert standby.run([sys.executable, "-c", "print(1); raise SystemExit(2)"], log=log, folder=str(tmp_path / "none")) == 2 and open(log).read().strip() == "1"

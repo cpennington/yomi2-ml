@@ -86,7 +86,7 @@ class Supervisor:
             if os.path.exists(f"{F}/PAUSE") or not os.path.exists(f"{F}/STANDBY"):
                 if self.pool: self.pool.empty()
                 return {}
-            self.pool = self.pool or standby.Pool(f"{F}/standby", self.env); self.pool.fill()
+            self.pool = self.pool or standby.Pool(f"{F}/standby-pool", self.env); self.pool.fill()
             return {standby.KEY: os.path.abspath(self.pool.folder)}
         except Exception as e:
             self.say(f"standby: not started ({e!r})")

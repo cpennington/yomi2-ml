@@ -3008,4 +3008,4 @@ Rule: `data/full/STANDBY` is created if both runs by the waiting process end wel
 ### Result of 1299a-standby (2026-12-31): held, the first iteration comes 2.0 s sooner
 Iteration 1 after 6.74 and 6.59 s as usual, 4.59 and 4.53 s by the waiting process; the whole run 15.7 and 15.6 against 13.5 and 13.4 s. All four ended well with 13 iteration lines and the hub's 4 lines.
 The waiting process holds 537 MB of memory, so it is to end while data/full/PAUSE exists (speed/standby-pause). `data/full/STANDBY` is created once that is merged. Details: docs/results/2026-12-31-a-process-always-waits.md.
-Live since 2026-12-31 07:54 EST: data/full/STANDBY created, after the merge of speed/standby-pause. To switch it off, delete that file.
+Not live from 07:54 to 07:56 EST: Windows takes the switch data/full/STANDBY and the folder data/full/standby for one name, so no process was started and the programs started as before. The folder is now data/full/standby-pool.
