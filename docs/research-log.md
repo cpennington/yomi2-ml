@@ -3091,3 +3091,9 @@ New package for the Mac from 3f827a6, with engine 5f7f53b, which the Mac builds 
 ### Hypothesis for mac-threads-3 (first queued as mac-threads-2)
 As mac-threads-1, now with the compact engine on: more threads for the hub's networks shorten an iteration. Same rule: a number of threads goes into new exploiter jobs if it is at least 3 % shorter than 4 by the median and shorter in at least 8 of 10 rounds.
 mac-threads-2 did not run: the Mac refused engine 5f7f53b, whose recorded games came from hub 015bc35, before the hidden-cards fix (differences only with River and Dragon Midori). With games from the live hub it agrees in all 1,210. Sent again as 913cf72 with the same source; the trial is queued as mac-threads-3.
+
+### Result of mac-threads-3 (2026-12-31): 6 threads
+Valid: the compact engine 913cf72 played the trial's games and the check found no difference (347 games). Medians of ten rounds: 4 threads 2.33 s an iteration, 6 threads 2.11 s (9.2 % shorter, in 10 of 10 rounds), 8 threads 2.17 s (6.7 %, in 9 of 10). Both pass the rule; 6 is the better one and uses less of the processor. With 6 or 8 threads the update (2.11 and 2.17 s) is the longer half, so still faster games would bring nothing.
+Cost: the hub's processor time is 10.5 s an iteration against 9.1, about 5.0 busy cores instead of 3.9 (8 threads: 11.4 s, 5.2 cores).
+Graphics cores: 592 batches of 446 rows take 0.88 s alone and 1.63 s beside the update, but the update then takes 2.13 s, no less than the best iteration. The rule asks for 10 % less, so the games' networks stay on the processor.
+Decision: 6 threads for new exploiter jobs on the Mac, once merged.
