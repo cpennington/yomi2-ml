@@ -3004,3 +3004,7 @@ Between two stages passed 47 s after a main's round and 20 s after an exploiter'
 W round 38's fourth league exploiter, 12 iterations, started as usual and by the waiting process, twice each, with the live switches.
 Prediction: the first iteration's line comes 2 to 3 s sooner; all other lines are of the same kind, with the hub's messages in train.log.
 Rule: `data/full/STANDBY` is created if both runs by the waiting process end well, their logs hold the hub's lines and all iterations, and they reach iteration 1 at least 1.5 s sooner. After ten live stages the pauses are read from the stages' times again.
+
+### Result of 1299a-standby (2026-12-31): held, the first iteration comes 2.0 s sooner
+Iteration 1 after 6.74 and 6.59 s as usual, 4.59 and 4.53 s by the waiting process; the whole run 15.7 and 15.6 against 13.5 and 13.4 s. All four ended well with 13 iteration lines and the hub's 4 lines.
+The waiting process holds 537 MB of memory, so it is to end while data/full/PAUSE exists (speed/standby-pause). `data/full/STANDBY` is created once that is merged. Details: docs/results/2026-12-31-a-process-always-waits.md.
