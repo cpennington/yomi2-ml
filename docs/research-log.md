@@ -2539,3 +2539,15 @@ Loops with one exploiter at a time are not affected. X's second group had three 
 ### Hypothesis for the change
 The three left get 10 % of the games each instead of 7.5 %, so their rates fall by about a third more a turn: 0.047 on average over River, Troq and Grave in rounds 35 and 36 (0.035 in rounds 32 to 34).
 Rule: judged on the whole second group and the next one. Kept if the main needs fewer iterations per character than the 1,000 of the first group, or, when a group starts higher than that one did (0.734 on average), a larger fall of the group's open part per turn. Taken back if exploiters that rest climb above half again in more than one turn in four.
+
+## 2026-12-30: a pilot of the daily puzzle's solved combats
+Tags: data/full/queue/1237a-puzzle-pilot.sh; branch daily-puzzle; no change to any island
+
+Cale wants a daily puzzle on the replay site, made from solved combats of bot games. The tool deals the hidden hands by how likely the net was to play as their owner did, instead of evenly.
+Before the long job (2 to 3 hours, all loops wait) 24 games with 24 hands each show whether it runs through and what it costs.
+
+### Hypothesis for 1237a-puzzle-pilot
+It ends without an error, with fewer than 1 in 10 games failed, and the median position keeps at least 40 of the 200 shuffles' worth of weight. Too few games to say whether weighing beats counting.
+If the median is below 40, the long job gets more shuffles; with failed games it waits until they are explained.
+
+Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.

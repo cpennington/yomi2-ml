@@ -8,6 +8,7 @@ namespace Yomi.Headless.FastAI;
 public static class OpenerAI
 {
     public static string AIMoveOnCopy(YRulesGame g, int p) => Match.AIMove(g, p);
+    public static string AIMove(YRulesGame g, int p) => g.AIMove(p);   // on the game itself, like the port: its random numbers move on
 }
 
 public static class AICheck
