@@ -1131,12 +1131,6 @@ public static unsafe partial class SelfPlayHub
                 tNetQ += sw.Elapsed.TotalSeconds;
                 if (s.NLearn > 0) hb.Pack(s.NLearn, 0);
                 hb.Download(s.NLearn);
-                if (GpuMlp.SparseCheck && batches % 8 == 0)
-                {
-                    Cuda.Sync(stream);
-                    for (int ni = 1; ni < nn; ni++)
-                        if (rowsOf[ni].Count is int cn and > 0 && cn <= GpuMlp.SparseFirst) ((GpuMlp)mlp[ni]).Compare(cn, hb.DRow, hb.DIn, hb.DIdx(ni), 0, hb.Idx + (long)ni * hb.CapRows, hb.Mask);
-                }
                 if (s.Timed) Cuda.EventRecord(s.T2, stream);
             }
             Cuda.EventRecord(s.Ev, stream);
@@ -1174,7 +1168,6 @@ public static unsafe partial class SelfPlayHub
         lock (remoteIdle) { remoteIdle.AddRange(parked.Where(w => w.Remote && !w.Dead)); pool = remoteIdle.Count; }
         if (allJobs.Any(j => !j.Done)) throw new InvalidOperationException($"{allJobs.Count(j => !j.Done)} jobs not played");
         double tLoopEnd = t0.Elapsed.TotalSeconds;
-        if (GpuMlp.SparseCheck) Log(GpuMlp.Report());
         int nrows = rows.Key.Count;
         string shmName = null; long shmBytes = 0;
         if (record)
