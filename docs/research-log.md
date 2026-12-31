@@ -2861,3 +2861,14 @@ Rule: `sparse UWX` if on the main both arms of a setting beat both off arms, KL 
 Check passed: 69,859 rows, mean KL 2.09e-7, the same first choice in 99.984 %. Seconds an iteration, two arms each: main off 1.290 1.269, at most 32 rows 1.289 1.287 (+0.7 %), 64 rows 1.282 1.298 (+0.8 %); exploiter off 0.932 0.936, 64 rows 0.934 0.939 (+0.3 %).
 The hub's GPU time a batch on the main rose from 0.647 ms to 0.691 (32) and 0.711 (64); predicted was 0.50 or less. By the hypothesis's own words the reading of the weights is not what costs, at least not in the first layer.
 Decision: no `sparse` line and no hub published for it. Details: docs/results/2026-12-31-first-layer-from-features.md.
+
+## 2026-12-31: what a batch waits for on the GPU (job 1293a-pass-trace)
+Tags: src/Yomi.Headless/HubTrace.cs; YOMI_HUB_TRACE, off; no change to any island. The first layer from features (1292b) is out of the code again
+
+Two explanations of a main's batch failed (1292a: the number of kernels; 1292b: reading the first layer's weights), so now it is measured. Every 16th batch runs without its recorded graphs, with a GPU clock after each kernel, beside the update and, in the iterations after an evaluation, alone.
+Third explanation: the hub's kernels wait for the update's. A batch takes about 1.25 ms of the hub's time beside the update and 0.54 ms alone, on the main, and 1.0 against 0.32 ms on the exploiter. A stream with priority goes first, but a kernel that is running is not stopped. So each of the hub's kernels that depends on the one before may wait for an update's kernel, and the cost goes with the length of the longest lane: 13 kernels a net, three nets a lane.
+
+### Hypothesis for 1293a-pass-trace
+Copies of U round 81's main: traced; then 4 lanes (today), 12, 2, 2, 12, 4, 50 iterations each. A copy of W round 38's fourth league exploiter: traced.
+Prediction: if the kernels wait for the update's, most pieces take about the same time more beside the update than alone, whatever their size (a norm as much as a layer), and 2 lanes make the iteration longer and 12 lanes shorter by at least 2 %. If instead the big pieces grow in proportion, the two share the GPU's memory or units, and only less work in either helps.
+Rule: 12 lanes go live for all if both arms beat both of today's and the mean is at least 1 % shorter, with KL and entropy as in 1292b. The games are the same in distribution: each net runs as before, only on another lane.
