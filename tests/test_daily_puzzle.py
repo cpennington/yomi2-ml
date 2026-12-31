@@ -56,6 +56,11 @@ def test_states_come_from_the_tags():
     assert states(seat("River", "FS", "BKA1", "AIOx")) == ["finesse"] and states(seat("Dragon Midori", "HHA1", "HY")) == ["dragon"]
     assert states(seat("Lum", "FW2F1", "BOB2", "LR")) == ["bomb", "fireworks:2", "longrange"] and states(seat("Quince", "TTX", "PM1")) == ["mirror:1", "truths:X"]
     assert states(seat("Rook", "CAx", "DE12", "GS+")) == ["boost", "countdown:12"]
+    assert states(seat("Troq", "GG!0", "LR")) == ["growth", "longrange"] and states(seat("Jaina", "AS!0", "PR")) == ["arcshot", "prohibited"]
+
+
+def test_a_position_where_most_cards_lose_at_once_is_no_puzzle():
+    d = line(second=np.where(np.arange(4)[:, None] == 1, M, -1.0)); d["value"] = d["value2"]; x = run(d); assert x is None or x[1] == 1, x
 
 
 def test_a_hand_set_aside_is_what_the_first_question_asks_about():

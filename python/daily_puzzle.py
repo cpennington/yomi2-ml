@@ -15,8 +15,10 @@ from combat_gap import flip, load, solve
 
 KINDS = ["attack", "reversal", "throw", "dodge", "block"]
 # Lasting states the page explains beside a player (STATES in the replay site's src/lib/puzzle.ts), by the engine's tag: any player's, then those of one character. A number is how many combats are left.
-STATES = {"LR": "longrange", "GS+": "boost", "RO": "restrained", "PO": "poisoned", "DE": "countdown"}
-OWN = {"River": {"FS": "finesse", "HS": "hyper"}, "Quince": {"TT": "truths", "PM": "mirror"}, "Lum": {"BA": "bamboo", "BO": "bomb", "CA": "cake", "CH": "cherries", "FW": "fireworks", "FI": "fish"}}
+STATES = {"LR": "longrange", "GS+": "boost", "RO": "restrained", "PO": "poisoned", "PR": "prohibited", "DE": "countdown"}
+OWN = {"River": {"FS": "finesse", "HS": "hyper"}, "Quince": {"TT": "truths", "PM": "mirror"}, "Lum": {"BA": "bamboo", "BO": "bomb", "CA": "cake", "CH": "cherries", "FW": "fireworks", "FI": "fish"},
+       "Jaina": {"AS": "arcshot"}, "Zane": {"CB": "crashbomb"}, "Onimaru": {"CS": "soldiers", "FA": "authority"}, "Persephone": {"LP": "pets"}, "Gwen": {"DP": "portal", "DS": "desperation"}, "Troq": {"GG": "growth"},
+       "Grave": {"WS": "wind"}, "Valerie": {"RD": "rainbow", "BU": "burst"}, "Vendetta": {"FR": "frostweb"}, "Setsuki": {"IN": "gift"}, "Bal-Bas-Beta": {"KA": "keepaway"}}
 COUNTED = {"DE": r"\d+", "PM": r"\d", "FW": r"\d", "TT": "[XYZ]"}   # what to keep of the rest of the tag
 
 SLACK = 1.0   # win chance in points: less than half the lead a puzzle needs, so a near tie for one bot does not throw a clear answer out
@@ -110,6 +112,7 @@ def puzzles(d, gap=2.0, min_hands=40, why=None):
             if any(100 * (r[h][a].max() - r[h][a][best]) >= SLACK for r in reads): continue
             diff = w[h][a[best]] - w[h][a[order[1]]]; ahead = 100 * diff.mean(); noise = 100 * diff.std(ddof=1) / len(diff) ** 0.5
             if ahead < max(gap, 2 * noise): stop = "too close"; continue
+            if 100 * (m[best] - m[order[2]]) > 30: stop = "hardly a choice"; continue   # all but one or two cards lose at once
             start = int(blind[h][a].argmax())
             if start == best: stop = "best with no read too"; continue
             if d["p"][0][s][h][a].argmax() != best: stop = "the first net plays another card"; continue
