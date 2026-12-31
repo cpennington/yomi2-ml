@@ -3,7 +3,7 @@ import copy, json, os, sys, tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "python"))
-from daily_puzzle import levels, puzzles, states, tables
+from daily_puzzle import kinds_of, levels, puzzles, states, tables
 
 MOVES = ["play A0", "play T0", "play d0", "play L0"]; KEYS = ["X/Normal_A", "X/Throw", "X/Dodge", "X/Low_Block"]
 M = np.array([[0.0, 0.5, 0.4, -0.2], [-0.5, 0.0, 0.3, 0.6], [-0.4, 0.2, 0.0, 0.0], [0.2, -0.6, 0.0, 0.0]])   # the row player's worth: attack, throw, dodge, block
@@ -63,6 +63,12 @@ def test_a_hand_set_aside_is_what_the_first_question_asks_about():
     them.update(stance=True, hidden=0, known=KEYS, effects=["FS"], character="River", aside={"known": KEYS[:1], "hidden": 3, "hands": [KEYS] * 8})
     _, _, p = run(d)
     assert p["hold"]["aside"] and p["them"]["hidden"] == 0 and p["them"]["aside"] == {"known": [{"key": KEYS[0], "n": 1}], "hidden": 3} and p["them"]["states"] == ["finesse"] and "aside" not in p["you"]
+
+
+def test_the_kinds_add_up_to_the_range():
+    cell = np.array([[0.9, 0.1, 0.5], [0.8, np.nan, 0.4]]); q = np.array([[0.6, 0.2, 0.2], [0.5, 0.0, 0.5]]); kind = np.array([0, 0, 4]); got = kinds_of(cell, q, kind)
+    share = [q[:, kind == k].sum() / 2 for k in range(5)]
+    assert got[1:4] == [None] * 3 and abs(sum(s * v for s, v in zip(share, got) if v is not None) - 50 * np.nansum(cell * q)) < 1e-9, got
 
 
 def test_levels_must_go_round():

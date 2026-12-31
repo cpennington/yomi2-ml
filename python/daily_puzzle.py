@@ -15,7 +15,7 @@ from combat_gap import flip, load, solve
 
 KINDS = ["attack", "reversal", "throw", "dodge", "block"]
 # Lasting states the page explains beside a player (STATES in the replay site's src/lib/puzzle.ts), by the engine's tag: any player's, then those of one character. A number is how many combats are left.
-STATES = {"LR": "longrange", "GS+": "boost", "RO": "restrained", "DE": "countdown"}
+STATES = {"LR": "longrange", "GS+": "boost", "RO": "restrained", "PO": "poisoned", "DE": "countdown"}
 OWN = {"River": {"FS": "finesse", "HS": "hyper"}, "Quince": {"TT": "truths", "PM": "mirror"}, "Lum": {"BA": "bamboo", "BO": "bomb", "CA": "cake", "CH": "cherries", "FW": "fireworks", "FI": "fish"}}
 COUNTED = {"DE": r"\d+", "PM": r"\d", "FW": r"\d", "TT": "[XYZ]"}   # what to keep of the rest of the tag
 
@@ -51,6 +51,12 @@ def levels(against, start, held):
 def worth(u, q):
     """Win chance of every card [my hand, their hand, my card] against the mix q [their hand, their card]."""
     return 0.5 + np.einsum("ijab,jb->iaj", np.nan_to_num(u), q) / 2
+
+
+def kinds_of(cell, weight, kind):
+    """Win chance in percent against each kind of card, None for one they cannot play. cell and weight [their hand, their card]: the cards of a kind count as often as they play them, so that the kinds add up to the
+    win chance against the range; the caller adds a little of an even mix for the kinds they hardly play."""
+    x = np.where(np.isnan(cell), 0, weight); return [float(100 * (np.nan_to_num(cell) * x)[:, kind == k].sum() / x[:, kind == k].sum()) if x[:, kind == k].any() else None for k in range(5)]
 
 
 def states(seat):
@@ -107,9 +113,7 @@ def puzzles(d, gap=2.0, min_hands=40, why=None):
             start = int(blind[h][a].argmax())
             if start == best: stop = "best with no read too"; continue
             if d["p"][0][s][h][a].argmax() != best: stop = "the first net plays another card"; continue
-            cell = 0.5 + u[h][:, a] / 2; against = []   # [their hand, my card, their card]
-            for i in range(len(a)):
-                row = [cell[:, i][:, kind == k] for k in range(5)]; against.append([None if np.isnan(x).all() else float(100 * np.nanmean(x)) for x in row])
+            cell = 0.5 + u[h][:, a] / 2; against = [kinds_of(cell[:, i], mean + 0.02 * even, kind) for i in range(len(a))]   # cell [their hand, my card, their card]
             lad = levels(against, start, held)
             if lad is None: stop = "the levels do not go round"; continue
             if best_hand is None or ahead > best_hand[0]: best_hand = (ahead, h, a, m, best, against, lad)
