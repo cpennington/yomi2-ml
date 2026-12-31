@@ -252,8 +252,8 @@ def test_a_trial_of_a_shorter_update_goes_through_the_queue(tmp_path):
     assert j["kind"] == "trial" and M.sound(j) and M.fetch(j, mac, share) and not M.sound(dict(j, kind="shell"))
     Q.trial("mac-engine-1", t, engine=True, root=desk, share=share); M.sync(mac, share); j = M.waiting(mac)[0]
     Q.trial("mac-update-2", t, root=desk, share=share, on=8); k = Q.queued(share)[0]
-    assert k["name"] == "mac-update-2" and M.sound(k) and k["args"] == ["--net", t] and (k["env"]["YOMI_ENGINE"], k["env"]["YOMI_GEM_INPUTS"], k["env"]["YOMI_HUB_CPU_THREADS"]) == ("1", "1", "8")
-    r = Q.make(1, "x", t, t, "10", "1", [], desk); assert r["env"]["YOMI_ENGINE"] == r["env"]["YOMI_GEM_INPUTS"] == r["env"]["YOMI_LIVE_COLUMNS"] == "1" and r["args"][r["args"].index("--oracle-from") + 1] == "2521"
+    assert k["name"] == "mac-update-2" and M.sound(k) and k["args"] == ["--net", t] and (k["env"]["YOMI_ENGINE"], k["env"]["YOMI_GEM_INPUTS"], k["env"]["YOMI_HUB_CPU_THREADS"]) == ("1", "1", "6")
+    r = Q.make(1, "x", t, t, "10", "1", [], desk); assert r["env"]["YOMI_ENGINE"] == r["env"]["YOMI_GEM_INPUTS"] == r["env"]["YOMI_LIVE_COLUMNS"] == "1" and r["env"]["YOMI_HUB_CPU_THREADS"] == "6" and r["args"][r["args"].index("--oracle-from") + 1] == "2521"
     assert j["name"] == "mac-engine-1" and M.sound(j) and "--engine" in j["args"] and j["env"]["YOMI_GEM_INPUTS"] == "1"
     Q.trial("mac-threads-1", t, root=desk, share=share, threads="4,6,8"); k = Q.queued(share)[0]
     assert k["name"] == "mac-threads-1" and M.sound(k) and k["args"][:4] == ["--net", t, "--threads", "4,6,8"] and k["env"]["YOMI_ENGINE"] == "1" and "YOMI_HUB_CPU_THREADS" not in k["env"]
