@@ -2591,6 +2591,7 @@ Result (2026-12-31): held. 7 puzzles from 34 positions in 22 minutes, 21 per 100
 
 ### Hypothesis for 1240a-puzzles, 1240b-puzzles and 1240c-puzzles
 The same with seeds 3, 4 and 5, one job a round, for more puzzles. For each job: Prediction: 4 to 11 puzzles from about 34 positions. With fewer than 4 the first seven were luck, and the yield is worked out again from both.
+Result 1240a (2026-12-31): refuted, 3 puzzles from 40 positions. With 1239b 10 from 74, 14 per 100. Weighed 0.178 against 0.230 by counting, better by 0.051 (se 0.012) a game.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
 
