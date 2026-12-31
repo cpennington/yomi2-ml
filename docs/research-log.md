@@ -2806,6 +2806,12 @@ Then copies of W round 38's fourth league exploiter and U round 81's main, 50 it
 Prediction: exploiter steps -2 to -4 %, both -6 to -10 %; main steps -1 to -3 %, both -2 to -5 %.
 Rule, for each kind and each step (steps against base, both against steps): both arms shorter than both arms of the one before: it goes live (`steps UWX`, `onepass UWX`). KL and entropy within the spread of base or 3 % of it, decisions within 2 %, no error. If KL falls outside, it waits for a look over more arms, as games that run on did.
 
+### Result of 1291b-one-pass and 1291b2-one-pass (2026-12-31): both switches live
+The first job's shell ended after five arms (exit 3840, probably its own `kill` of nvidia-smi; jobs now end it by process number and name). 1291b2 ran base 2 of the exploiter and the six main arms, so base 2 is later than the other exploiter arms.
+Check on stored rows: passed for both kinds. Seconds an iteration, two arms each: exploiter base 0.924 0.934, steps 0.925 0.923, both 0.876 0.875 (-5.8 %); main base 1.322 1.298, steps 1.303 1.299, both 1.269 1.259 (-3.5 %). KL, entropy and decisions within the bounds; the closest is the exploiter's KL, 0.0449 in one arm of both against a base mean of 0.0436 (+3.0 %).
+By the letter of the rule onepass passes for both kinds and steps fails for both by about a millisecond (exploiter 0.925 against 0.924, main 1.299 against 1.298). Prediction: onepass as expected, steps less than expected (-0.5 and -0.7 %).
+Decision (training thread): both go live, `steps UWX` and `onepass UWX` in data/full/SPEED. onepass was only timed together with steps, that pair beats every base arm, and steps gives the same weights bit for bit. This departs from the rule for steps. Details: docs/results/2026-12-31-one-pass-before-the-steps.md.
+
 ## 2026-12-31: a CPU-only job beside training (job 1291c-cpu-neighbour)
 Tags: data/speed-compile/1291c-cpu-neighbour.sh, low_neighbour.py (speed thread); no change to any island
 
