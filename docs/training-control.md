@@ -20,7 +20,7 @@ of the dashboard (`python python/dashboard.py`, then http://localhost:8765).
 | `stop --now` | Stops at once. The stage that was cut off restarts from scratch at the next start; finished stages are kept. |
 | `start` | Starts the league and the game watcher, or cancels a pending `stop` |
 
-The game watcher (`scripts/gamewatch.sh`) pauses training while Madden runs. It lifts the pause 3 minutes after the
+The game watcher (`scripts/gamewatch.sh`) pauses training while Madden, eFootball, Minecraft or any Steam game runs. It lifts the pause 3 minutes after the
 game closes.
 
 ## Test queue

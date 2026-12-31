@@ -3059,3 +3059,8 @@ The two answers on threads so far disagree: 8 were 5 % slower than 4 in mac-engi
 Ten rounds of an iteration's games beside the shorter update, with 4, 6 and 8 hub threads in turns; everything else as exploiter jobs run. Then as many network batches as the games ask for, by a second program on the graphics cores, alone and beside the update (no games in this part).
 Prediction: 6 or 8 threads make the iteration 3 to 8 % shorter. Beside the batches the update takes 20 to 50 % longer, which would leave little of the 13 % that networks on the graphics cores could save at best.
 Rule: a number of threads at least 3 % shorter by the median and in at least 8 of 10 rounds goes into new exploiter jobs. The graphics part decides only whether a Metal network is worth writing: if, side by side, both the update and the batches end at least 10 % before the iteration with the best number of threads, it is a candidate; otherwise it is dropped.
+
+## 2026-12-31: the game watcher also sees Minecraft
+Tags: scripts/gamewatch.sh; no change to training
+
+Cale asked for it. Minecraft for Windows runs as Minecraft.Windows.exe. Its launcher is Minecraft.exe and does not count, so it may stay open. The Java Edition is recognised by the Java that the launcher installs (...\runtime\java-runtime-... or jre-legacy); that part is not tested with a running game.
