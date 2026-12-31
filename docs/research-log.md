@@ -2677,7 +2677,7 @@ Not separated: the exploiter's new arms also had the new hub, so 0.9 % could com
 Goes live: the winners' lookup and the faster rows for everyone (with a new hub), `ahead UX`.
 
 ## 2026-12-30: several small wins together (job 1239a-small-wins)
-Tags: python/ppo_update.py GaeRows; python/ledger_log.py record(later=); YOMI_CARRY_GAMES, `carry` and `excarry` in data/full/SPEED, off; src/Yomi.Headless/SelfPlayHub.Carry.cs
+Tags: python/ppo_update.py GaeRows; python/ledger_log.py record(later=); YOMI_CARRY_GAMES, `carry` and `excarry` in data/full/SPEED, off; src/Yomi.Headless/SelfPlayHub.Carry.cs; the carry parts only in branch speed/small-wins
 
 Cale, 10:01 PM: "If there are multiple small wins, we can take them". So a change no longer has to bring 2 or 3 % by itself, only to be measurably faster. In one branch, on top of 0e63801:
 - GAE on the GPU instead of NumPy, 0.015 s of an exploiter's update and 0.020 s of a main's. The operations are the same, and so are the bytes (tests/test_gae_rows.py; the job checks it on the GPU).
@@ -2712,3 +2712,17 @@ Before the fix, 88 games: two leaks and no others. River in a stance (stance zon
 The change: River's set-aside hand counts as unseen, its cards shown before the stance stay in the stance zone; the tags HH and HD are hashed without their cards, which also gives Dragon Midori a steady column. After it, 1,320 games: 155,093 decisions and 55,245 other face-down cards, no change. The input keeps its size; the nets go on from their weights.
 Expected: mains lose a little against River at first (1238c says how much the look was worth) and River's exploiters find a little more. U, W and X switch at the same time, all opponents in their pools with them.
 Limit: the check knows only the hidden places written in HiddenCards.Redraw. A new effect that lists cards must be added there.
+
+### Result of 1239a-small-wins (2026-12-30, 11:27 PM): GAE and ledger are taken, games that run on are not
+| arms | exploiter, s | main, s |
+|---|---|---|
+| base | 0.946, 0.937 | 1.219, 1.186 |
+| small | 0.933, 0.932 (-1.0 %) | 1.201, 1.178 (-1.1 %) |
+| all | 0.907, 0.906 (-3.7 %) | 1.188, 1.180 (-1.5 %) |
+
+Both checks passed (GAE the same bytes on the GPU; 3 of 3,600 carried games took another move, none missing). By the rule for the time the exploiter passes both steps. For the main the arms overlap in both, so nothing is shown there; it gets GAE and the ledger all the same, because the code is one and nothing learned changes.
+KL of the exploiter with games that run on: 0.0434 and 0.0431, below every arm without. Looked at over all arms of this copy from 1236c, 1237b, 1237c and this job (from iteration 8 on): 0.0437 in the 4 arms with it against 0.0453 in the 16 without, -3.5 %, 4.0 standard errors, so not chance. Entropy is the same (+0.4 %, 0.8). Win rate against the target from iteration 30 on: 0.7929 against 0.7967, 1.7 standard errors, not shown to differ.
+Likely reason, not tested: a game that runs on brings decisions of the weights before the last update. For those the ratio of PPO starts further from 1 and is clipped more often, so they teach less, and the policy moves less an iteration.
+So an iteration is 2.7 % shorter and moves the policy about 3.5 % less from the magnet. KL is not learning, but the gain may be used up, and a difference in learning of that size would not show in one island's turns. It stays off, not merged: branch speed/small-wins, cdd432f. Cale had agreed to a trial in U if it was faster (10:10 PM); told why it is held back.
+
+Goes live: GAE on the GPU and the ledger on its own thread, for all, with this commit. Python only: no new hub, the engine stays b34114e.

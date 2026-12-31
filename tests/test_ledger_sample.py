@@ -39,3 +39,19 @@ def test_the_sample_finds_the_same_boundaries():
         assert abs(np.mean(n) / (0.05 * len(want)) - 1) < 0.1, "each boundary with the same chance"
     finally:
         L._db, L._calls = old
+
+
+def test_written_later_the_rows_are_the_same():
+    """record(later=True) hands the rows to a thread; once it is done they are the ones written at once, in order."""
+    key, actor, winner, x, fs = rows(); old = L._db, L._calls, L._thread; kept = []
+    try:
+        for later in (False, True):
+            L._db = sqlite3.connect(":memory:", check_same_thread=False); L._db.executescript(L.SCHEMA); L._calls, L._thread = 1, None
+            for step in range(3):
+                n = L.record("s", step, key, actor, winner, fs, x.shape[1], densify, torch.device("cpu"), rate=1.0, later=later); assert (n is None) == later
+            if later:
+                L._thread.shutdown(wait=True)
+            kept.append([r[1:] for r in L._db.execute("SELECT * FROM ledger_rows ORDER BY rowid")])   # without the time
+        assert len(kept[0]) > 1500 and kept[0] == kept[1]
+    finally:
+        L._db, L._calls, L._thread = old

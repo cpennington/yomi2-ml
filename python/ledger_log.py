@@ -28,7 +28,7 @@ COLS = np.r_[0:OFF_ZONES, MY_HAND:MY_HAND + NR, OPP_REVEALED:OPP_REVEALED + NR, 
              [OFF_PROPS + j for j in REVERSAL], [OFF_PROPS + 3 * 46 + j for j in REVERSAL], OFF_PROPS + 32:OFF_PROPS + 36,
              OFF_PROPS:OFF_PROPS + 11, OFF_PROPS + 16:OFF_PROPS + 27, OFF_PROPS + 138:OFF_PROPS + 149, OFF_PROPS + 154:OFF_PROPS + 165]   # the last 44: attacks and throws of speed 0 to 10 in my hand, and among their unseen cards
 NQ = 40   # quantities per row (24, then 28 from 2026-12-21 14:50 UTC, 34 from 17:20 UTC, 40 from 2026-12-22; load() skips rows of another length)
-_db, _calls = None, 0
+_db, _calls, _thread = None, 0, None   # _thread: the writer of record(later=True)
 
 
 def quantities(x):
@@ -60,9 +60,9 @@ def sampled(key, actor, winner, rate, rng):
     return i[keep], before[keep]
 
 
-def record(stage, step, key, actor, winner, fs, nf, densify, dev, rate=None):
-    """Samples this iteration's boundaries into ledger_rows; returns how many were written. Never raises (a failure only skips the rows)."""
-    global _calls
+def record(stage, step, key, actor, winner, fs, nf, densify, dev, rate=None, later=False):
+    """Samples this iteration's boundaries into ledger_rows; returns how many were written. Never raises (a failure only skips the rows).
+    later: the rows are worked out and written on a thread of their own, so that a trainer does not wait for the disk (2026-12-30, speed); returns None then. The process ends after the last write."""
     rate = RATE if rate is None else rate
     if rate <= 0 or len(key) == 0:
         return 0
@@ -72,6 +72,25 @@ def record(stage, step, key, actor, winner, fs, nf, densify, dev, rate=None):
         if len(idx) == 0:
             return 0
         x = densify(fs, torch.as_tensor(np.concatenate([idx, np.maximum(before, 0)]), device=dev), nf)[:, torch.as_tensor(COLS, device=dev)].cpu().numpy()
+        if later:
+            _writer().submit(_write, x, idx, before, stage, step, actor, winner); return None
+        return _write(x, idx, before, stage, step, actor, winner)
+    except Exception as e:
+        print(f"ledger_log: skipped ({e!r})", flush=True)
+        return 0
+
+
+def _writer():
+    global _thread
+    if _thread is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _thread = ThreadPoolExecutor(1, "ledger")
+    return _thread
+
+
+def _write(x, idx, before, stage, step, actor, winner):
+    global _calls
+    try:
         xs, prev = x[:len(idx)], x[len(idx):]; hist = slice(OFF_ZONES + 2 * NR, OFF_ZONES + 2 * NR + SLOT)
         edge = (before < 0) | (np.abs(xs[:, hist] - prev[:, hist]).sum(1) > 0); idx, xs = idx[edge], xs[edge]
         if len(idx) == 0:
@@ -97,7 +116,7 @@ def _connect():
     global _db
     if _db is None:
         from yomi.db import DB
-        _db = sqlite3.connect(DB, timeout=30)
+        _db = sqlite3.connect(DB, timeout=30, check_same_thread=False)   # one thread at a time: a trainer always writes later, the others never
         _db.execute("PRAGMA journal_mode=WAL"); _db.execute("PRAGMA busy_timeout=30000")
         _db.executescript(SCHEMA)
     return _db

@@ -70,6 +70,33 @@ def autocast(dev, precision):
     return ac
 
 
+class GaeRows:
+    """gae on the device, to the same bytes (2026-12-30, speed): on the CPU it took 0.02 s of an update with the GPU waiting. Made before the critic's pass, since it reads one number back (the
+    longest sequence), and called after it, when nothing has to be read back any more."""
+
+    def __init__(self, key, actor, dev):
+        k = torch.from_numpy(np.asarray(key, np.int64)).to(dev) * 4 + torch.from_numpy(np.asarray(actor, np.int64)).to(dev)   # actor is 0 or 1, key under 2^40
+        k, self.order = torch.sort(k, stable=True); n = len(k); at = torch.arange(n, device=dev)   # by game, then player, then row
+        new = torch.ones(n, dtype=torch.bool, device=dev); new[1:] = k[1:] != k[:-1]               # first decision of a sequence
+        self.last = torch.ones(n, dtype=torch.bool, device=dev); self.last[:-1] = new[1:]          # last decision of a sequence
+        self.sid = new.cumsum(0) - 1
+        end = torch.where(self.last, at, n).flip(0).cummin(0).values.flip(0)                       # the row of a sequence's last decision
+        self.back = end - at                                                                       # steps back from it
+        self.n, self.sequences, self.longest = n, *(int(x) + 1 for x in torch.stack([self.sid[-1], self.back.max()]).tolist())
+
+    def __call__(self, ret, v, lam):
+        """(advantages, value targets) as tensors, from results and values as float32 tensors."""
+        vs, rs = v[self.order], ret[self.order]
+        nxt = torch.cat([vs[1:], vs.new_zeros(1)])
+        D = vs.new_zeros((self.longest, self.sequences)); D[self.back, self.sid] = torch.where(self.last, rs - vs, nxt - vs)
+        lam32 = float(np.float32(lam)); g = vs.new_zeros(self.sequences)
+        for row in D.unbind(0):
+            g = row + g * lam32   # two steps, as NumPy takes them: one fused step would round differently
+            row.copy_(g)
+        adv = torch.empty_like(vs); adv[self.order] = D[self.back, self.sid]
+        return adv, adv + v
+
+
 def gae(key, actor, ret, v, lam):
     """GAE(lambda), gamma 1, over each (game, player) sequence of decisions in play order. The only reward is the
     result at the end. Returns (advantages, value targets). Rows of one (key, actor) must be in play order by index.
