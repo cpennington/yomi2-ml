@@ -2872,3 +2872,9 @@ Third explanation: the hub's kernels wait for the update's. A batch takes about 
 Copies of U round 81's main: traced; then 4 lanes (today), 12, 2, 2, 12, 4, 50 iterations each. A copy of W round 38's fourth league exploiter: traced.
 Prediction: if the kernels wait for the update's, most pieces take about the same time more beside the update than alone, whatever their size (a norm as much as a layer), and 2 lanes make the iteration longer and 12 lanes shorter by at least 2 %. If instead the big pieces grow in proportion, the two share the GPU's memory or units, and only less work in either helps.
 Rule: 12 lanes go live for all if both arms beat both of today's and the mean is at least 1 % shorter, with KL and entropy as in 1292b. The games are the same in distribution: each net runs as before, only on another lane.
+
+### Result of 1293a-pass-trace (2026-12-31): 4 lanes stay
+Seconds an iteration of the main, two arms each: 4 lanes 1.273 1.265, 12 lanes 1.270 1.268 (0.0 %), 2 lanes 1.294 1.327 (+3.3 %; without the evaluation iterations +1.8 %). KL and entropy as before. 12 lanes miss the rule.
+The trace (every 16th batch, without recorded graphs; "alone" rests on only 4 calls): on the main each of an opponent's kernels takes 0.009 to 0.023 ms more beside the update, small and big ones alike to within a factor of 2.5, while alone they differ by 6; the learner's hardly grow. On the exploiter most kernels take 1.6 to 2.6 times as long, the learner's big ones more. So the third explanation fits the main's opponents roughly and the exploiter less, and its prediction for 12 lanes failed.
+Not expected: on the exploiter 0.91 ms of a traced batch's 1.76 beside the update come after the last lane (packing, download, the join), against 0.06 alone; on the main 0.35 against 0.06.
+Decision: YOMI_HUB_LANES stays 4. Details: docs/results/2026-12-31-what-a-batch-waits-for.md.
