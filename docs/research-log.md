@@ -3105,3 +3105,22 @@ At 13:40:53 EST, in U r87's main, the check found a difference (seed 1200072, Ha
 It repeats on the desktop, so it is not the Mac's NaN. Cause (speed thread): with Mistress's Command Persephone's player picks the other one's opener, and the Hard AI tries those combats out. The compact engine left out Quince's choice of a card's bottom half there, and in seat 1 it asked the wrong side's character for rules that depend on it (the old engine swaps the cards but not the players).
 How often: 26 of about 362,000 Hard AI choices in Persephone's games with DeGrey, Quince and Bigby. Only the Hard AI's own moves in such games were touched, not the rules or the nets' inputs, so earlier results stand.
 Checked: the live game is the same in all 97 decisions, the 1,210 recorded games are the same (both also run by me); the speed thread's 1.6 million further choices with Persephone show no difference. e8647a1 is live from the next stage on; b34114e and its .off file stay as evidence. The Mac gets the same version.
+
+## 2026-12-31: is U's lower sealed score a real loss of strength? (Cale; job 1301a-u-strength)
+Tags: job 1301a-u-strength (data/scratch/u-strength/run.py), island U; investigation loop-exploitability; no change to any island
+
+Cale: "I think I'm a little concerned about the sealed score drop. Can you do more investigation to see if it's a real strength decrease?"
+From the stored panel rows, r74 to r80 against r82 to r88, seven rounds each (standard errors over the rounds):
+- Sealed score 0.6587 to 0.6457, -0.013 (0.0023). It is corrected: results against the three sealed nets of U's own family (D-r43, T-r4, U-r29) are replaced by what the other five predict. The plain mean of all eight went from 0.6701 to 0.6632, -0.007 (0.0021). So the correction makes the fall look about twice as large.
+- The three family members did not move (+0.000, +0.004, +0.003, each se 0.005). The other five all fell: E-r14 -0.014, H-r8 -0.007, R-r5 -0.015, X-r9 -0.010, X-r24 -0.017.
+- Hard AI 0.8763 to 0.8765, unchanged. The other islands' newest mains -0.007 (0.0035).
+- By U's own character the fall is spread out: 16 of 22 down, none by more than 0.023 (se 0.01).
+- The standing tournament has U r70 ahead of U r88 0.54, on 512 games.
+Every row plays the same seeds, and r74 to r80 was picked because it was high, so this needs fresh games. The rows up to r81 were also played before River's and Dragon Midori's hidden cards were taken out of the nets' input.
+
+### Hypothesis for 1301a-u-strength
+Fresh seeds, today's hub, 4,096 games a pair: r74 to r80 and r82 to r88 against twelve nets that were never in U's pool (R, N, P, Q, S, V, H), the eight sealed nets, four old U nets, the Hard AI (8,192), and every early round against every late one.
+Expected: a real but small loss, 0.004 to 0.010 against the twelve outsiders, and the early rounds win 0.505 to 0.515 head to head.
+Real: the outsiders' mean falls by more than two standard errors, or the early rounds win head to head by more than two. Not real: both within 0.004 of no change. If only the sealed nets show it, it is about those eight nets.
+Without River and Midori on either side as a check on the hidden cards.
+Limits: rounds next to each other share most of their weights, so seven rounds are fewer than seven independent samples; it says whether, not why. What the 30 % share costs is 1297a's question.
