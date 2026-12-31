@@ -128,7 +128,7 @@ class HubEval:
 
     def file(self, net):
         """The hub weights file of a net (path, limit), converted once."""
-        path, limit = net; st = os.stat(path); key = (path, limit, self.public, st.st_mtime_ns, st.st_size, st.st_ino)   # the file as it is now: a kept hub outlives a new best.pt
+        path, limit = net; st = os.stat(path) if SHARE is not None else None; key = (path, limit, self.public, st and (st.st_mtime_ns, st.st_size, st.st_ino))   # the file as it is now: a kept hub outlives a new best.pt
         if key not in self.files:
             import torch
             from nets import load_sd
