@@ -1,8 +1,8 @@
 """Daily puzzles for the replay site, from combats of bot games solved over the hands both players may hold (Yomi.ReplayReview --combat --weigh, src/Yomi.ReplayReview/OpenerGame.cs and HandWeights.cs).
 
 A puzzle is one seat of one position with one of its hands: how likely the opponent holds a kind of card, how often they play each kind, and which card is best against that. It is kept only when the answer
-does not hang on one bot: the same card must be best against every net's range and against the solved mix, by the prices of both judges, at least --gap points ahead, and it must not be the card that is
-best with no read. The nets must also roughly agree on the range, and the first net must like the card itself.
+does not hang on one bot: the card must be best against the nets' average range, at least --gap points ahead, and never more than SLACK points behind the best one against any single net's range or the
+solved mix, by the prices of either judge. It must not be the card that is best with no read. The nets must also roughly agree on the range, and the first net must like the card itself.
 
   python python/daily_puzzle.py data/combat-game/puzzle.jsonl --out data/puzzles [--gap 2]
   python python/daily_puzzle.py data/combat-game/puzzle.jsonl --check      only how good the weighed hands are
@@ -15,6 +15,9 @@ from combat_gap import flip, load, solve
 
 KINDS = ["attack", "reversal", "throw", "dodge", "block"]
 LEAVE_OUT = {"River", "Lum", "Quince", "DragonMidori", "Bigby"}   # hidden state, or rules a short page cannot show
+
+
+SLACK = 1.0   # win chance in points: less than half the lead a puzzle needs, so a near tie for one bot does not throw a clear answer out
 
 
 def tables(path):
@@ -52,15 +55,15 @@ def count(cards):
     return [{"key": k, "n": n} for k, n in sorted(collections.Counter(cards).items())]
 
 
-def puzzles(d, gap=2.0, min_hands=20, why=None):
+def puzzles(d, gap=2.0, min_hands=40, why=None):
     """The best puzzle of a position, or None; why counts what stopped each seat."""
     why = collections.Counter() if why is None else why; b = d["board"]
     if LEAVE_OUT & set(d["characters"]): why["character left out"] += 2; return None
     if b["storm"]: why["gem storm"] += 2; return None
-    if min(s["effective"] for s in b["seats"]) < min_hands: why["too few likely hands"] += 2; return None
     both = d["u"] if d["u2"] is None else (d["u"] + d["u2"]) / 2; solved = solve(both, d["legal"]); found = []
     for s in (0, 1):
         o = 1 - s; turn = (lambda x: x) if s == 0 else flip; me, op = b["seats"][s], b["seats"][o]
+        if op["effective"] < min_hands: why["too few likely hands"] += 1; continue
         key = [{m: k for ms, ks in zip(d["moves"][z], b["seats"][z]["cards"]) for m, k in zip(ms, ks)} for z in (0, 1)]
         if None in key[0].values() or None in key[1].values(): why["an opening that is no card"] += 1; continue
         kind = np.array([KINDS.index(k) if k in KINDS else -1 for k in (b["kinds"][key[o][m]] for m in d["names"][o])])
@@ -78,7 +81,7 @@ def puzzles(d, gap=2.0, min_hands=20, why=None):
             a = np.flatnonzero(d["legal"][s][h])
             if not 4 <= len(a) <= 9: continue
             m = w[h][a].mean(1); order = np.argsort(-m); best = int(order[0])
-            if any(r[h][a].argmax() != best for r in reads): continue
+            if any(100 * (r[h][a].max() - r[h][a][best]) >= SLACK for r in reads): continue
             diff = w[h][a[best]] - w[h][a[order[1]]]; ahead = 100 * diff.mean(); noise = 100 * diff.std(ddof=1) / len(diff) ** 0.5
             if ahead < max(gap, 2 * noise): stop = "too close"; continue
             start = int(blind[h][a].argmax())

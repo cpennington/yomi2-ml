@@ -12,11 +12,14 @@ namespace Yomi.ReplayReview;
 /// the game is over), from -1 to 1 for the mover. One pair of hands has one random stream for all pairs of cards. The nets under test only give their odds for the opening card, so all of them are
 /// measured on the same table; oddsOnly gives further nets' odds for a table that exists (same first net, games, hands and seed). train also writes what a net is shown at each opening choice and
 /// the action numbers of the cards (python/opener_train.py). weigh > 0 deals the hidden cards by how the player has played (HandWeights.cs) from that many candidate hands, and adds the board and,
-/// with a second net, its price of every end state (value2): what python/daily_puzzle.py needs.
+/// with a second net, its price of every end state (value2): what python/daily_puzzle.py needs. The table is the slow part, so with weigh a combat that cannot give a puzzle is passed over before it
+/// (Skip) and the game goes on to its next combat, up to the LastCombat-th.
 /// </summary>
 sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, int seed, bool oddsOnly = false, bool train = false, int weigh = 0)
 {
-    const int MaxCombat = 8, MaxMoves = 200;
+    const int MaxCombat = 8, LastCombat = 12, MaxMoves = 200;
+    const double MinHands = 40, MaxApart = 0.3;   // as in python/daily_puzzle.py: evenly weighed hands the opponent must have left, and how far apart the nets' ranges may be
+    static readonly HashSet<string> LeaveOut = ["River", "Lum", "Quince", "DragonMidori", "Bigby"];   // too: hidden state, or rules a short page cannot show
     readonly NetBot.NetBot judge = nets[0].bot, pricer = weigh > 0 && nets.Count > 1 ? nets[1].bot : null;
 
     sealed class Side { public List<string>[] Moves; public double[][][] Odds; public int[][] Acts; public object[] X; }   // [hand][card], [net][hand][card], [hand][card], [hand] = (numbers of the inputs that are not zero, their values)
@@ -51,7 +54,28 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
         s.Acts[h] = acts.ToArray(); s.X[h] = new object[] { on, on.Select(i => x[i]).ToArray() };
     }
 
-    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Lost = new();   // why copies did not finish
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Lost = new(), Skipped = new();   // why copies did not finish; why combats were passed over
+    static string Skip(string why) { Skipped.AddOrUpdate(why, 1, (_, n) => n + 1); return null; }
+
+    /// <summary>How far apart the nets are on the kinds of card a side plays over its hands: the mean over pairs of nets of half the summed differences. 1 if an opening is no card.</summary>
+    double Apart(Side s, YRulesGame[] deals, int player)
+    {
+        var shares = new List<double[]>();
+        for (int n = 0; n < nets.Count; n++)
+        {
+            if (nets[n].name.Contains('@')) continue;
+            var x = new double[HandWeights.Kinds.Length];
+            for (int h = 0; h < s.Moves.Length; h++)
+                for (int a = 0; a < s.Moves[h].Count; a++)
+                {
+                    var c = HandWeights.CardOf(s.Moves[h][a], deals[h].players[player].Hand); int k = c == null ? -1 : HandWeights.Kind(c.data); if (k < 0) return 1;
+                    x[k] += s.Odds[n][h][a] / s.Moves.Length;
+                }
+            shares.Add(x);
+        }
+        var far = Enumerable.Range(0, shares.Count).SelectMany(i => Enumerable.Range(0, i).Select(j => shares[i].Zip(shares[j], (p, q) => Math.Abs(p - q)).Sum() / 2)).ToList();
+        return far.Count == 0 ? 0 : far.Average();
+    }
     static (double, double) Fail(string why) { Lost.AddOrUpdate(why, 1, (_, n) => n + 1); return (double.NaN, double.NaN); }
 
     /// <summary>The value of the state after the combat for the mover, by the first net and by the second (NaN without one); NaN if the copy did not get there.</summary>
@@ -77,7 +101,11 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
         int n = hands; var deals = new YRulesGame[n, n]; var side = new[] { New(), New() };
         Side New() => new() { Moves = new List<string>[n], Odds = nets.Select(_ => new double[n][]).ToArray(), Acts = new int[n][], X = new object[n] };
         // a redraw also shuffles the other seat's deck, so the two are drawn apart from the same state and put together: hand i of the mover is then the same whatever hand j the other player has
+        if (weigh > 0 && g.gemStormActiveTurns > 0) return Skip("gem storm");
+        if (weigh > 0 && g.players.Any(p => LeaveOut.Contains(p.character.ToString()))) return Skip("character left out");
         var weights = weigh == 0 ? null : new[] { mover, 1 - mover }.Select((o, k) => new HandWeights(judge, g, o, past, weigh, new Random(unchecked(s * 1021 + k * 15485863 + 3)))).ToArray();
+        var open = new[] { 0, 1 }.Where(k => weights != null && weights[1 - k].Effective >= MinHands).ToList();   // the seats a puzzle can be about: what matters is what the other one can hold
+        if (weights != null && open.Count == 0) return Skip("too few likely hands");
         var mine = weights != null ? weights[0].Deals(n) : Enumerable.Range(0, n).Select(i => OpenerSearch.Determinize(g, 1 - mover, new Random(unchecked(s * 1009 + i * 7919 + 1)))).ToArray();
         var theirs = weights != null ? weights[1].Deals(n) : Enumerable.Range(0, n).Select(j => OpenerSearch.Determinize(g, mover, new Random(unchecked(s * 1013 + j * 104729 + 2)))).ToArray();
         for (int i = 0; i < n; i++)
@@ -93,6 +121,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
             if (d == null || d.Phase != OpenerSearch.SecondOpener || d.Actor == mover) return null;
             Read(side[1], j, c, NoBackOut(d));
         }
+        if (weights != null && open.All(k => Apart(side[1 - k], k == 1 ? mine : theirs, k == 1 ? mover : 1 - mover) >= MaxApart)) return Skip("the nets disagree on the range");
         var u = new double?[n][][][]; var u2 = pricer == null ? null : new double?[n][][][]; static double? Cell(double v) => double.IsNaN(v) ? null : Math.Round(v, 3);
         for (int i = 0; i < n && !oddsOnly; i++)
         {
@@ -115,6 +144,7 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
     public void Run(TextWriter o, int games, int threads, double maxMinutes)
     {
         var all = new Clock(); int next = 0, done = 0, early = 0, failed = 0; foreach (var x in nets) _ = x.bot.Encoder;
+        var who = weigh == 0 ? EndgameCount.Characters : EndgameCount.Characters.Where(c => !LeaveOut.Contains(c.ToString())).ToArray();
         void Work()
         {
             for (int k; (k = Interlocked.Increment(ref next)) <= games && all.Elapsed.TotalMinutes < maxMinutes;)
@@ -122,15 +152,16 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
                 int s = seed * 100000 + k;
                 try
                 {
-                    var rng = new Random(s * 7919); var g = Match.Create(new MatchSetup(EndgameCount.Characters[rng.Next(EndgameCount.Characters.Length)], EndgameCount.Gems[rng.Next(EndgameCount.Gems.Length)],
-                        EndgameCount.Characters[rng.Next(EndgameCount.Characters.Length)], EndgameCount.Gems[rng.Next(EndgameCount.Gems.Length)], AIDifficulty.Hard, AIDifficulty.Hard, s));
+                    var rng = new Random(s * 7919); var g = Match.Create(new MatchSetup(who[rng.Next(who.Length)], EndgameCount.Gems[rng.Next(EndgameCount.Gems.Length)],
+                        who[rng.Next(who.Length)], EndgameCount.Gems[rng.Next(EndgameCount.Gems.Length)], AIDifficulty.Hard, AIDifficulty.Hard, s));
                     var st = new NetBot.NetBot.Rules(); int want = 1 + k % MaxCombat, combat = 0; string line = null; var past = new List<HandWeights.Past>();
                     for (int t = 0; t < 4000; t++)
                     {
                         var d = Actions.Legal(g); if (d == null) { Interlocked.Increment(ref early); break; }
-                        if (d.Phase == OpenerSearch.FirstOpener && ++combat == want)
+                        if (d.Phase == OpenerSearch.FirstOpener && (++combat == want || weigh > 0 && combat > want && combat <= LastCombat))
                         {
-                            var c = g.Clone(); c.undoStates.Clear(); line = Position(c, s, combat, d.Actor, past); if (line == null) Interlocked.Increment(ref failed); break;
+                            var c = g.Clone(); c.undoStates.Clear(); line = Position(c, s, combat, d.Actor, past); if (line != null) break;
+                            if (weigh == 0) { Interlocked.Increment(ref failed); break; }
                         }
                         st.Enter(d, g.turnNumber); string m = d.Moves.Count == 1 ? d.Moves[0] : judge.Choose(g, d, st, rng) is { Rescue: false } p ? p.Move : null;
                         if (m == null) { Interlocked.Increment(ref failed); break; }
@@ -146,5 +177,6 @@ sealed class OpenerGame(List<(string name, NetBot.NetBot bot)> nets, int hands, 
         foreach (var t in ts) t.Start(); foreach (var t in ts) t.Join();
         Console.WriteLine($"{done} positions, {early} games over before their combat, {failed} failed, {all.Elapsed.TotalMinutes:F1} min");
         foreach (var (why, n) in Lost.OrderByDescending(x => x.Value)) Console.WriteLine($"  {n} copies: {why}");
+        foreach (var (why, n) in Skipped.OrderByDescending(x => x.Value)) Console.WriteLine($"  {n} combats passed over: {why}");
     }
 }

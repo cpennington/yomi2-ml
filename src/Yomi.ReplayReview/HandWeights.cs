@@ -85,6 +85,9 @@ sealed class HandWeights
         CardType.LowBlock or CardType.HighBlock or CardType.FullBlock => 4, _ => -1,
     };
 
+    /// <summary>The hand card an opening move plays, or null.</summary>
+    internal static CardInstance CardOf(string move, List<CardInstance> hand) => move.StartsWith("play ") ? hand.FirstOrDefault(c => move.IndexOf(c.RankSuit(), 5, StringComparison.Ordinal) == 5) : null;
+
     /// <summary>The chance that at least one hidden hand card is of the kind: by counting the unplaced cards, and by weight.</summary>
     (double Count, double Read) Holds(int kind)
     {
@@ -108,7 +111,7 @@ sealed class HandWeights
                 character = CardNames.Section(p.character), gem = p.gemColor.ToString(), p.life, meter = p.superMeter, kd = p.isKnockedDown, edge = p.hasTheEdgeForCombats > 0, p.effects,
                 known = Keys(w.known), discard = Keys(p.Discard), ongoing = Keys(p.Ongoing.Concat(p.ItemCards)), w.hidden, unplaced = Keys(w.slots),
                 hold = Enumerable.Range(0, Kinds.Length).Select(w.Holds).Select(x => new[] { Math.Round(x.Count, 4), Math.Round(x.Read, 4) }), used = w.Used, effective = Math.Round(w.Effective, 1),
-                hands = hands.Select(Keys), cards = moves[s].Select((ms, h) => ms.Select(m => Key(m.StartsWith("play ") ? hands[h].FirstOrDefault(c => m.IndexOf(c.RankSuit(), 5, StringComparison.Ordinal) == 5) : null))),
+                hands = hands.Select(Keys), cards = moves[s].Select((ms, h) => ms.Select(m => Key(CardOf(m, hands[h])))),
             };
         }).ToArray();
         var history = g.log.Where(e => e.type == LogEventType.Combat && e.cards is { Count: >= 2 }).Select(e => new { cards = new[] { Key(e.cards[mover]), Key(e.cards[1 - mover]) }, winner = e.playerIdx == mover ? 0 : e.playerIdx == 1 - mover ? 1 : -1 }).ToArray();

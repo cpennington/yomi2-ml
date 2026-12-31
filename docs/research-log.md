@@ -2500,7 +2500,12 @@ Tags: src/Yomi.ReplayReview/HandWeights.cs and OpenerGame.cs (--combat --weigh),
 A daily puzzle for the replay site shows one combat of a bot game: is the opponent holding a kind of card, how often do they play each kind, which card is best against that. The tables of 0419c deal hidden hands evenly and are priced by one net. With `--weigh 200` the unplaced cards are shuffled 200 times, every past choice of their owner is looked at again with the shuffled cards in the places of the real ones, and a shuffle weighs as much as the net was likely to make those choices; the 24 hands are drawn by that weight. The second net of `--also` prices every end state as well. U r79 plays, T r14 is the second judge.
 On a toy game with a known policy the weighed chances are calibrated, and their squared error is lower than that of counting cards (0.163 against 0.185).
 
-### Hypothesis for 1231a-puzzles
+### Hypothesis for 1231a-puzzles (run as 1238a-puzzle-pilot)
 Over the positions of the job, "holds at least one card of this kind" has a lower squared error weighed than by counting, by at least two standard errors over games (`python/daily_puzzle.py --check`), and the median position keeps at least 40 of the 200 shuffles' worth of weight.
 Refuted if the difference is below two standard errors or the wrong way round: then the puzzles ask for the count alone.
 Expected yield: 5 to 15 puzzles from 100 positions. Below 3 the rules for a fair puzzle are looked at again before more positions are made.
+Result of the pilot (2026-12-30, 24 positions, 200 shuffles): the first part held, 0.1545 weighed against 0.2047 by counting, better by 0.055 (se 0.015) a game. The second did not: the median position keeps 33 of 200. No puzzle came out: 36 of 48 seats fell to things known before the table is played (character, storm, too few likely hands).
+
+### Hypothesis for the second puzzle pilot
+Changes: only the 17 characters a puzzle can show; 1,000 shuffles, and the opponent must have at least 40 evenly weighed ones left; a combat with a storm, too few likely hands or nets far apart on the range is passed over before its table and the game goes on; and the answer may be up to 1 point behind another card in a single net's or judge's reading, instead of never (it must still lead by 2 points on the average). On the 214 positions of t14, with evenly dealt hands and one judge, the last change gives 58 instead of 44 positions with a puzzle.
+Prediction: 10 to 25 puzzles from 100 tables, and the weighed hands again beat counting by at least two standard errors. Below 5 the long job is not worth its time as it stands.
