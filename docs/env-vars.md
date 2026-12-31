@@ -51,6 +51,8 @@ The hub (selfplay-hub) and its game workers.
 | `YOMI_HUB_STREAM_PRIORITY` | plain streams; `top` with the in-process hub | `top` or `normal`: priority of the hub's CUDA streams |
 | `YOMI_HUB_WATCHDOG` | 600 in the trainer, off elsewhere | seconds a hub call may take before the process ends itself (exit code 70); `0` = never |
 | `YOMI_HUB_GRAPHS` | on | `=0`: no CUDA graphs for the hub's forward passes |
+| `YOMI_HUB_TOGETHER` | off | `=1`: from three opponent nets of one shape on, a batch's opponents run in one pass on the GPU (src/Yomi.Headless/GpuGroup.cs); the same numbers up to rounding. `=check`: also each net by itself every eighth batch, and a line a call with how far apart they are |
+| `YOMI_HUB_BLOCK` | 16 | with `YOMI_HUB_TOGETHER`: rows of a block, 8 to 64 |
 | `YOMI_HUB_PIPE` | off | `=1`: overlap batches in the hub loop (timed no faster) |
 | `YOMI_HUB_RECYCLE` | on | `=0`: a net that is not loaded gets new GPU buffers and graphs, read one after another; on: files are read side by side and a net takes over the buffers and graphs of a loaded one of the same shape that the call does not use |
 | `YOMI_CAPTURE_LOCK` | on | with the hub inside the trainer, the two never record a CUDA graph at the same moment (python/capture_lock.py); `=0` turns the lock off, only for the test python/capture_lock_check.py |

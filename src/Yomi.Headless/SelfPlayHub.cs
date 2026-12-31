@@ -475,6 +475,7 @@ public static unsafe partial class SelfPlayHub
     static readonly Dictionary<HubBatch, int> graphsGen = new();
     // the lanes (Play): their streams, cuBLAS handles (each with its own workspace), and the fork and join events
     static IntPtr[] laneStream = [], laneBlas = [], laneJoin = []; static IntPtr laneFork;
+    static GpuGroup group;   // the opponents' nets in one pass, kept from call to call
     static void EnsureLanes(int n)
     {
         if (laneFork == IntPtr.Zero) laneFork = Cuda.Event();
@@ -915,6 +916,20 @@ public static unsafe partial class SelfPlayHub
         int nLanes = cpu ? 1 : Math.Max(1, int.TryParse(Environment.GetEnvironmentVariable("YOMI_HUB_LANES"), out var nl) ? nl : 4);
         if (mlp.Distinct().Count() < nn || mlp.Any(m => m.Extra != null)) nLanes = 1;
         if (nLanes > 1) EnsureLanes(nLanes);
+        // the opponents' nets in one pass (GpuGroup, YOMI_HUB_TOGETHER=1): from three nets of the same shape on
+        int[] inGroup = [];
+        if (GpuGroup.On && nLanes > 1)
+        {
+            inGroup = Enumerable.Range(1, nn - 1).Where(i => GpuGroup.Takes(mlp[i])).GroupBy(i => mlp[i].Shape).OrderByDescending(g => g.Count()).FirstOrDefault()?.ToArray() ?? [];
+            if (inGroup.Length < 3) inGroup = [];
+            else
+            {
+                var first = (GpuMlp)mlp[inGroup[0]];
+                if (group == null || !group.Fits(first, inGroup.Length)) { group?.Dispose(); group = new GpuGroup(first, Math.Max(32, inGroup.Length), laneStream[1], laneBlas[1], arch); }
+                group.Set([.. inGroup.Select(i => (GpuMlp)mlp[i])]);
+            }
+        }
+        var groupCount = new int[inGroup.Length]; var groupTook = new bool[inGroup.Length]; var together = new bool[nn];
         foreach (var s in slots) s.Reset(nn);
         Slot pend = null; int cur = 0;
         int batches = 0, decisions = 0;
@@ -1074,6 +1089,14 @@ public static unsafe partial class SelfPlayHub
                 }
                 hb.Prm[0] = seed;
             }
+            int blocks = 0;
+            if (inGroup.Length > 0)
+            {
+                Array.Clear(together);
+                for (int gi = 0; gi < inGroup.Length; gi++) groupCount[gi] = rowsOf[inGroup[gi]].Count;
+                blocks = group.Fill(hb, inGroup, groupCount, groupTook);
+                for (int gi = 0; gi < inGroup.Length; gi++) together[inGroup[gi]] = groupTook[gi];
+            }
             decisions += total;
             s.NLearn = record ? rowsOf[0].Count : 0;
             double tFill0 = sw.Elapsed.TotalSeconds; tFill += tFill0;
@@ -1099,9 +1122,14 @@ public static unsafe partial class SelfPlayHub
                 tUp += sw.Elapsed.TotalSeconds;
                 if (nLanes > 1) Cuda.EventRecord(laneFork, stream);
                 bool[] laneUsed = new bool[nLanes];
+                if (blocks > 0)
+                {
+                    Cuda.StreamWaitEvent(laneStream[1], laneFork); laneUsed[1] = true;
+                    group.Run(hb, blocks, greedy, useGraphs);
+                }
                 for (int ni = 0; ni < nn; ni++)   // all nets' passes and draws, then one wait
                 {
-                    int n = rowsOf[ni].Count; if (n == 0) continue;
+                    int n = rowsOf[ni].Count; if (n == 0 || together[ni]) continue;
                     int lim = ni == 0 ? limit : 0; var net = (GpuMlp)mlp[ni];
                     int lane = ni % nLanes; IntPtr ls = nLanes > 1 ? laneStream[lane] : stream;
                     if (nLanes > 1)
@@ -1131,6 +1159,7 @@ public static unsafe partial class SelfPlayHub
                 tNetQ += sw.Elapsed.TotalSeconds;
                 if (s.NLearn > 0) hb.Pack(s.NLearn, 0);
                 hb.Download(s.NLearn);
+                if (blocks > 0 && GpuGroup.Check && batches % 8 == 0) { Cuda.Sync(stream); group.Compare(hb, blocks); foreach (int i in inGroup) ((GpuMlp)mlp[i]).Use(stream, blas); }
                 if (s.Timed) Cuda.EventRecord(s.T2, stream);
             }
             Cuda.EventRecord(s.Ev, stream);
@@ -1168,6 +1197,7 @@ public static unsafe partial class SelfPlayHub
         lock (remoteIdle) { remoteIdle.AddRange(parked.Where(w => w.Remote && !w.Dead)); pool = remoteIdle.Count; }
         if (allJobs.Any(j => !j.Done)) throw new InvalidOperationException($"{allJobs.Count(j => !j.Done)} jobs not played");
         double tLoopEnd = t0.Elapsed.TotalSeconds;
+        if (GpuGroup.Check && inGroup.Length > 0) Log(group.Report());
         int nrows = rows.Key.Count;
         string shmName = null; long shmBytes = 0;
         if (record)

@@ -2815,3 +2815,15 @@ The five puzzle jobs of 2026-12-30 and 31 (1240a to c, 1239b, 1290a) held the qu
 The puzzle tool with 4 threads at the lowest priority, beside copies of W round 38's fourth league exploiter and U round 81's main, 50 iterations an arm, alone, beside, beside, alone.
 Prediction: an iteration takes 1 to 4 % longer beside it, the main more than the exploiter, since its games use more of the CPU.
 Rule: compared is the time training loses, the slowdown times the job's length beside training (14 threads times 19 minutes, divided by the cores it gets here), against the 19 minutes it blocks now. If less than a third is lost for both kinds, such jobs may run beside training; the training thread decides how. KL, entropy and decisions are only looked at: the games and the update are the same.
+
+## 2026-12-31: a main's opponent nets in one pass (job 1292a-nets-together)
+Tags: src/Yomi.Headless/GpuGroup.cs; YOMI_HUB_TOGETHER, YOMI_HUB_BLOCK, `together` in data/full/SPEED, off; needs a hub published from this commit or later, the rules engine stays
+
+A main's batch has about 11 opponent nets with some ten rows each, and every net has its own pass of about 13 small kernels: 0.59 ms a batch against 0.28 ms for an exploiter's two nets (1291a). Now the rows lie in blocks of 16, each with its net, and every kernel runs once for all blocks, the matrix products as one batched GEMM with each block's own weights. The learner's own pass stays by itself, beside it. The draws use the same random numbers. A recorded graph no longer belongs to a net, so an opponent that is new in an iteration needs no graphs recorded.
+The kernels are the text of the old ones with the weights looked up by row. The matrix products may round differently (TF32), so the games are the same in distribution, not move by move.
+
+### Hypothesis for 1292a-nets-together
+Check first, inside a copy of U round 81's main, 12 iterations: every eighth batch also runs each net by itself. Over the legal moves the mean KL between the two is at most 1e-5 and the first choice is the same in at least 99.9 % of the rows. Else no speed run.
+Then copies of the same stage, 50 iterations an arm: off, blocks of 16, of 32, of 32, of 16, off.
+Prediction: the hub's GPU time a batch falls from about 0.59 to 0.40 ms or less, and the iteration is 5 to 12 % shorter. Exploiters have too few opponent nets for it and stay as they are.
+Rule: it goes live for the mains (`together UWX`) with the better block size if both its arms are shorter than both off arms and the mean is at least 2 % shorter, with KL and entropy within the spread of off or 3 % of it, decisions within 2 % and no error. Refuted if the iteration gains less than 2 %.
