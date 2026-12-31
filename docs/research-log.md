@@ -3040,3 +3040,11 @@ The job reported "not as it should be" (exit code 1) for every program after the
 - From a stage's last iteration to the first of the next: 10.7 and 14.0, 10.8 and 14.3 s apart; 3.1 and 5.9, 2.9 and 4.4 s in one. From the main's last iteration to the end of the scores 19.3 and 19.1 against 10.5 and 10.4 s.
 - The process commits up to 6.7 GB of memory and holds 4.3 GB on the GPU while idle; 1.1 GB are in use after it was told to go.
 Decision: the conditions of the rule hold in the logs. The switch stays off until the code's full check has passed and it is merged. Details: docs/results/2026-12-31-one-python-process.md.
+
+## 2026-12-31: the trainer left seven threads behind every iteration
+Tags: python/full_stream.py Crew; no change to training or to any number
+
+First live turns of the one Python process (data/full/ONEPROCESS, on since 09:59 EST): 4.9 s from X's last exploiter iteration to U's first, 7.7 s from an exploiter's to a main's, against 10.4 to 13.2 s with separate programs and 15.3 to 18.0 s in the morning; no errors, scores as before. But its committed memory grew by 1.5 GB a turn (8.6, 10.3, 11.8 GB), so the 14 GB limit would start it afresh about every fourth turn.
+Cause: 9,037 of its 9,125 threads were OpenMP helpers (libiomp5md). Every iteration's games had a new Python thread; its first torch operation on the CPU starts seven helpers, which never end. It was so before too, but the process ended with its stage.
+Change: the games run on threads that are used again (Crew). A test with real torch operations fails with the old way and passes with the new one. The leak did not slow iterations down (X and U: the same seconds in the first and the last hundred of a turn).
+Expected: committed memory level after a few turns, and the process stays for its 60 jobs.

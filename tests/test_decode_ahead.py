@@ -17,9 +17,36 @@ def flight(rows, ahead=True, gate=None):
     return F.GamesInFlight([], [], lambda: (gate and gate.wait(), rows, 1.0, {}), ahead=ahead)
 
 
+def until(done):
+    end = time.time() + 5
+    while not done() and time.time() < end: time.sleep(0.001)
+
+
+def test_the_games_of_many_iterations_leave_no_threads_behind():
+    """A thread's first torch operation on the CPU starts helpers that never end: 3,500 a turn were left when every iteration's games had a thread of their own."""
+    import ctypes, torch
+    from ctypes import wintypes as w
+    if os.name != "nt": return
+    k = ctypes.WinDLL("kernel32"); k.CreateToolhelp32Snapshot.restype = w.HANDLE
+
+    def threads():
+        class E(ctypes.Structure): _fields_ = [("size", w.DWORD), ("use", w.DWORD), ("tid", w.DWORD), ("pid", w.DWORD), ("a", w.LONG), ("b", w.LONG), ("f", w.DWORD)]
+        s, e, n = w.HANDLE(k.CreateToolhelp32Snapshot(4, 0)), E(size=ctypes.sizeof(E)), 0; more = k.Thread32First(s, ctypes.byref(e))
+        while more: n += e.pid == os.getpid(); more = k.Thread32Next(s, ctypes.byref(e))
+        k.CloseHandle(s); return n
+    x = torch.ones(4_000_000); play = lambda: (float((x * 2).sum()), Rows(), 1.0, {})
+
+    def iteration():
+        g = F.GamesInFlight([], [], play, ahead=True); return g.wait()
+    for _ in range(3): iteration()
+    n = threads()
+    for _ in range(12): iteration()
+    assert threads() - n <= 16, "at most one more thread with its helpers"
+
+
 def test_games_done_first_are_decoded_on_their_thread():
-    rows = Rows(); g = flight(rows); g._thread.join(5)
-    assert rows.n == 1 and rows.by is g._thread
+    rows = Rows(); g = flight(rows); until(lambda: rows.n)
+    assert rows.n == 1 and rows.by is not threading.current_thread()
     out = g.wait()[1]
     assert out() == {"key": 1} and rows.n == 1
 
@@ -34,7 +61,7 @@ def test_games_waited_for_and_without_ahead_are_decoded_by_the_caller():
 
 
 def test_errors_reach_the_trainer():
-    g = flight(Rows(fail=True)); g._thread.join(5); rows = g.wait()[1]
+    r = Rows(fail=True); g = flight(r); until(lambda: r.n); rows = g.wait()[1]
     for f in (rows, F.GamesInFlight([], [], lambda: 1 / 0, ahead=True).wait):
         try: f()
         except (ValueError, ZeroDivisionError): continue
