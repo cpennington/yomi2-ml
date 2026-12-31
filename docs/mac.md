@@ -73,7 +73,8 @@ Results copy themselves to the desktop's shared folder when it is connected (`/V
 what is missing later. On the desktop that folder is `mac-results`, outside the repo.
 
 Connect the folder once in Finder (Cmd+K) and let macOS save the password in the Keychain. The script notes the address in `.share` on the Mac, never
-the password, and from then on connects again by itself: at the start of every command, and between jobs or once a minute while `watch` waits. It asks
+the password, and from then on connects again by itself: at the start of every command, between jobs or once a minute while `watch` waits, and every five
+minutes during a run, with the status line. A folder that hangs, as after the desktop slept, holds up neither a run nor the watch. It asks
 macOS only when the desktop answers, and a `watch` gives up after three failed tries until the next start, because each can leave a window on the screen.
 
 `python/mac_run.py` runs the jobs in the queue's order with the workers and precision the speed test found fastest. It stops after `--hours`, right after
