@@ -2571,3 +2571,15 @@ It ends without an error, with fewer than 1 in 10 games failed, and the median p
 If the median is below 40, the long job gets more shuffles; with failed games it waits until they are explained.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
+
+## 2026-12-30: can the opponent's hand be read better than the net's own guesser reads it?
+Tags: data/full/queue/1237b-hand-guess.sh; src/Yomi.ReplayReview/HandGuess.cs, python/hand_guess.py (with branch daily-puzzle); no change to any island
+
+Cale: "Can you send the hand estimate idea to the training thread, to see if it can strengthen play?" The idea: shuffle the cards the opponent has not shown, look at each of their past choices again with the shuffled cards, and weigh every shuffle by how likely our net was to make those choices with them.
+The nets are trained with a hand guesser on their last hidden layer, which saves about 4 % of the nats of an even redraw (U, W and X alike, hardly more than in their first rounds). They see the last six combats and a summary of how each side has played, but not what the opponent could have done and did not.
+Test: positions at the first opening card of a combat, from the side of the player who opens. The same hidden hands are judged by counting, by U r79's own guesser, by 800 weighed shuffles, and by the last two together. Two sets of 64 games: the hidden hand played by U r79 itself, and by T r14.
+A first try on four games (23 positions, 50 shuffles) ran through; it is too small to say anything.
+
+### Hypothesis for 1237b-hand-guess
+Played by U r79 itself, the weighed hands have a smaller squared error than the net's own guesser in both measures (kinds held, cards held), by at least two standard errors over games. Played by T r14 the advantage is smaller, but the weighed hands stay better than counting.
+Rule: if the weighed hands are not better than the guesser in the first set by two standard errors in either measure, the idea stops here as a way to stronger play (the puzzles use it for something else). If they are, the next step is training on solved combats with weighed hands (the even ones of 2026-12-26 made a copy that lost to its own start). If 800 shuffles are clearly better than 200, the number of shuffles is the limit, and the guesser should propose them.
