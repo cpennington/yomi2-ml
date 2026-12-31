@@ -148,7 +148,8 @@ public sealed class NetBot
             var e = MakeEncoder(vocab.phases, vocab.moves, charList.Count > 0 ? charList : null, gemList.Count > 0 ? gemList : null);
             if (na != e.Actions) throw new InvalidDataException($"net has {na} actions, encoder {e.Actions}");
             if (nf > e.Features) throw new InvalidDataException($"net has {nf} inputs, encoder only {e.Features} (rules engine not initialized yet?)");
-            if (expectFeatures > 0 && e.Features != expectFeatures)
+            // the gem block comes after a net's own inputs, so a net from before it plays the same beside one that has it (ReplayReview --also)
+            if (expectFeatures > 0 && e.Features != expectFeatures && !(FullEncoder.GemInputs && e.Features == expectFeatures + FullEncoder.GemBlock))
                 throw new InvalidDataException($"encoder builds {e.Features} features, the export says {expectFeatures}: a different input layout");
             return enc = e;
         }

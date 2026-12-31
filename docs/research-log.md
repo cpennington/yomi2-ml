@@ -2493,3 +2493,14 @@ On the CPU, nine calls against four nets that came and went gave the same greedy
 Copies of U round 81's main with `graph`, `live` and `behind`, 120 iterations an arm in the order off, on, on, off, everything else as in 1235a. The first 40 iterations fill the memory and are left out.
 Prediction: the time for nets falls by 0.03 to 0.05 s in quiet iterations and its 90th percentile by more; the mean iteration is 2 to 5 % shorter. The process takes 3 to 4 GB more memory, and at least 5 GB stay free.
 Rule: `netcache` goes on for all loops if the time for nets is lower in both on arms than in both off arms, the mean iteration is not longer than in off by the mean of the pairs, at least 5 GB of memory stay free, and nothing fails.
+
+## 2026-12-30: daily puzzles from solved combats, with hidden hands weighed by the play before (job 1231a-puzzles)
+Tags: src/Yomi.ReplayReview/HandWeights.cs and OpenerGame.cs (--combat --weigh), python/daily_puzzle.py, tests/test_daily_puzzle.py; no change to any island
+
+A daily puzzle for the replay site shows one combat of a bot game: is the opponent holding a kind of card, how often do they play each kind, which card is best against that. The tables of 0419c deal hidden hands evenly and are priced by one net. With `--weigh 200` the unplaced cards are shuffled 200 times, every past choice of their owner is looked at again with the shuffled cards in the places of the real ones, and a shuffle weighs as much as the net was likely to make those choices; the 24 hands are drawn by that weight. The second net of `--also` prices every end state as well. U r79 plays, T r14 is the second judge.
+On a toy game with a known policy the weighed chances are calibrated, and their squared error is lower than that of counting cards (0.163 against 0.185).
+
+### Hypothesis for 1231a-puzzles
+Over the positions of the job, "holds at least one card of this kind" has a lower squared error weighed than by counting, by at least two standard errors over games (`python/daily_puzzle.py --check`), and the median position keeps at least 40 of the 200 shuffles' worth of weight.
+Refuted if the difference is below two standard errors or the wrong way round: then the puzzles ask for the count alone.
+Expected yield: 5 to 15 puzzles from 100 positions. Below 3 the rules for a fair puzzle are looked at again before more positions are made.
