@@ -2931,3 +2931,10 @@ What the update loses beside the games, 0.28 s on the main (1.05 against 0.775 a
 Copies of U round 81's main and W round 38's fourth league exploiter with the published hub 324c6f7 and all live switches, 50 iterations an arm: top, normal, normal, top each.
 Prediction: with normal priority the games take 0.1 to 0.2 s longer, still inside the update, and the iteration gets 0 to 3 % shorter.
 Rule: normal goes live for all if both its arms beat both top arms for one kind and the other kind is not more than 0.5 % slower, with KL and entropy within the spread of top or 3 % of it, decisions within 2 % and no error. The games are the same.
+
+### Result of 1296a-hub-normal (2026-12-31): refuted, the games keep going first
+Seconds an iteration, two arms each: main top 1.154 1.168, normal 1.213 1.198 (+3.8 %); exploiter top 0.793 0.790, normal 0.823 0.819 (+3.8 %). KL, entropy and decisions within the bounds.
+The update beside the games did get shorter on the main (0.970 to 0.870 s) but not on the exploiter (0.732 to 0.745), and the games took longer than it (1.110 and 0.774 s), so the trainer waited for them again (0.194 s on the main).
+The top arms are the first with all live switches together: 1.161 s for this main and 0.792 for this exploiter, against 1.310 and 0.929 in 1291b's base arms, before steps, onepass and direct (-11 and -15 %).
+Seen on the way: with steps and direct together the hub's thread needs longer to hand a batch's upload to the driver, 0.29 s an iteration on the main and 0.20 on the exploiter (`up`), against 0.04 in 1295a without steps. It costs nothing while the update is the longer half.
+Decision: no change. Details: docs/results/2026-12-31-games-first-on-the-gpu.md.
