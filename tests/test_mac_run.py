@@ -1,5 +1,5 @@
 """The hand-run Mac jobs (python/mac_run.py, python/mac_import.py): when training waits, what a speed test decides, and which logged rows count."""
-import json, os, sys
+import json, os, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "python"))
@@ -225,6 +225,8 @@ def test_a_trial_of_a_shorter_update_goes_through_the_queue(tmp_path):
     assert k["name"] == "mac-update-2" and M.sound(k) and k["args"] == ["--net", t] and (k["env"]["YOMI_ENGINE"], k["env"]["YOMI_GEM_INPUTS"], k["env"]["YOMI_HUB_CPU_THREADS"]) == ("1", "1", "8")
     r = Q.make(1, "x", t, t, "10", "1", [], desk); assert r["env"]["YOMI_ENGINE"] == r["env"]["YOMI_GEM_INPUTS"] == r["env"]["YOMI_LIVE_COLUMNS"] == "1" and r["args"][r["args"].index("--oracle-from") + 1] == "2521"
     assert j["name"] == "mac-engine-1" and M.sound(j) and "--engine" in j["args"] and j["env"]["YOMI_GEM_INPUTS"] == "1"
+    Q.trial("mac-threads-1", t, root=desk, share=share, threads="4,6,8"); k = Q.queued(share)[0]
+    assert k["name"] == "mac-threads-1" and M.sound(k) and k["args"][:4] == ["--net", t, "--threads", "4,6,8"] and k["env"]["YOMI_ENGINE"] == "1" and "YOMI_HUB_CPU_THREADS" not in k["env"]
     for bad in (("mac-update-1", t), ("x", "../t.pt"), ("x/y", t)):
         try:
             Q.trial(*bad, root=desk, share=share); assert False, bad
@@ -239,6 +241,16 @@ def test_what_a_trial_says():
     assert v["once"]["same"] and not v["once"]["always_shorter"] and abs(v["once"]["shorter"] - 0.08) < 1e-9
     assert not v["live"]["same"] and v["live"]["always_shorter"], "faster, but another step"
     assert not verdict(kl, dict(apart, once=0.04), secs)["once"]["same"], "further away than another order of the rows"
+
+
+def test_the_threads_trial_compares_with_the_first_and_stops_at_an_error():
+    import mac_threads_trial as T
+    v = T.verdict({4: [4.0, 5.0, 4.0], 6: [3.0, 5.5, 3.0], 8: [4.0, 5.0, 4.0]}); assert abs(v[6]["shorter"] - 0.25) < 1e-9 and v[6]["rounds"] == 2 and v[8] == {"shorter": 0, "rounds": 0, "of": 3}
+    whole, u, g = T.beside(lambda: time.sleep(0.02), lambda: time.sleep(0.05)); assert whole >= g > u
+    import threading; hook, threading.excepthook = threading.excepthook, lambda e: None
+    try: T.beside(lambda: None, lambda: 1 / 0); assert False
+    except SystemExit: pass
+    finally: threading.excepthook = hook
 
 
 def test_the_engine_trial_needs_the_engine_and_compares_with_today(tmp_path):
