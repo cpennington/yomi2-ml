@@ -2493,3 +2493,13 @@ On the CPU, nine calls against four nets that came and went gave the same greedy
 Copies of U round 81's main with `graph`, `live` and `behind`, 120 iterations an arm in the order off, on, on, off, everything else as in 1235a. The first 40 iterations fill the memory and are left out.
 Prediction: the time for nets falls by 0.03 to 0.05 s in quiet iterations and its 90th percentile by more; the mean iteration is 2 to 5 % shorter. The process takes 3 to 4 GB more memory, and at least 5 GB stay free.
 Rule: `netcache` goes on for all loops if the time for nets is lower in both on arms than in both off arms, the mean iteration is not longer than in off by the mean of the pairs, at least 5 GB of memory stay free, and nothing fails.
+
+## 2026-12-30: how much of the games' time goes into small batches at the end of a call (job 1236a-batch-sizes)
+Tags: src/Yomi.Headless/SelfPlayHub.cs, YOMI_HUB_BATCHLOG (a diagnostic, off); no change to training
+
+All 2,048 games of an iteration start together, and the call ends with the longest of them: about 600 batches for about 130 decisions a game, so most batches hold the last few games. If games could run on into the next iteration, the batches would stay full.
+
+### Hypothesis for 1236a-batch-sizes
+Copies of U round 81's main and of W round 38's fourth league exploiter, 40 iterations each, as the loops run them (the main with `graph`, `live` and `behind`), with a log of every batch: rows, nets, seconds.
+Prediction: half of the batches hold under a tenth of the rows, and those batches take at least 30 % of the loop's time.
+Rule: letting games run on is built only if the logged times say that a call with full batches throughout would be at least 0.15 s shorter in one of the two (for the main counted with the nets of two iterations in each batch). Otherwise the idea is dropped.
