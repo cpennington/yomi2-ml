@@ -22,3 +22,22 @@ def test_nets_follow_the_folders(tmp_path):
         assert dict(db.execute("SELECT kind, bytes FROM nets WHERE state='present' AND island IS NOT 'misc'"))["best"] == 9 and db.execute("SELECT state FROM nets WHERE kind='iter'").fetchone() == ("missing",)
     finally:
         store.ROOT, store.F = old
+
+
+def test_a_writer_beside_the_catalog_does_not_stop_it(tmp_path):
+    """The catalog read first and wrote later: a trainer that wrote in between made the first write fail at once, "database is locked" (2026-12-31)."""
+    old = store.ROOT, store.F, db_import.import_snapshot_targets; store.ROOT, store.F = str(tmp_path), str(tmp_path / "data" / "full")
+    try:
+        os.makedirs(os.path.join(store.F, "queue")); (tmp_path / "data" / "full" / "queue" / "0001-a.sh").write_text("# a job\n")
+        path = os.path.join(store.F, "yomi.db"); db = store.connect(path); db.commit(); other = sqlite3.connect(path, timeout=0)
+
+        def beside(d):
+            d.execute("SELECT count(*) FROM nets").fetchone()
+            try:
+                other.execute("INSERT OR REPLACE INTO blobs VALUES('x',0,'1')"); other.commit()
+            except sqlite3.OperationalError:
+                other.rollback()   # the catalog has the database: the trainer waits
+        db_import.import_snapshot_targets = beside; db_import.catalog(db); assert db.execute("SELECT count(*) FROM jobs").fetchone() == (1,)
+        other.close(); db.close()
+    finally:
+        store.ROOT, store.F, db_import.import_snapshot_targets = old

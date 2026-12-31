@@ -26,6 +26,8 @@ def read_text(path):
 def catalog(db=None):
     """The nets in each stage folder, the queue's jobs, the research log, which stages have finished (a last.pt appeared). Cheap; nothing here reads a metrics file."""
     db = db or connect()
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")   # waits for another writer here; a write after the first reads would fail at once ("database is locked") if someone had written in between
     rels = [r[0] for r in db.execute("SELECT dir FROM stages")]
     for sid, rel in db.execute("SELECT id, dir FROM stages WHERE status='running'").fetchall():
         if os.path.exists(os.path.join(store.F, rel, "last.pt")):
