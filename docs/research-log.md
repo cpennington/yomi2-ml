@@ -3128,3 +3128,7 @@ Limits: rounds next to each other share most of their weights, so seven rounds a
 ### Result for 1301a-u-strength (2026-12-31)
 Real by the rule set beforehand, and small: against the twelve outsiders 0.6608 to 0.6546 (-0.0062, se 0.0012; -0.0052 without River and Midori), all twelve down. Sealed nets, plain mean, -0.0077. Hard AI +0.003.
 The head-to-head guess was wrong: the late rounds win 0.530 (se 0.003), all 49 pairs. They have the early rounds in their pool, so this is not proof of more strength. Cause not shown; 1297a would test the share. Details: docs/results/2026-12-31-u-strength.md.
+
+### 1297a-more-games released (Cale, 2026-12-31)
+After 1301a's result Cale said yes to running it, so the rule that held it (exploitability at or below 0.542) no longer applies. Hypothesis and thresholds as written under "Hypothesis for 1297a-more-games".
+Added before the start: at the end all ten nets also play the twelve nets that were never in U's pool (data/scratch/more-games/outside.py, 8,192 games a pair, fresh seeds), because that is where 1301a found the loss. Expected: the 15 % arm 0.002 to 0.006 above today's setting there, the arm with more games 0.002 to 0.005. If the sealed nets and these twelve disagree in sign, neither arm is proposed.
