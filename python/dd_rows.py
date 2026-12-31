@@ -111,9 +111,11 @@ def recent_rate(played, need=600, every=10):
 def against_several(turns, trained, groups):
     """The main's turns against several exploiters at once (X, --together 4), corrected: loop_turns() names the one trained last, not the hardest. (Pure.)
     trained: {exploiter's folder: the number of the turn that trained it}; groups: {turn: {exploiter's folder: its curve, as from recent_rate()}}. The hardest is the one that wins most at the end of its curve.
-    Returns the turns with attacks (all the characters, the hardest first) and exploiter (the hardest one's label) put right, and {turn: [curves in that order]}."""
+    Returns the turns, and the state after such a turn, with attacks (all the characters, the hardest first) and exploiter (the hardest one's label) put right, and {turn: [curves in that order]}."""
     by, curves, out = {t["turn"]: t for t in turns if t["kind"] == "loop_turn"}, {}, []
     for t in turns:
+        if t["kind"] == "loop_now" and t["turn"] in curves:   # the state right after such a turn
+            t = dict(t, exploiter=out[-1]["exploiter"], attacks=out[-1]["attacks"])
         g = groups.get(t["turn"]) if t["kind"] == "loop_turn" else None
         order = sorted((d for d in g if g[d] and d in trained), key=lambda d: -g[d][-1][1]) if g else []
         if order:

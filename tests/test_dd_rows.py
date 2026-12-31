@@ -103,10 +103,12 @@ def test_the_exploiters_win_rate_while_the_main_trains():
 def test_a_main_against_several_exploiters_follows_the_hardest_one():
     names = ["Grave", "Jaina"]; e = lambda k, c: (1, "exploiter", k, "data/full/T/r08-reader-main/best.pt", c, 500)
     st = [e("r01-league-exploiter2", 1), e("r01-league-exploiter3", 0), (1, "main", "r01-reader-main", "x", None, 300)]
-    t = R.loop_turns("X", "X", st, {(1, "loop_win_after"): 0.9}, names); jaina, grave = [(10, 0.7), (20, 0.9)], [(10, 0.8), (30, 0.6)]
+    t = R.loop_turns("X", "X", st, {(1, "loop_win_after"): 0.9}, names, dict(win_rate=0.9, hist=[0.95, 0.9])); jaina, grave = [(10, 0.7), (20, 0.9)], [(10, 0.8), (30, 0.6)]
     trained = {"X/r01-league-exploiter2": 1, "X/r01-league-exploiter3": 2}
     u, several = R.against_several(t, trained, {3: {"X/r01-league-exploiter3": grave, "X/r01-league-exploiter2": jaina}})
     assert t[2]["attacks"] == "Grave" and u[2] == dict(t[2], attacks="Jaina, Grave", exploiter="01 Jaina (r1)") and u[:2] == t[:2] and u[2]["win_after"] == 0.9
+    assert t[3]["kind"] == "loop_now" and u[3] == dict(t[3], attacks="Jaina, Grave", exploiter="01 Jaina (r1)")
+    assert R.against_several(t[:2] + [dict(t[3], turn=2)], trained, {})[0][2]["attacks"] == "Grave", "after a turn of the exploiter the one in training stays"
     m = R.loop_mains(u, {3: grave}, several)
     assert [(x["step"], x["win_rate"], x.get("win_2")) for x in m] == [(10, 0.7, 0.8), (20, 0.9, None)] and "win_2" not in m[1]
     assert R.against_several(t, trained, {}) == (t, {}) and R.loop_mains(t, {3: grave}, {}) == R.loop_mains(t, {3: grave}) and [x["win_rate"] for x in R.loop_mains(t, {3: grave})] == [0.8, 0.6]
