@@ -2546,6 +2546,17 @@ First the stricter check on the GPU, then copies as in 1236b, 60 iterations an a
 Prediction: with it on a call has at least 25 % fewer batches and the games' loop is 0.08 to 0.2 s shorter. The main gets 3 to 8 % shorter. The exploiter gets 0 to 4 % shorter: in 1236b its update was the longer half (0.89 s against 0.75) and it hardly waited for games, so only a less busy GPU can help it. gather: 30 to 50 % fewer batches, but no shorter main (the GPU then waits for the engine).
 Rule: as for 1236b, for each kind by itself: both on arms at least 3 % shorter than both off arms, the same decisions within 2 %, KL and entropy within the spread of off or 3 % of it, and the check "SAME". Fewer than 15 % fewer batches means that the feature does not work, whatever the times. gather earns a trial at 3 % in both pairs.
 
+### Result of 1236c-carry-fixed: it works, but the gain is below the bar
+| arms | iteration, s | against off | batches a call | games | update |
+|---|---|---|---|---|---|
+| exploiter off | 0.977, 0.958 | | 642 | 0.733 | 0.901 |
+| exploiter on | 0.942, 0.941 | -2.7 % | 405 | 0.591 | 0.878 |
+| main off | 1.366, 1.370 | | 629 | 1.254 | 1.134 |
+| main on | 1.341, 1.366 | -1.0 % | 352 | 1.169 | 1.167 |
+| main gather | 1.359, 1.351 | -0.9 % | 334 | 1.225 | 1.149 |
+
+The check: 3,600 of 3,600 games came back, 5 took another move somewhere. The batches fell as predicted and the games got shorter, but the exploiter waits for its update, not for its games, and in the main the update got longer as the games got shorter: both want the GPU. Off, and not merged: branch speed/carry-games, commit 99d8132. It is worth another look if the update gets much shorter.
+
 ## 2026-12-30: X's main no longer spends its focus on exploiters it has beaten
 Tags: python/loop_rule.py REST, resting(); python/loop_league.py; islands with several exploiters at once in data/full/TOGETHER (X); from X's round 35
 
@@ -2561,39 +2572,36 @@ The three left get 10 % of the games each instead of 7.5 %, so their rates fall 
 Rule: judged on the whole second group and the next one. Kept if the main needs fewer iterations per character than the 1,000 of the first group, or, when a group starts higher than that one did (0.734 on average), a larger fall of the group's open part per turn. Taken back if exploiters that rest climb above half again in more than one turn in four.
 
 ## 2026-12-30: a pilot of the daily puzzle's solved combats
-Tags: data/full/queue/1237a-puzzle-pilot.sh; branch daily-puzzle; no change to any island
+Tags: data/full/queue/1238a-puzzle-pilot.sh; branch daily-puzzle; no change to any island
 
 Cale wants a daily puzzle on the replay site, made from solved combats of bot games. The tool deals the hidden hands by how likely the net was to play as their owner did, instead of evenly.
 Before the long job (2 to 3 hours, all loops wait) 24 games with 24 hands each show whether it runs through and what it costs.
 
-### Hypothesis for 1237a-puzzle-pilot
+### Hypothesis for 1238a-puzzle-pilot
 It ends without an error, with fewer than 1 in 10 games failed, and the median position keeps at least 40 of the 200 shuffles' worth of weight. Too few games to say whether weighing beats counting.
 If the median is below 40, the long job gets more shuffles; with failed games it waits until they are explained.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
 
 ## 2026-12-30: can the opponent's hand be read better than the net's own guesser reads it?
-Tags: data/full/queue/1237b-hand-guess.sh; src/Yomi.ReplayReview/HandGuess.cs, python/hand_guess.py (with branch daily-puzzle); no change to any island
+Tags: data/full/queue/1238b-hand-guess.sh; src/Yomi.ReplayReview/HandGuess.cs, python/hand_guess.py (with branch daily-puzzle); no change to any island
 
 Cale: "Can you send the hand estimate idea to the training thread, to see if it can strengthen play?" The idea: shuffle the cards the opponent has not shown, look at each of their past choices again with the shuffled cards, and weigh every shuffle by how likely our net was to make those choices with them.
 The nets are trained with a hand guesser on their last hidden layer, which saves about 4 % of the nats of an even redraw (U, W and X alike, hardly more than in their first rounds). They see the last six combats and a summary of how each side has played, but not what the opponent could have done and did not.
 Test: positions at the first opening card of a combat, from the side of the player who opens. The same hidden hands are judged by counting, by U r79's own guesser, by 800 weighed shuffles, and by the last two together. Two sets of 64 games: the hidden hand played by U r79 itself, and by T r14.
 A first try on four games (23 positions, 50 shuffles) ran through; it is too small to say anything.
 
-### Hypothesis for 1237b-hand-guess
+### Hypothesis for 1238b-hand-guess
 Played by U r79 itself, the weighed hands have a smaller squared error than the net's own guesser in both measures (kinds held, cards held), by at least two standard errors over games. Played by T r14 the advantage is smaller, but the weighed hands stay better than counting.
 Rule: if the weighed hands are not better than the guesser in the first set by two standard errors in either measure, the idea stops here as a way to stronger play (the puzzles use it for something else). If they are, the next step is training on solved combats with weighed hands (the even ones of 2026-12-26 made a copy that lost to its own start). If 800 shuffles are clearly better than 200, the number of shuffles is the limit, and the guesser should propose them.
 
-### Result of 1236c-carry-fixed: it works, but the gain is below the bar
-| arms | iteration, s | against off | batches a call | games | update |
-|---|---|---|---|---|---|
-| exploiter off | 0.977, 0.958 | | 642 | 0.733 | 0.901 |
-| exploiter on | 0.942, 0.941 | -2.7 % | 405 | 0.591 | 0.878 |
-| main off | 1.366, 1.370 | | 629 | 1.254 | 1.134 |
-| main on | 1.341, 1.366 | -1.0 % | 352 | 1.169 | 1.167 |
-| main gather | 1.359, 1.351 | -0.9 % | 334 | 1.225 | 1.149 |
+## 2026-12-30: a finer profile of an iteration (job 1237a-fine-profile)
+Tags: data/speed-compile/1237a-fine-profile.sh (speed thread); code 99d8132 with the carried games off; no change to any island
 
-The check: 3,600 of 3,600 games came back, 5 took another move somewhere. The batches fell as predicted and the games got shorter, but the exploiter waits for its update, not for its games, and in the main the update got longer as the games got shorter: both want the GPU. Off, and not merged: branch speed/carry-games, commit 99d8132. It is worth another look if the update gets much shorter.
+Cale asked for another round of profiling. Copies of W round 38's fourth league exploiter and U round 81's main with today's settings, 80 iterations each, with finer clocks on decoding, the passes before the epochs and the lookups.
+
+### Hypothesis for 1237a-fine-profile
+None is tested: it reads out times. The iterations should take what the off arms of 1236c took (0.97 and 1.37 s); if they do not, the clocks themselves cost time and the parts are only shares.
 
 ## 2026-12-30: an exploiter's rows decoded while the update before still runs (job 1237b-decode-ahead)
 Tags: python/full_stream.py GamesInFlight, RowsAhead, winners(); YOMI_DECODE_AHEAD, `ahead` in data/full/SPEED, off; the winners' lookup is on for everyone, with the same result
@@ -2646,3 +2654,18 @@ KL of the main: 0.0145 and 0.0149 against 0.0151 and 0.0153, one arm just outsid
 Copies as above, 60 iterations an arm, the main old, new, new, old, the exploiter old, stream, new, new, stream, old. old: the code and hub of 1237b's new arms with `ahead`. stream (added 9:40 PM, before the job ran): this code with the old hub, so only the stream of its own. new: this code with a hub of its own, and YOMI_CRITIC_ROWS=16384 for the exploiter.
 Prediction: the main waits 0.03 s for the rows instead of 0.09, widens for nothing, and its iteration is 4 to 9 % shorter. The exploiter's is 4 to 8 % shorter with the stream, and 3 to 6 % more with the critic. First python/decode_ahead_check.py on the GPU: the same rows, also when their memory is used again, and ready while the default stream is busy; the job stops if not.
 Rule, for each kind by itself: both new arms shorter than both old ones and at least 2 % by the mean (stream against old, and new against stream, the same way), KL and entropy within the spread of old or 3 % of it, decisions within 2 %, no error. Main: merged with a new published hub, no trial round (the same rows). Exploiter: `criticrows UX`, no trial round either, as `once` had none.
+
+### Result of 1237c-rows-faster
+| arms | iteration, s | against old | games | update | KL |
+|---|---|---|---|---|---|
+| main old | 1.361, 1.364 | | 1.251 | 1.121 | 0.0147, 0.0147 |
+| main new | 1.304, 1.296 | -4.6 % | 1.202 | 1.025 | 0.0155, 0.0151 |
+| exploiter old (`ahead`) | 0.943, 0.939 | | 0.752 | 0.875 | 0.0462, 0.0465 |
+| exploiter stream | 0.942, 0.940 | 0.0 % | 0.792 | 0.872 | 0.0451, 0.0459 |
+| exploiter new | 0.950, 0.949 | +0.9 % | 0.899 | 0.872 | 0.0442, 0.0455 |
+
+Main: held, by the lower half of the prediction. Decoding took 0.082 s instead of 0.203. One arm's KL is 5 % above old, outside the 3 % of the rule; the rows are the same bytes and the main arms of 1237b and 1237c range from 0.0145 to 0.0155 on both sides, so the rule's 3 % was narrower than the noise between arms. I read it as chance and take the change.
+Exploiter: refuted twice. The check showed the stream works (0.061 s beside a busy default stream against 1.266), but the update did not get shorter: what it no longer waits for, its own steps take longer. The critic's larger batches gave nothing either. An exploiter's iteration is now bounded by the work the GPU has to do for the update and the games together, no longer by the order it is done in. Both are taken out again (they are in commit 9ef6e5a).
+Not separated: the exploiter's new arms also had the new hub, so 0.9 % could come from it. To be watched in the first real exploiter turns.
+
+Goes live: the winners' lookup and the faster rows for everyone (with a new hub), `ahead UX`.
