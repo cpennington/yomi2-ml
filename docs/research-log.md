@@ -2805,3 +2805,13 @@ Check first, on stored rows: the magnet's KL from fp32 and the critic's mean dif
 Then copies of W round 38's fourth league exploiter and U round 81's main, 50 iterations an arm, base, steps, both, both, steps, base.
 Prediction: exploiter steps -2 to -4 %, both -6 to -10 %; main steps -1 to -3 %, both -2 to -5 %.
 Rule, for each kind and each step (steps against base, both against steps): both arms shorter than both arms of the one before: it goes live (`steps UWX`, `onepass UWX`). KL and entropy within the spread of base or 3 % of it, decisions within 2 %, no error. If KL falls outside, it waits for a look over more arms, as games that run on did.
+
+## 2026-12-31: a CPU-only job beside training (job 1291c-cpu-neighbour)
+Tags: data/speed-compile/1291c-cpu-neighbour.sh, low_neighbour.py (speed thread); no change to any island
+
+The five puzzle jobs of 2026-12-30 and 31 (1240a to c, 1239b, 1290a) held the queue for about 1.7 hours with 14 threads, and the GPU did nothing meanwhile. Beside training such a job would take longer, but training would go on.
+
+### Hypothesis for 1291c-cpu-neighbour
+The puzzle tool with 4 threads at the lowest priority, beside copies of W round 38's fourth league exploiter and U round 81's main, 50 iterations an arm, alone, beside, beside, alone.
+Prediction: an iteration takes 1 to 4 % longer beside it, the main more than the exploiter, since its games use more of the CPU.
+Rule: compared is the time training loses, the slowdown times the job's length beside training (14 threads times 19 minutes, divided by the cores it gets here), against the 19 minutes it blocks now. If less than a third is lost for both kinds, such jobs may run beside training; the training thread decides how. KL, entropy and decisions are only looked at: the games and the update are the same.
