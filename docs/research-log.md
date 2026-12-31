@@ -2631,7 +2631,18 @@ An evaluation iteration of the main spends 0.36 s on the games and 0.08 s on sav
 Change: the hub copies the rows into shared memory with four threads instead of through a stream on one, and the columns are widened on the GPU. The same bytes: on the CPU a call's rows are the same written before the reply and behind it, and decode's tests compare every array.
 The critic values the rows in batches of 16,384 as the magnet does, with YOMI_CRITIC_ROWS. Its values round differently, as with any other batch size.
 
+### Result of 1237b-decode-ahead
+| arms | iteration, s | against old | update | decode |
+|---|---|---|---|---|
+| exploiter old | 0.987, 0.951 | | 0.902 | 0.090 |
+| exploiter new | 0.945, 0.940 | -2.7 % | 0.877 | 0.159, on the games' thread |
+| main old | 1.365, 1.378 | | 1.151 | 0.204 |
+| main new | 1.337, 1.344 | -2.3 % | 1.104 | 0.203 |
+
+Both meet the rule for the time, the exploiter with much less than the 7 to 12 % predicted. Why: decoding took 0.159 s on the games' thread, longer than the time it had, so the update still waited. The update queues its steps on the GPU long before they are done, and a copy on the same stream waits for all of them. In evaluation iterations, which have nothing behind them, the update was 0.105 s shorter. So the rows now get a stream of their own (RowsAhead._apart).
+KL of the main: 0.0145 and 0.0149 against 0.0151 and 0.0153, one arm just outside the rule's 3 %. The arms are not repeatable run to run, and the only change in a main is the winners' lookup. It gives the same bytes and type as the dictionary on 47,192 real rows (three sampled calls on the CPU), so this is chance.
+
 ### Hypothesis for 1237c-rows-faster
-Copies as above, 60 iterations an arm, old, new, new, old each. old: the code and hub of 1237b's new arms with `ahead`. new: this code with a hub of its own, and YOMI_CRITIC_ROWS=16384 for the exploiter.
-Prediction: the main waits 0.03 s for the rows instead of 0.09, widens for nothing, and its iteration is 4 to 9 % shorter. The exploiter's is 3 to 6 % shorter, from the critic alone, since its rows are decoded beside the update.
-Rule, for each kind by itself: both new arms shorter than both old ones and at least 2 % by the mean, KL and entropy within the spread of old or 3 % of it, decisions within 2 %, no error. Main: merged with a new published hub, no trial round (the same rows). Exploiter: `criticrows UX`, no trial round either, as `once` had none.
+Copies as above, 60 iterations an arm, the main old, new, new, old, the exploiter old, stream, new, new, stream, old. old: the code and hub of 1237b's new arms with `ahead`. stream (added 9:40 PM, before the job ran): this code with the old hub, so only the stream of its own. new: this code with a hub of its own, and YOMI_CRITIC_ROWS=16384 for the exploiter.
+Prediction: the main waits 0.03 s for the rows instead of 0.09, widens for nothing, and its iteration is 4 to 9 % shorter. The exploiter's is 4 to 8 % shorter with the stream, and 3 to 6 % more with the critic. First python/decode_ahead_check.py on the GPU: the same rows, also when their memory is used again, and ready while the default stream is busy; the job stops if not.
+Rule, for each kind by itself: both new arms shorter than both old ones and at least 2 % by the mean (stream against old, and new against stream, the same way), KL and entropy within the spread of old or 3 % of it, decisions within 2 %, no error. Main: merged with a new published hub, no trial round (the same rows). Exploiter: `criticrows UX`, no trial round either, as `once` had none.

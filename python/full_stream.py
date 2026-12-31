@@ -92,7 +92,11 @@ class GamesInFlight:
 
 
 class RowsAhead:
-    """Rows that one thread decodes (decode) and another takes (a call), whichever comes first."""
+    """Rows that one thread decodes (decode) and another takes (a call), whichever comes first.
+
+    On a GPU they are decoded on a stream of their own: the update has queued its steps on the default stream long before the GPU has done them, and a copy on that stream waits for them all
+    (job 1237b: 0.16 s for a decode of 0.09)."""
+    stream = None   # made once
 
     def __init__(self, rows):
         self._rows, self._out, self._error, self._done = rows, None, None, threading.Event()
@@ -100,11 +104,24 @@ class RowsAhead:
     def decode(self):
         try:
             with capture_lock.held():   # it allocates GPU memory while the update may record its step
-                self._out = self._rows()
+                self._out = self._apart() if torch.cuda.is_available() and getattr(self._rows, "dev", torch.device("cpu")).type == "cuda" else self._rows()
         except BaseException as e:
             self._error = e
         finally:
             self._done.set()
+
+    def _apart(self):
+        used_on = torch.cuda.default_stream()
+        if RowsAhead.stream is None:
+            RowsAhead.stream = torch.cuda.Stream()
+        with torch.cuda.stream(RowsAhead.stream):
+            out = self._rows()
+        RowsAhead.stream.synchronize()   # all written: the update may read them from its own stream
+        for v in out.values():
+            for x in v if isinstance(v, tuple) else (v,):
+                if torch.is_tensor(x):
+                    x.record_stream(used_on)   # when they are freed, their memory is used again only after the update's last read
+        return out
 
     def __call__(self):
         self._done.wait()
