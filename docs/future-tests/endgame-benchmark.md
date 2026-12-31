@@ -19,6 +19,7 @@ the states after it. Command: `Yomi.ReplayReview --net <dir> --endgame <file.jso
 
 **Second step (2026-12-25):** the opening cards of one combat are solved over sampled hands of both players, the net playing the combos and pricing the state after the combat:
 `Yomi.ReplayReview --net <dir> --combat <file.jsonl> --also <dirs>`, then `python/combat_gap.py <file.jsonl>`. Job 0419c-combat-gap.
+`--weigh 200` deals the hidden hands by how their owner has played instead of evenly, and `python/daily_puzzle.py <file.jsonl> --out data/puzzles` turns such tables into the replay site's daily puzzles.
 
 **Caveats:** near-exact only (sampled hands, not the full belief); combos and abilities make the branching large, which
 limits the depth to one or two turns; it measures local, not global, exploitability (the position is reached by the
