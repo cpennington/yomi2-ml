@@ -35,7 +35,11 @@ ops
 = YPhase_Opener.cs 2425 9
 ~ YPhase_Opener.cs 2434 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 167], " }"]
 = AICardPlay.cs 34 1
-= YPhase_Opener.cs 2436 54
+~ YPhase_Opener.cs 2436 [[0, 15], "YRulesGame.X64Int(", [15, 4], [20, 6], [31, 23], ");"]
+= YPhase_Opener.cs 2437 2
+~ YPhase_Opener.cs 2439 [[0, 12], "YRulesGame.X64Int(", [17, 14], ")", [31, 5]]
+= AICardPlay.cs 34 1
+= YPhase_Opener.cs 2441 49
 ~ YPhase_Opener.cs 2490 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 46], " }"]
 = AICardPlay.cs 34 1
 = YPhase_Opener.cs 2492 9

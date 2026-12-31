@@ -13,7 +13,12 @@ base YPhase_Main.cs 8b86b77a221527b39655924737ca59e0f122f49110b750b824343012a236
 base YPhase_Powerup_Reward.cs cf80d9b1843c8bf08ea2155f777c87527c1d6f04824e562c9182c5654f3b94a4
 base YRulesGame.cs bfba2e94a8da2d92e49bf1e11077d96c37dca3f42b0789f26bf1cf8aafaa776e
 ops
-= YRulesGame.cs 1 67
+= YRulesGame.cs 1 10
++ 	/// <summary>(int)x as an Intel or AMD processor does it: int.MinValue for NaN and for what an int cannot hold. An Apple chip gives 0 or the nearest int, and the Hard AI's card values
+~ AICardPlay.cs 15 ["\t/// are NaN now and then, so it chose", [8, 6], " ", [15, 4], "s on a Mac (2026-12-31).</summary>"]
+~ YRulesGame.cs 13 [[1, 8], "static ", [9, 4], "X64Int(double x) => x > -2147483649.0 && x < 2147483648.0 ? (int)x : int.MinValue;"]
+= AICardPlay.cs 4 1
+= YRulesGame.cs 11 57
 ~ YRulesGame.cs 88 ["\t\t// Most of these lists are empty outs", [14, 4], "the tutorial: copy", [21, 4], "an empty list onto an empty one is skipped."]
 ~ YRulesGame.cs 45 ["\t\tstat", [6, 8], "Copy<T>(List<T> a, List<T> b)"]
 = AICardPlay.cs 32 1
@@ -543,7 +548,12 @@ ops
 ~ YRulesGame.cs 7097 [[0, 16], "false, flag7 = false;"]
 ~ YRulesGame.cs 7097 ["\t\t\tforeach ", [26, 15], " in list2) { if (", [46, 28], " { num17 = true; break; } }"]
 ~ YRulesGame.cs 7098 ["\t\t\tforeach ", [26, 15], " in list2) { if (", [46, 28], " { flag7 = true; break; } }"]
-= YRulesGame.cs 7099 79
+= YRulesGame.cs 7099 55
+~ YRulesGame.cs 7154 [[0, 13], "X64Int", [18, 44]]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 7156 19
+~ YRulesGame.cs 7175 [[0, 14], "X64Int", [19, 127]]
+= YRulesGame.cs 7176 2
 ~ YRulesGame.cs 7178 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 608], " }"]
 = AICardPlay.cs 34 1
 = YRulesGame.cs 7180 2
@@ -553,7 +563,18 @@ ops
 ~ AICardPlay.cs 3 ["\t[ThreadStatic] private static List<", [8, 12], ">[] akcPool;"]
 + 	[ThreadStatic] private static int akcDepth;
 = AICardPlay.cs 4 1
-= YRulesGame.cs 7184 575
+= YRulesGame.cs 7184 205
+~ YRulesGame.cs 7389 [[0, 19], "X64Int", [24, 43]]
+~ YRulesGame.cs 7390 [[0, 12], "X64Int", [17, 12]]
+= YRulesGame.cs 7391 4
+~ YRulesGame.cs 7390 [[0, 12], "X64Int", [17, 12]]
+= YRulesGame.cs 7396 4
+~ YRulesGame.cs 7400 [[0, 68], "X64Int", [73, 68], "X64Int", [146, 44]]
+= AIMoveAnalysis.cs 82 1
+= YRulesGame.cs 7402 341
+~ YRulesGame.cs 7743 [[0, 35], "X64Int(", [40, 5], ");"]
+= AICardPlay.cs 34 1
+= YRulesGame.cs 7745 14
 ~ YRulesGame.cs 7759 ["\t\t\t{ if (YRulesGame.allowLog && YRulesGame.allowAILog) ", [3, 52], " }"]
 = AICardPlay.cs 34 1
 = YRulesGame.cs 7761 10

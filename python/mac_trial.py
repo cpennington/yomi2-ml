@@ -47,6 +47,10 @@ def main(argv=None):
     from hub import densify
     from ppo_update import autocast, pick_device, ppo_update, set_precision, sync
     if a.threads: os.environ["YOMI_HUB_CPU_THREADS"] = a.threads.split(",")[0]
+    on = os.environ.get("YOMI_ENGINE") == "1"   # the job means the compact engine: without it the times would be the old one's (mac-threads-1, 2026-12-31)
+    if on:
+        from mac_engine_trial import installed
+        installed(S.engine.ROOT)
     dev = pick_device(); set_precision(a.precision); ac = autocast(dev, a.precision); b = S.Bench(a, dev); hide = S.HIDE
     try:
         torch.manual_seed(6); magnet = copy.deepcopy(b.net).eval(); b.net.bel = nn.Linear(b.net.pi.in_features, NR).to(dev); b.net.last_h = magnet.last_h = None
@@ -69,7 +73,7 @@ def main(argv=None):
 
         if a.threads:
             import mac_threads_trial
-            return mac_threads_trial.main(a, S, b, play, update, dev)
+            return mac_threads_trial.main(a, S, b, play, update, dev, (lambda: installed(S.engine.ROOT)) if on else lambda: None)
 
         @torch.no_grad()
         def logits(m):
@@ -109,6 +113,7 @@ def main(argv=None):
             print("round", i + 1, ", ".join(f"{f} {v[-1]:.2f} s" for f, v in secs.items()), flush=True)
     finally:
         b.hub.close()
+    if on: installed(S.engine.ROOT)   # still on: no difference was found meanwhile
     v = verdict(kl, apart, secs)
     for f, x in v.items():
         print(f"{f}: {'the same step' if x['same'] else 'NOT THE SAME STEP'} (KL {100 * x['kl']:+.2f} %, se {100 * x['kl_se']:.2f}; weights apart {x['apart']:.4f}, another order {apart['order']:.4f}); "
