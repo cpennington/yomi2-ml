@@ -2599,6 +2599,7 @@ Result 1290a (2026-12-31): 13 puzzles from 38 positions, above the 4 to 11; 32 f
 
 ## 2026-12-31: the loops' limit of iterations raised from 60,000 to 120,000 (registry.py budget of U, W, X)
 X reached 60,000 with round 38; U stood at 59,660 and W at 59,600, so all three would have stopped tonight. The limit came from the comparison with T, which has ended; Cale's plan for the loops (attack all 22 characters, exploitability every 15 rounds) goes on far beyond it. Nothing else changes, and nothing that is learned: the island that has trained least still goes next. Prediction: none, the loops carry on as before.
+Taken out the same night (Cale: "We don't need an iteration cap, the loops should just keep running"): U, W and X have no limit of iterations and no last round any more (budget and maxround NO_END; the last round was 200). They stop only when data/full/ISLANDS leaves them out. The one with the fewest iterations still goes next.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
 

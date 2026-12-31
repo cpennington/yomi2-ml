@@ -161,12 +161,13 @@ def test_the_loop_and_its_comparison_take_turns_by_iterations():
     assert R.next_by_budget(["T", "U"], {"T": 0, "U": 0}) == "U" and R.next_by_budget(["T", "U"], {"T": 0, "U": 4500}) == "T" and R.next_by_budget(["T", "U"], {"T": 5000, "U": 4500}) == "U"
     assert R.next_by_budget(["D", "U"]) is None and R.next_by_budget([]) is None and R.spent("D") is None
     assert R.history_dirs("U") == [f"{F}/exabT", f"{F}/fresh"] and R.history_dirs("T") == [f"{F}/fresh"] and R.history_dirs("E") == []
-    limit = R.ISLANDS["U"]["budget"][1]; assert limit == R.ISLANDS["W"]["budget"][1] == R.ISLANDS["X"]["budget"][1], "the three loops stop together"
     assert R.ISLANDS["T"]["apart"] == ("U",) and R.ISLANDS["U"]["apart"] == ("T", "V") and R.ISLANDS["V"]["apart"] == ("U",)
     sup = S.Supervisor(dry=True); sup.next_round = lambda I: 9
-    keep = R.spent; R.spent = lambda I: {"T": 23000, "U": limit + 500}.get(I)
+    keep = R.spent; R.spent = lambda I: {"T": 60500, "U": 10**9, "W": 10**9, "X": 10**9}.get(I)
     try:
-        assert sup.candidates(["T", "U", "D"]) == ["T", "D"]
+        assert sup.candidates(["T", "U", "W", "X", "D"]) == ["U", "W", "X", "D"], "T's iterations are used up"
+        sup.next_round = lambda I: 10**6
+        assert sup.candidates(["T", "U", "W", "X"]) == ["U", "W", "X"], "the loops have no last round and no limit of iterations (Cale, 2026-12-31)"
     finally:
         R.spent = keep
 
