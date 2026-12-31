@@ -54,25 +54,74 @@ def iteration_tags(games, paused, timing, row):
 
 
 class GamesInFlight:
-    """One iteration's games, being played on a thread. play() returns what wait() hands back."""
+    """One iteration's games, being played on a thread. play() returns what wait() hands back.
 
-    def __init__(self, groups, worker_group, play):
-        self.groups, self.worker_group = groups, worker_group
+    ahead (YOMI_DECODE_AHEAD=1, 2026-12-30, speed): games that are done before anyone waits for them get their rows decoded on the thread right away, while the update before still runs. An
+    exploiter's games end 0.1 to 0.2 s before its update does; a main waits for its games, so there nothing changes."""
+
+    def __init__(self, groups, worker_group, play, ahead=False):
+        self.groups, self.worker_group, self.ahead = groups, worker_group, ahead
         self._play, self._result, self._error = play, None, None
+        self._played, self._turn, self._waited = threading.Event(), threading.Lock(), False
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
     def _run(self):
         try:
             self._result = self._play()
+            if self.ahead and callable(self._result[1]):
+                with self._turn:
+                    rows = None if self._waited else RowsAhead(self._result[1])
+                    if rows is not None:
+                        self._result = (self._result[0], rows, *self._result[2:])
+                self._played.set()
+                if rows is not None:
+                    rows.decode()
         except BaseException as e:   # re-raised on the main thread
             self._error = e
+        finally:
+            self._played.set()
 
     def wait(self):
-        self._thread.join()
+        with self._turn:
+            self._waited = True
+        self._played.wait()
         if self._error is not None:
             raise self._error
         return self._result
+
+
+class RowsAhead:
+    """Rows that one thread decodes (decode) and another takes (a call), whichever comes first."""
+
+    def __init__(self, rows):
+        self._rows, self._out, self._error, self._done = rows, None, None, threading.Event()
+
+    def decode(self):
+        try:
+            with capture_lock.held():   # it allocates GPU memory while the update may record its step
+                self._out = self._rows()
+        except BaseException as e:
+            self._error = e
+        finally:
+            self._done.set()
+
+    def __call__(self):
+        self._done.wait()
+        if self._error is not None:
+            raise self._error
+        out, self._out = self._out, None   # the caller's alone, so that its rows.clear() frees them
+        return out
+
+
+def winners(results, key):
+    """The winner of each row's game (key: spec * 1,000,000 + game), -1 for a game without one or without a result."""
+    k = np.array([r["worker"] * 1_000_000 + r["game"] for r in results], np.int64); w = np.array([r["winner"] for r in results], np.int64)
+    if len(k) == 0:
+        return np.full(len(key), -1, np.int64)
+    order = np.argsort(k, kind="stable"); k, w = k[order], w[order]
+    at = np.searchsorted(k, key, side="right") - 1   # the last of equal keys, as a dict would keep
+    return np.where(k[at] == key, w[at], -1)
 
 
 @dataclass
@@ -420,7 +469,7 @@ class Trainer:
                                           seed=a.seed * 1_000_003 + it * 2, dense=False,
                                           weights=weights, rows_later=self.sooner, rows_behind=self.behind)
             return results, rows, time.time() - start, self.hub.prof
-        return GamesInFlight(groups, worker_group, play)
+        return GamesInFlight(groups, worker_group, play, ahead=self.sooner and os.environ.get("YOMI_DECODE_AHEAD") == "1")
 
     def freeze(self):
         """Copies the current weights and hands them to the hub, for the next start_play."""
@@ -512,8 +561,7 @@ class Trainer:
         a, net, dev, critic, nf = self.a, self.net, self.dev, self.critic, self.NF
         rows = played.rows() if callable(played.rows) else played.rows   # YOMI_START_SOONER: decoded here and not when they arrive, so that the next games have started (iteration)
         key, actor = rows["key"], rows["actor"]
-        winner_of = {r["worker"] * 1_000_000 + r["game"]: r["winner"] for r in played.results}
-        winner = np.array([winner_of.get(k, -1) for k in key])
+        winner = winners(played.results, key)
         lost = (winner == 0) | (winner == 1) | (a.cap_loss & (winner == -1))   # by whoever is not the winner; --cap-loss: no winner (move cap) = a loss for both
         returns = np.where(winner == actor, 1.0, np.where(lost, -1.0, 0.0)).astype(np.float32)
         # Features stay sparse on the GPU (float16 values) and each minibatch is made dense when used: the same

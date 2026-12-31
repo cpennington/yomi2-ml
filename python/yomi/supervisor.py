@@ -412,6 +412,7 @@ class Supervisor:
              "graph": ("YOMI_STEP_GRAPH", "1"),   # the update's step recorded and replayed (jobs 1229h to 1229l); works only with once
              "exgraph": ("YOMI_STEP_GRAPH", "critic"),   # the same for the exploiters only (2026-12-28); an island has a line for one of the two
              "live": ("YOMI_LIVE_COLUMNS", "1"),   # with graph or exgraph: the recorded step works on the used input columns only (2026-12-30)
+             "ahead": ("YOMI_DECODE_AHEAD", "1"),   # rows of games that end before the update does are decoded beside it (2026-12-30)
              "oneload": ("YOMI_HUB_RECYCLE", "0")}   # the hub loads the opponents' nets one after another, as before job 1229f: the faster way sometimes stands still for 3 to 12 s
 
     @staticmethod

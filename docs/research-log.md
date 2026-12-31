@@ -2583,3 +2583,25 @@ A first try on four games (23 positions, 50 shuffles) ran through; it is too sma
 ### Hypothesis for 1237b-hand-guess
 Played by U r79 itself, the weighed hands have a smaller squared error than the net's own guesser in both measures (kinds held, cards held), by at least two standard errors over games. Played by T r14 the advantage is smaller, but the weighed hands stay better than counting.
 Rule: if the weighed hands are not better than the guesser in the first set by two standard errors in either measure, the idea stops here as a way to stronger play (the puzzles use it for something else). If they are, the next step is training on solved combats with weighed hands (the even ones of 2026-12-26 made a copy that lost to its own start). If 800 shuffles are clearly better than 200, the number of shuffles is the limit, and the guesser should propose them.
+
+### Result of 1236c-carry-fixed: it works, but the gain is below the bar
+| arms | iteration, s | against off | batches a call | games | update |
+|---|---|---|---|---|---|
+| exploiter off | 0.977, 0.958 | | 642 | 0.733 | 0.901 |
+| exploiter on | 0.942, 0.941 | -2.7 % | 405 | 0.591 | 0.878 |
+| main off | 1.366, 1.370 | | 629 | 1.254 | 1.134 |
+| main on | 1.341, 1.366 | -1.0 % | 352 | 1.169 | 1.167 |
+| main gather | 1.359, 1.351 | -0.9 % | 334 | 1.225 | 1.149 |
+
+The check: 3,600 of 3,600 games came back, 5 took another move somewhere. The batches fell as predicted and the games got shorter, but the exploiter waits for its update, not for its games, and in the main the update got longer as the games got shorter: both want the GPU. Off, and not merged: branch speed/carry-games, commit 99d8132. It is worth another look if the update gets much shorter.
+
+## 2026-12-30: an exploiter's rows decoded while the update before still runs (job 1237b-decode-ahead)
+Tags: python/full_stream.py GamesInFlight, RowsAhead, winners(); YOMI_DECODE_AHEAD, `ahead` in data/full/SPEED, off; the winners' lookup is on for everyone, with the same result
+
+In 1236c's arms without it, 0.37 of the 0.90 s of an exploiter's update were not gradient steps, and 0.47 of the main's 1.13 s. Decoding the rows took 0.088 and 0.183 s of that. An exploiter's games end 0.1 to 0.2 s before its update does, so its rows can be decoded in that time. A main waits for its games, so there nothing changes: whoever waits first decodes as before.
+The winner of each row came from a Python dictionary, row by row: 0.040 s for 172,000 rows on a loaded machine, against 0.004 s with one sorted lookup.
+
+### Hypothesis for 1237b-decode-ahead
+Copies of W round 38's fourth league exploiter, 60 iterations an arm, old, new, new, old, and of U round 81's main, old, new, new, old. old: the code of the loops; new: this one with YOMI_DECODE_AHEAD=1. Everything else as the loops run now.
+Prediction: the exploiter's iteration 7 to 12 % shorter, the main's 1 to 4 % (only the lookup).
+Rule, for each kind by itself: both new arms shorter than both old ones and at least 2 % by the mean: it goes live (`ahead UX` for the exploiters; the lookup comes with the merge). KL and entropy within the spread of old or 3 % of it, the same number of decisions within 2 %, no error. The rows and the learning are the same as before, only earlier, so no trial round is needed.
