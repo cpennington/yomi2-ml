@@ -84,7 +84,8 @@ public static class SelfPlayServer
             // YOMI_SAMPLE_DIR: a sampling profile of each job (see Sampler), written there as w<pid>-<n>.txt
             string sdir = Environment.GetEnvironmentVariable("YOMI_SAMPLE_DIR");
             var sampler = sdir != null ? new Sampler() : null;
-            RunJob(cur, setupFor(cur), enc, stdout, stdin);
+            try { RunJob(cur, setupFor(cur), enc, stdout, stdin); }
+            catch (EndOfStreamException) when (opts.ContainsKey("persistent")) { return 0; }   // the hub closed in the middle of a job (its engine check does at the end): not a crash for Windows to report
             if (sampler != null)
             {
                 sampler.Dispose();
