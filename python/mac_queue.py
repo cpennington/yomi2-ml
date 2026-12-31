@@ -28,6 +28,7 @@ def sha(p):
 ENV = {"YOMI_SPEED_INPUTS": "1", "YOMI_ORACLE": "1", "YOMI_NO_BACKOUT": "1", "YOMI_TURN_BUDGET": "50"}
 ENGINE = {"YOMI_ENGINE": "1", "YOMI_GEM_INPUTS": "1"}   # 2026-12-30 (trial mac-engine-1): the games on the compact engine, which knows only the inputs with the two extra gems; where it is missing the workers play
 UPDATE = {"YOMI_UPDATE_ONCE": "16384", "YOMI_STEP_GRAPH": "critic", "YOMI_LIVE_COLUMNS": "1"}   # 2026-12-30 (trials mac-update-2a, 2b): the update without the input columns that are zero in every row
+THREADS = {"YOMI_HUB_CPU_THREADS": "6"}   # 2026-12-31 (trial mac-threads-3): beside that update 6 threads for the games' networks instead of 4, 9.2 % shorter iterations, in 10 of 10 rounds; 8 threads: 6.7 %
 
 
 def make(order, name, target, start, iters, seed, recipe, root):
@@ -37,7 +38,7 @@ def make(order, name, target, start, iters, seed, recipe, root):
             "--pool", target, *recipe, "--field", "target=" + target, "--iters", iters, "--games", "2048", "--eval-every", "10",
             "--eval-games", "256", "--field-games", "512", "--cap-loss", "--oracle-from", "2521", "--belief-aux", "0.5"]
     return {"name": name, "order": order, "out": "data/full/exp/" + name, "iters": int(iters), "args": args, "nets": {p: sha(os.path.join(root, p)) for p in nets},
-            "env": {**ENV, **ENGINE, **UPDATE}}
+            "env": {**ENV, **ENGINE, **UPDATE, **THREADS}}
 
 
 def queued(share):
