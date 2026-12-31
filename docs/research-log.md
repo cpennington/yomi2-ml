@@ -2839,3 +2839,8 @@ Check first, inside a copy of U round 81's main, 12 iterations: every eighth bat
 Then copies of the same stage, 50 iterations an arm: off, blocks of 16, of 32, of 32, of 16, off.
 Prediction: the hub's GPU time a batch falls from about 0.59 to 0.40 ms or less, and the iteration is 5 to 12 % shorter. Exploiters have too few opponent nets for it and stay as they are.
 Rule: it goes live for the mains (`together UWX`) with the better block size if both its arms are shorter than both off arms and the mean is at least 2 % shorter, with KL and entropy within the spread of off or 3 % of it, decisions within 2 % and no error. Refuted if the iteration gains less than 2 %.
+
+### Result of 1292a-nets-together (2026-12-31): refuted, stays off
+Check passed: 78,452 rows, mean KL 1.95e-7, the same first choice in 99.989 %. Seconds an iteration, two arms each: off 1.282 1.275; blocks of 16 1.387 1.393 (+8.8 %); blocks of 32 1.290 1.286 (+0.8 %). KL and entropy as off.
+The hub's GPU time a batch, predicted to fall to 0.40 ms or less, was 0.641 (off), 0.808 (16) and 0.669 (32). Its CPU part got shorter (cpu 0.164 to 0.146 and 0.149 s an iteration), but less than the GPU part got longer.
+Decision: no `together` line and no hub published for it. Details: docs/results/2026-12-31-opponent-nets-in-one-pass.md.
