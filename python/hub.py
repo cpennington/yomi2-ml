@@ -109,6 +109,9 @@ class Watchdog:
         os._exit(70)
 
 
+KEEP = None   # one_process.py: a dict, in which the hub inside this process stays for the next stage ("hub", "hello", "version")
+
+
 def inproc_hub_started(p):
     return not isinstance(p, subprocess.Popen)
 
@@ -118,10 +121,12 @@ class Hub:
         self.dir = workdir or tempfile.mkdtemp(prefix="yomi-hub-")
         os.makedirs(self.dir, exist_ok=True)
         # Off Windows there is no named shared memory for the rows: they come through stdout, not a file (YOMI_ROWS_PIPE=1 tests that on Windows)
+        self.kept = None
         self.pipe = os.name != "nt" or os.environ.get("YOMI_ROWS_PIPE") == "1"; self.rows = None
         if inproc and os.environ.get("YOMI_HUB_INPROC") == "1" and not self.pipe:   # the hub in this process (python/inproc_hub.py): one per process, so only for callers that open a single one
             import inproc_hub
-            self.p = inproc_hub.start(exe or engine.exe_path(), engine.ROOT)
+            self.kept = KEEP
+            self.p = KEEP["hub"] if KEEP else inproc_hub.start(exe or engine.exe_path(), engine.ROOT)
         else:
             self.p = subprocess.Popen([exe or engine.exe_path(), "selfplay-hub"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       **({"bufsize": 1 << 20} if self.pipe else {"text": True, "bufsize": 1}))
@@ -129,12 +134,14 @@ class Hub:
         # Ending the process is enough for the hub inside it; a hub process is killed too.
         self.watchdog = Watchdog(watchdog, on_fire=None if inproc_hub_started(self.p) else self.p.kill)
         self.watchdog.start("startup")
-        hello = json.loads(self.p.stdout.readline())
+        hello = self.kept["hello"] if self.kept else json.loads(self.p.stdout.readline())
         self.watchdog.stop()
         self.F, self.A = hello["features"], hello["actions"]
         self.opp_files = {}
         self.spare = []   # buffers of decoded RowsLater, to use again (a new one of 150 MB costs its page faults each time)
-        self.version = 0
+        self.version = self.kept["version"] if self.kept else 0   # goes on: the hub knows a net's weights by it
+        if self.kept is not None:
+            self.kept.update(hub=self.p, hello=hello, version=self.version)
         self.prof = {}
 
     def _call(self, msg):
@@ -253,6 +260,8 @@ class Hub:
 
     def close(self):
         self.watchdog.closed = True
+        if self.kept is not None:   # it stays for the next stage
+            self.kept["version"] = self.version; return
         try:
             self._call({"cmd": "quit"})
         except Exception:

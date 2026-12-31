@@ -15,6 +15,7 @@ import glob, hashlib, json, os, re, shutil, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 import registry                      # noqa: E402
+import one_process                   # noqa: E402
 import standby                       # noqa: E402
 import ddspan                        # noqa: E402  Datadog APM spans, off unless data/full/DDTRACE exists
 from yomi import db as yomidb        # noqa: E402
@@ -24,7 +25,7 @@ F = os.environ.get("YOMI_F", "data/full")   # the data folder (a test points it 
 CODE = "data/code"
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")   # absolute: Windows resolves a relative program against the wrong folder when cwd is passed
 SELF = os.path.abspath(__file__)
-WATCH = [SELF, planner.__file__, os.path.join(os.path.dirname(SELF), "db.py"), registry.__file__, standby.__file__]   # 2026-12-21: what this process has loaded and plans with; a change to any restarts it
+WATCH = [SELF, planner.__file__, os.path.join(os.path.dirname(SELF), "db.py"), registry.__file__, standby.__file__, one_process.__file__]   # 2026-12-21: what this process has loaded and plans with; a change to any restarts it
 
 
 def _git_bash():
@@ -83,7 +84,7 @@ class Supervisor:
         if self.dry:
             return {}
         try:
-            if os.path.exists(f"{F}/PAUSE") or not os.path.exists(f"{F}/STANDBY"):
+            if os.path.exists(f"{F}/PAUSE") or not os.path.exists(f"{F}/STANDBY") or os.path.exists(f"{F}/ONEPROCESS"):
                 if self.pool: self.pool.empty()
                 return {}
             self.pool = self.pool or standby.Pool(f"{F}/standby-pool", self.env); self.pool.fill()
@@ -92,16 +93,33 @@ class Supervisor:
             self.say(f"standby: not started ({e!r})")
             return {}
 
-    def run(self, cmd, log=None, env=None, check_stop=False, job=None, warm=False):
+    room = None
+
+    def one(self):
+        """The process that runs turns, panel and tournament (python/one_process.py, 2026-12-31), started if it is not there, while data/full/ONEPROCESS exists and training is not paused; else None."""
+        if self.dry:
+            return None
+        try:
+            if os.path.exists(f"{F}/PAUSE") or not os.path.exists(f"{F}/ONEPROCESS") or not os.path.exists(f"{self.pyd()}/one_process.py"):
+                if self.room: self.room.empty()
+                return None
+            self.room = self.room or one_process.Room(f"{F}/one-process", self.env); self.room.fill(f"{self.pyd()}/one_process.py")
+            return self.room
+        except Exception as e:
+            self.say(f"one process: not started ({e!r})")
+            return None
+
+    def run(self, cmd, log=None, env=None, check_stop=False, job=None, warm=False, room=False):
         """Run a command in the repo, output appended to `log`; returns the exit code. A dry run only says what it would do.
-        warm: by the process that waits with torch loaded, if there is one; then the next one loads.
+        warm: by the process that waits with torch loaded, if there is one; then the next one loads. room: by the one that stays, if there is one (one).
         job: a test-queue job id: its output is not written to a file but streamed into the database (table job_log, the last 200 lines)."""
         if self.dry:
             self.say("DRY RUN would run: " + " ".join(cmd) + (f" >> {log}" if log else ""))
             return 0
-        proc = standby.hand_over(self.warm().get(standby.KEY), cmd, env or self.env, log, append=True) if warm else None
-        if proc is not None:
-            self.warm()
+        proc = r.hand_over(cmd, env or self.env, log) if room and (r := self.one()) else None
+        if proc is None and warm:
+            proc = standby.hand_over(self.warm().get(standby.KEY), cmd, env or self.env, log, append=True)
+            if proc is not None: self.warm()
         out = open(log, "a", encoding="utf-8") if log and not job and proc is None else None
         try:
             proc = proc or subprocess.Popen(cmd, cwd=ROOT, env=env or self.env, stdout=subprocess.PIPE if job else out,
@@ -260,6 +278,7 @@ class Supervisor:
         S = f"{F}/smoke/{h}"; shutil.rmtree(S, ignore_errors=True); os.makedirs(f"{F}/smoke", exist_ok=True)
         if os.path.exists(f"{F}/twopop2.reader-args"):
             shutil.copy(f"{F}/twopop2.reader-args", S + ".reader-args")
+        if self.room: self.room.empty(wait=30)   # the smoke test gets the GPU's memory; new code needs a new process anyway
         self.say(f"code: python/ changed ({h}), smoke test (log: data/code/{h}.smoke.log)")
         env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto")
         rc = self.run([PY, f"{CODE}/{h}/python/league_two_pop.py", "--init", last.replace("reader", "steady") + "/best.pt", "--init-reader", last + "/best.pt",
@@ -501,7 +520,10 @@ class Supervisor:
         T = self.island(I, "dir"); n = self.next_round(I); N = f"{n:02d}"
         self.say(f"island {I} round {n} starting")
         env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto", **self.rules_env(I, n=n), **self.warm())
-        rc = self.run(self.round_cmd(I, n), log=f"{T}.log", env=env)
+        while (rc := self.run(self.round_cmd(I, n), log=f"{T}.log", env=env, room=True)) == one_process.HELD and not self.dry:
+            self.say(f"island {I} round {n}: held by the pause")
+            while os.path.exists(f"{F}/PAUSE") and not self.stop(): time.sleep(5)
+            if self.stop(): return False
         if rc == 0 and not self.dry and registry.ISLANDS[I].get("loop") and not os.path.exists(f"{T}/r{N}-{lastpop(I)}-main/last.pt"):   # the loop's exploiter had the turn: no new main to score
             self.say(f"island {I} round {n}: a turn of the exploiter done"); self.warm()
             self.send_results("--jobs", "--island", I)
@@ -515,8 +537,8 @@ class Supervisor:
                 time.sleep(600)
             return False
         self.say(f"island {I} round {n} done")
-        self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True, n=n)), warm=True)
-        self.run([PY, "-u", "python/tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)), warm=True)   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
+        self.run(self.panel_cmd(I, n), log=f"{F}/panel.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env(I, panel=True, n=n)), warm=True, room=True)
+        self.run([PY, "-u", (f"{self.pyd()}/" if self.one() else "python/") + "tournament.py", "update"], log=f"{F}/tournament.log", env=dict(self.env, YOMI_ORACLE="", **self.rules_env("D", panel=True)), warm=True, room=True)   # 2026-12-21 (Cale): the round robin between the islands' mains; only the new main's pairs are played
         b = registry.ISLANDS[I].get("budget")
         if n == registry.ISLANDS[I].get("maxround") or (b and not self.dry and registry.spent(I) >= b[1]):
             self.notify(f"Island {I} finished its last round ({n})", "Its panel row and tournament pairs are in the database; the results note is due.")
@@ -602,6 +624,7 @@ class Supervisor:
             return True
         os.makedirs(f"{F}/queue/done", exist_ok=True)
         J = jobs[0]; b = os.path.basename(J)[:-3]
+        if self.room: self.room.empty(wait=30)   # the job gets the GPU's memory
         self.say(f"queue: running {b}")
         with ddspan.span("queue.job", resource=b, root=True, job=b) as s:
             rc = self.run([BASH, J], job=b); ddspan.tags(s, exit_code=rc)

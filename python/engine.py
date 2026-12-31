@@ -30,6 +30,17 @@ def exe_path():
     return c[0]
 
 
+def builds():
+    """What a hub that starts now would run: (the hub's executable, the compact engine's DLL). For a hub that is kept (one_process.py): a new publication must reach it."""
+    dll = os.environ.get("YOMI_ENGINE_DLL")
+    if not dll:
+        try:
+            dll = open(os.path.join(ROOT, "data", "engine", "yomi2_engine.txt"), encoding="utf-8").read().strip()
+        except OSError:
+            dll = ""
+    return exe_path(), dll
+
+
 RESULT_FIELDS = ["game", "seed", "winner", "turns", "c0", "c1", "g0", "g1"]
 
 

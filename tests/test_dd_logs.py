@@ -108,7 +108,7 @@ def test_a_job_queued_again_leaves_the_queue():
         q = os.path.join(d, "queue"); os.makedirs(os.path.join(q, "done"))
         for p, t in (("a.sh", "new"), ("done/a.sh", "old")):
             open(os.path.join(q, p), "w").write(t)
-        sup = types.SimpleNamespace(dry=False, say=lambda m: None, run=lambda *a, **k: 0, stop=lambda: False, send_results=lambda *a: None)
+        sup = types.SimpleNamespace(dry=False, room=None, say=lambda m: None, run=lambda *a, **k: 0, stop=lambda: False, send_results=lambda *a: None)
         try:
             S.F = d; assert S.Supervisor.run_queue(sup)
         finally:

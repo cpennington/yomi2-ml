@@ -25,6 +25,13 @@ _script = os.path.splitext(os.path.basename(sys.argv[0] if sys.argv and sys.argv
 SERVICE = os.environ.get("DD_SERVICE") or ("yomi-supervisor" if _script == "__main__" else f"yomi-{_script}")
 
 
+def program(script):
+    """This process now runs another program (one_process.py): its spans' service, and the switch read again."""
+    global SERVICE, ENABLED
+    SERVICE = os.environ.get("DD_SERVICE") or f"yomi-{os.path.splitext(os.path.basename(script))[0]}"; flag = os.environ.get("YOMI_DDTRACE", "")
+    ENABLED = flag == "1" or (flag != "0" and os.path.exists(os.path.join(ROOT, "data", "full", "DDTRACE")))
+
+
 def stage_name(out):
     """A stage's folder relative to data/full (seedE/r26-reader-main), for span resources; the folder name if it lies elsewhere."""
     try:
