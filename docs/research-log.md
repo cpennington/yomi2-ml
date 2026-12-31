@@ -2901,3 +2901,15 @@ Rule: `flag UWX` if both arms of a kind beat both off arms and the other kind is
 Seconds an iteration, two arms each: main off 1.294 1.276, flag 1.293 1.279 (+0.1 %); exploiter off 0.934 0.933, flag 0.939 0.937 (+0.5 %). KL and entropy as off. An event says so 0.002 ms after the number is there, so the first half of the hypothesis is refuted.
 Where the time is: with the flag a batch's first kernel (the start number) has run by the time all is queued, 0.19 to 0.25 ms after the submission, but from there to the end of the upload the GPU's clock counts 0.62 to 0.77 ms beside the update and 0.04 to 0.05 alone. Without the flag nothing runs before the upload, the clock starts late with it, and the same interval looks like 0.05 to 0.08 ms. So the wait of about 0.6 ms seems to lie at the upload, the copy from host memory to the card, not at the kernels. Not tested yet: whether the copy waits for the update's work or its copies.
 Decision: no `flag` line and no hub published for it. Details: docs/results/2026-12-31-how-the-hub-hears-of-a-batch.md.
+
+## 2026-12-31: a batch's inputs and answers moved by kernels, not by the copy engine (job 1295a-hub-direct)
+Tags: src/Yomi.Headless/HubGpu.cs Move; YOMI_HUB_DIRECT, `direct` in data/full/SPEED, off; needs a hub published from this commit or later, the rules engine stays. The flag of 1294a is out of the code again
+
+1294a found the time that no clock had shown: beside the update a small kernel of the hub starts at once, but the copy of the batch to the card waits about 0.6 ms, on a main and an exploiter alike; alone it does not wait. The copies go through the card's copy engine, in a queue of their own; a stream's priority does not seem to help there.
+The host blocks are pinned, so a kernel can read and write them. Now a kernel moves the inputs over (about 100 KB) and another writes the answers back, in the hub's stream with its priority. The same bytes, the same games. The hub still waits on an event.
+
+### Hypothesis for 1295a-hub-direct
+Copies of U round 81's main and W round 38's fourth league exploiter, 50 iterations an arm: off, up, both, both, up, off each.
+Prediction: the hub's wait a batch beside the update falls by 0.4 to 0.6 ms (main from 1.42 ms, exploiter from 1.22), and the games beside it by about 0.3 s an iteration. The update then has the GPU for less of the time to itself and gets longer, so the iteration is 5 to 15 % shorter, not 25.
+Refuted if the wait falls by less than 0.1 ms: then the kernels would wait as the copy did, and the order of submission is what counts.
+Rule, for each kind: the better setting goes live (`direct UWX`) if both its arms beat both off arms, with KL and entropy within the spread of off or 3 % of it, decisions within 2 % and no error. Before that, a check that a fixed-seed call gives the same games and rows with and without it.
