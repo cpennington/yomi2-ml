@@ -34,15 +34,16 @@ def queue(folder, rnd, char, general, exploiter, main):
     if not os.path.isdir(Q.SHARE):
         raise SystemExit(f"no shared folder at {Q.SHARE}")
     jobs = Q.queued(Q.SHARE)
-    if name in [j["name"] for j in jobs] or db.get_blob(blob(name)):
+    if name in [j["name"] for j in jobs + Q.queued(Q.HELD)] or db.get_blob(blob(name)):
         raise SystemExit(f"{name} is queued or done already")
     if sum(j.get("kind") == "look" for j in jobs) >= MOST:
         raise SystemExit(f"{MOST} analyses are waiting for the Mac")
     src = dict(old=general, new=exploiter, target=main); nets = {k: f"{CUT}/{name}/{k}.pt" for k in src}
     for k, p in src.items():
         six_gem_copy(p, nets[k])
-    Q.put(make(name, char, nets, {k: os.path.relpath(p).replace("\\", "/") for k, p in src.items()}, min([j["order"] for j in jobs], default=1) - 1), ".", Q.SHARE)
-    print(f"queued for the Mac: {name}", flush=True)
+    held = os.path.exists(Q.HOLD); share = Q.HELD if held else Q.SHARE   # the Mac's build does not fit new nets for now: `mac_queue.py release` sends them later
+    Q.put(make(name, char, nets, {k: os.path.relpath(p).replace("\\", "/") for k, p in src.items()}, min([j["order"] for j in jobs], default=1) - 1), ".", share)
+    print(f"{'kept back until the Mac has the new build' if held else 'queued for the Mac'}: {name}", flush=True)
 
 
 def make(name, char, nets, sources, order, root="."):

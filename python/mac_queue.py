@@ -5,6 +5,7 @@
   python python/mac_queue.py trial NAME NET --on-engine THREADS            the shorter updates again, beside games on the compact engine with so many hub threads
   python python/mac_queue.py list                                          the queue in order, and what the Mac last said
   python python/mac_queue.py remove NAME                                   takes a job out; one the Mac has begun still finishes there
+  python python/mac_queue.py release                                       the Mac has a new build: takes data/full/MACHOLD away and sends the analyses kept back
   python python/mac_queue.py collect                                       finished jobs into data/full/exp/ and the run database (python/mac_import.py)
 
 Nets are paths from the repo root (YOMI_ROOT). The shared folder is D:/mac-results unless YOMI_SHARE names another: queue/<name>.json, written last, and
@@ -15,6 +16,7 @@ import glob, hashlib, json, os, re, shutil, subprocess, sys, time
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.environ.get("YOMI_ROOT") or CODE
 SHARE = os.environ.get("YOMI_SHARE") or "D:/mac-results"
+HOLD, HELD = os.path.join(ROOT, "data", "full", "MACHOLD"), os.path.join(ROOT, "data", "mac-held")   # while HOLD exists the Mac's build does not fit newly trained nets (2026-12-31, new input for River): analyses wait in HELD
 
 
 def sha(p):
@@ -44,6 +46,8 @@ def queued(share):
 
 def add(name, target, start, iters, seed, first=False, root=ROOT, share=SHARE, recipe=None):
     q = os.path.join(share, "queue"); dest = os.path.join(q, name + ".json")
+    if share == SHARE and os.path.exists(HOLD):
+        raise SystemExit("the Mac takes no new nets for now: " + open(HOLD, encoding="utf-8").read().strip())
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", name) or not (iters.isdigit() and seed.isdigit()):
         raise SystemExit("a name is letters, digits and '-'; iterations and seed are numbers")
     for p in [target] + ([start] if start != "-" else []):
@@ -76,6 +80,16 @@ def put(j, root, share):
     with open(dest + ".part", "w", encoding="utf-8", newline="\n") as f:
         json.dump(j, f, indent=1)
     os.replace(dest + ".part", dest)
+
+
+def release(held=HELD, share=SHARE, hold=HOLD):
+    """The Mac has the new build: the analyses kept back go to it."""
+    if os.path.exists(hold):
+        os.remove(hold)
+    q = os.path.join(held, "queue"); jobs = queued(held)
+    for f in glob.glob(os.path.join(q, "nets", "*.pt")) + [os.path.join(q, j["name"] + ".json") for j in jobs]:   # nets first, as put() does
+        d = os.path.join(share, "queue", os.path.relpath(f, q)); os.makedirs(os.path.dirname(d), exist_ok=True); shutil.copyfile(f, d + ".part"); os.replace(d + ".part", d); os.remove(f)
+    print("sent to the Mac:", ", ".join(j["name"] for j in jobs) or "nothing was waiting")
 
 
 def remove(name, share=SHARE):
@@ -124,6 +138,8 @@ def main(a):
         trial(a[1], a[2], len(a) == 4)
     elif a[:1] == ["trial"] and len(a) == 5 and a[3] == "--on-engine" and a[4].isdigit() and int(a[4]) > 0:
         trial(a[1], a[2], on=int(a[4]))
+    elif a == ["release"]:
+        release()
     elif len(a) == 2 and a[0] == "remove":
         remove(a[1])
     elif a == ["collect"]:
