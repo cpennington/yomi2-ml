@@ -2526,6 +2526,26 @@ On the GPU a net's numbers depend a little on the batch size, so up to 1 % of th
 Prediction: the games' loop 0.1 to 0.2 s shorter in both; the iteration 5 to 10 % shorter for the exploiter and 2 to 6 % for the main, whose batches hold more nets. The decisions an iteration stay the same within 2 %, KL and entropy within the spread of the off arms.
 Rule: exploiter: both on arms at least 3 % shorter than both off arms, with the same decisions, KL and entropy as said, and the check "SAME": then `excarry` is tried in the exploiter turns of one round of X, judged by the final win rates of its turns against the last rounds', and the capped games. Main: at least 3 % shorter for `carry`, after a second pair of arms. Otherwise it stays off.
 
+### Result of 1235b-net-cache: refuted, dropped
+| arms | iteration, s | time for nets, s | median | 90th percentile |
+|---|---|---|---|---|
+| off | 1.263, 1.271 | 0.071, 0.069 | 0.067 | 0.082 |
+| on | 1.329, 1.296 | 0.087, 0.073 | 0.062 | 0.127 |
+
+Keeping the nets in memory saves 0.005 s in the middle and costs more at the worst: 3.6 % longer iterations, and 6 GB more memory. On a quiet machine Windows' own file cache does the same work, and what is left of the time is the copying to the GPU. The job ran on a quiet disk, so it says nothing about minutes in which something else reads from it. For those the remedy is to run no full check beside a main. The code (NetCache.cs, `netcache`) is removed; it is in commit 971f484.
+
+### Result of 1236b-carry: not a test of the idea, the hub had a fault
+The arms with it on were as fast as those without: the exploiter 0.966 and 0.969 s against 0.975 and 0.955, the main 1.361 against 1.384. But the batch log shows that nothing ran on. At the end of a call the hub emptied its queue, which is right for remote workers, and threw away the frames that the carried games had already sent. Those 204 games then hung for the rest of the run, took up the whole tenth, and the calls ended only when all new games were done: 646 batches a call with and without it.
+The check missed it because it only counted games still running after the last call. It did show hardly fewer batches (3,722 against 3,789), which I should have followed up before asking for the job. The training in these arms lost those 204 games, so their KL and entropy say nothing either. Nothing of this was ever on in a real stage.
+Fixed: the queue keeps the frames of games that run on. python/carry_check.py now plays every carried game to its end in the last call and wants all of them back; with the faulty hub it hangs, with the fixed one all 288 and 108 games are the same (CPU).
+
+What else the batch log shows: with the compact engine the workers fall into two groups that take turns, 1,408 rows and 640 rows, call after call. A batch waits only 0.5 ms for the other group, so there are up to twice as many batches as decisions a game needs. In exchange the engine works while the GPU does.
+
+### Hypothesis for 1236c-carry-fixed
+First the stricter check on the GPU, then copies as in 1236b, 60 iterations an arm: the exploiter off, on, on, off; the main off, on, gather, gather, on, off. gather: without games that run on, a batch waits up to 2 ms for all workers (HUB_GATHER_MS=2).
+Prediction: with it on a call has at least 25 % fewer batches and the games' loop is 0.08 to 0.2 s shorter. The main gets 3 to 8 % shorter. The exploiter gets 0 to 4 % shorter: in 1236b its update was the longer half (0.89 s against 0.75) and it hardly waited for games, so only a less busy GPU can help it. gather: 30 to 50 % fewer batches, but no shorter main (the GPU then waits for the engine).
+Rule: as for 1236b, for each kind by itself: both on arms at least 3 % shorter than both off arms, the same decisions within 2 %, KL and entropy within the spread of off or 3 % of it, and the check "SAME". Fewer than 15 % fewer batches means that the feature does not work, whatever the times. gather earns a trial at 3 % in both pairs.
+
 ## 2026-12-30: X's main no longer spends its focus on exploiters it has beaten
 Tags: python/loop_rule.py REST, resting(); python/loop_league.py; islands with several exploiters at once in data/full/TOGETHER (X); from X's round 35
 
