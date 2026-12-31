@@ -2765,3 +2765,12 @@ Changed before the pilot ran (2026-12-30; Cale: cover all the characters): River
 Cale approved it after W's first three characters with short turns: River, Quince and Bigby took 800, 800 and 1,000 exploiter iterations, against 1,500, 2,000 and 1,500 for Troq, Onimaru and Gwen before, and were as strong when they joined the pool (0.791 against 0.782 on average). With the main's turns it was 1,970 iterations a character against 2,633, 25 % fewer. That is under the 30 % asked for, but W r40's exploitability passed (0.558 against 0.575 at r25). In force from each loop's next stage; U's exploiter against Rook (r84) had one turn of 500 already.
 Prediction: exploiters of U and X need at most 1,000 iterations a character (U 2,000, X 1,625 to 2,000 before) and join the pool no more than 0.03 weaker than before (U 0.796 to 0.847 over its last four, X 0.790 in its second group). Taken back if the next exploitability values (U r93, X r46) are more than 0.01 higher than the last (0.532, 0.561).
 Four at once against one at a time, the state today, all with 30 % of the main's games: X's eight characters took 1,000 main iterations each from 0.762 on average, the ten attacked one at a time (W eight, U two) 1,127 from 0.794, and 1,026 without W's first two. No difference that these numbers could show; X's third group adds four.
+
+## 2026-12-31: where an iteration goes now (job 1291a-profile-now)
+Tags: data/speed-compile/1291a-profile-now.sh, loop_now.py, now_report.py, gpu_ops.py (speed thread); code c8eaaf1, hub a9e91bf, engine b34114e; no change to any island
+
+Cale asked for another round of profiling on the training iterations. Since 1237a the winners' lookup, `ahead`, the faster rows, GAE on the GPU and the ledger's own thread have gone live. Copies of the same two stages as then, W round 38's fourth league exploiter and U round 81's main, 60 iterations an arm, two arms each. New here: the update's GPU work by operation, on stored rows in a process of its own without a hub, because torch's profiler must not run beside one.
+
+### Hypothesis for 1291a-profile-now
+No setting is compared. The iterations should take what the small arms of 1239a took (0.93 and 1.18 to 1.20 s); if they do not, the clocks cost time and the parts are only shares.
+Expected of the GPU part: most of a step is matrix products, and Adam's pass over the full first layer (2,795 columns, of which about 1,650 are used) is a visible share.
