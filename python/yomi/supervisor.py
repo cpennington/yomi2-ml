@@ -79,10 +79,13 @@ class Supervisor:
     pool = None
 
     def warm(self):
-        """Has a process with torch loaded waiting for the next program (python/standby.py, 2026-12-31), while data/full/STANDBY exists; {YOMI_STANDBY: its folder}."""
-        if self.dry or not os.path.exists(f"{F}/STANDBY"):
+        """Has a process with torch loaded waiting for the next program (python/standby.py, 2026-12-31), while data/full/STANDBY exists and training is not paused (its memory is for the game then); {YOMI_STANDBY: its folder}."""
+        if self.dry:
             return {}
         try:
+            if os.path.exists(f"{F}/PAUSE") or not os.path.exists(f"{F}/STANDBY"):
+                if self.pool: self.pool.empty()
+                return {}
             self.pool = self.pool or standby.Pool(f"{F}/standby", self.env); self.pool.fill()
             return {standby.KEY: os.path.abspath(self.pool.folder)}
         except Exception as e:

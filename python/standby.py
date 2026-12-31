@@ -89,7 +89,7 @@ def run(cmd, env=None, log=None, cwd=None, folder=None):
 
 
 class Pool:
-    """The supervisor's: fill() starts a waiting process if none is there."""
+    """The supervisor's: fill() starts a waiting process if none is there, empty() ends it (it holds 540 MB of memory, 1.4 GB committed)."""
     def __init__(self, root, env):
         self.root, self.env, self.proc, self.folder = root, env, None, None
 
@@ -108,6 +108,14 @@ class Pool:
         with open(os.path.join(self.folder, "log.txt"), "wb") as out:
             self.proc = subprocess.Popen([sys.executable, "-u", os.path.abspath(__file__), self.folder, NAMES], env=self.env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
+    def empty(self):
+        if self.proc is None or self.proc.poll() is not None: return
+        go, tmp = os.path.join(self.folder, "go.json"), os.path.join(self.folder, f"go-{os.getpid()}.tmp"); json.dump({"quit": True}, open(tmp, "w"))
+        try:
+            os.rename(tmp, go)
+        except OSError:
+            os.remove(tmp)   # a program has it, or it was told before
+
 
 def main(folder):
     # the supervisor, by the folder's name: the parent process is the venv's launcher
@@ -121,6 +129,7 @@ def main(folder):
         except OSError:
             if not boss.running(0.02): sys.exit(0)   # the supervisor has gone
     boss.close(); job = json.load(open(taken))
+    if job.get("quit"): sys.exit(0)
     out = open(job["log"], "ab" if job["append"] else "wb", buffering=0); sys.stdout.flush(); sys.stderr.flush()
     import msvcrt
     os.dup2(out.fileno(), 1); os.dup2(out.fileno(), 2); out.close()

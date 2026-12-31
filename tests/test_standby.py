@@ -55,6 +55,30 @@ def test_it_ends_with_the_supervisor(tmp_path):
     assert w.wait(timeout=20) == 0
 
 
+def test_it_ends_when_told_unless_a_program_has_it(tmp_path):
+    if os.name != "nt": return
+    p, prog = pool(tmp_path); env = {**os.environ, "YOMI_X": "new"}; log = str(tmp_path / "log")
+    p.empty(); p.empty(); assert p.proc.wait(timeout=60) == 0, "told while it loads"
+    first = p.folder; p.fill(); assert p.folder != first
+    wait_ready(p); q = standby.hand_over(p.folder, [sys.executable, prog, "5"], env, log); p.empty(); assert q.wait(timeout=30) == 5 and lines(log)[0][3] == "new"
+
+
+def test_the_supervisor_keeps_none_during_a_pause(tmp_path):
+    from yomi import supervisor as S
+    calls, old = [], S.F
+    class P:
+        folder = str(tmp_path / "pool")
+        def fill(self): calls.append("fill")
+        def empty(self): calls.append("empty")
+    s = S.Supervisor.__new__(S.Supervisor); s.dry, s.pool = False, P(); S.F = str(tmp_path)
+    try:
+        assert s.warm() == {} and calls == ["empty"]
+        open(tmp_path / "STANDBY", "w").close(); assert s.warm() == {standby.KEY: P.folder} and calls[-1] == "fill"
+        open(tmp_path / "PAUSE", "w").close(); assert s.warm() == {} and calls[-1] == "empty"
+    finally:
+        S.F = old
+
+
 def test_nothing_waits(tmp_path):
     log = str(tmp_path / "log")
     assert standby.run([sys.executable, "-c", "print(1); raise SystemExit(2)"], log=log, folder=str(tmp_path / "none")) == 2 and open(log).read().strip() == "1"
