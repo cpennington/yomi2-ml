@@ -2856,3 +2856,8 @@ Check first, inside a copy of U round 81's main, 12 iterations: every eighth bat
 Then copies of the same stage, 50 iterations an arm, off, for at most 32 rows, 64, 64, 32, off; and of W round 38's fourth league exploiter, off, 64, 64, off.
 Prediction: the hub's GPU time a batch on the main falls from 0.64 to 0.50 ms or less, and the iteration is 3 to 6 % shorter. The exploiter's opponents have more rows, so it changes by less than 1 %.
 Rule: `sparse UWX` if on the main both arms of a setting beat both off arms, KL and entropy are within the spread of off or 3 % of it, decisions within 2 %, no error, and the exploiter is not slower by more than 0.5 %. Refuted if the GPU time a batch falls by less than 0.05 ms; then the weights are not what costs.
+
+### Result of 1292b-sparse-first (2026-12-31): refuted, stays off
+Check passed: 69,859 rows, mean KL 2.09e-7, the same first choice in 99.984 %. Seconds an iteration, two arms each: main off 1.290 1.269, at most 32 rows 1.289 1.287 (+0.7 %), 64 rows 1.282 1.298 (+0.8 %); exploiter off 0.932 0.936, 64 rows 0.934 0.939 (+0.3 %).
+The hub's GPU time a batch on the main rose from 0.647 ms to 0.691 (32) and 0.711 (64); predicted was 0.50 or less. By the hypothesis's own words the reading of the weights is not what costs, at least not in the first layer.
+Decision: no `sparse` line and no hub published for it. Details: docs/results/2026-12-31-first-layer-from-features.md.
