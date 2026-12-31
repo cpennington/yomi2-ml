@@ -3,6 +3,7 @@
   python python/mac_queue.py add NAME TARGET START ITERS SEED [--first]    as scripts/exploit_headroom.sh runs it (START "-": a random LayerNorm start)
   python python/mac_queue.py trial NAME NET [--engine]                     a check and timing of shorter updates (python/mac_trial.py), or of the compact engine once it is built on the Mac; first in line
   python python/mac_queue.py trial NAME NET --on-engine THREADS            the shorter updates again, beside games on the compact engine with so many hub threads
+  python python/mac_queue.py trial NAME NET --threads 4,6,8                 numbers of hub threads beside the shorter update, and what the games' networks would cost on the Mac's graphics cores
   python python/mac_queue.py list                                          the queue in order, and what the Mac last said
   python python/mac_queue.py remove NAME                                   takes a job out; one the Mac has begun still finishes there
   python python/mac_queue.py release                                       the Mac has a new build: takes data/full/MACHOLD away and sends the analyses kept back
@@ -61,13 +62,13 @@ def add(name, target, start, iters, seed, first=False, root=ROOT, share=SHARE, r
     put(make(min(orders, default=1) - 1 if first else max(orders, default=0) + 1, name, target, start, iters, seed, recipe, root), root, share)
 
 
-def trial(name, net, engine=False, root=ROOT, share=SHARE, on=0):
+def trial(name, net, engine=False, root=ROOT, share=SHARE, on=0, threads=None):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", name) or not re.fullmatch(r"data/full/[\w./-]+\.pt", net) or ".." in net or not os.path.exists(os.path.join(root, net)):
         raise SystemExit(f"odd name or no such net: {name}, {net}")
     if name in [j["name"] for j in queued(share)] or os.path.exists(os.path.join(share, name + ".zip")):
         raise SystemExit(f"{name} is queued or done already")
-    put({"name": name, "kind": "trial", "order": min([j["order"] for j in queued(share)], default=1) - 1, "out": "data/full/exp/" + name, "iters": 0, "args": ["--net", net, *(["--engine"] if engine else [])], "nets": {net: sha(os.path.join(root, net))},
-         "env": {**ENV, **({"YOMI_GEM_INPUTS": "1"} if engine else {**ENGINE, "YOMI_HUB_CPU_THREADS": str(on)} if on else {})}}, root, share)
+    put({"name": name, "kind": "trial", "order": min([j["order"] for j in queued(share)], default=1) - 1, "out": "data/full/exp/" + name, "iters": 0, "args": ["--net", net, *(["--engine"] if engine else ["--threads", threads, "--rounds", "10"] if threads else [])], "nets": {net: sha(os.path.join(root, net))},
+         "env": {**ENV, **({"YOMI_GEM_INPUTS": "1"} if engine else {**ENGINE, "YOMI_HUB_CPU_THREADS": str(on)} if on else ENGINE if threads else {})}}, root, share)
 
 
 def put(j, root, share):
@@ -138,6 +139,8 @@ def main(a):
         trial(a[1], a[2], len(a) == 4)
     elif a[:1] == ["trial"] and len(a) == 5 and a[3] == "--on-engine" and a[4].isdigit() and int(a[4]) > 0:
         trial(a[1], a[2], on=int(a[4]))
+    elif a[:1] == ["trial"] and len(a) == 5 and a[3] == "--threads" and re.fullmatch(r"[1-9]\d?(,[1-9]\d?)+", a[4]):
+        trial(a[1], a[2], threads=a[4])
     elif a == ["release"]:
         release()
     elif len(a) == 2 and a[0] == "remove":

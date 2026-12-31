@@ -34,6 +34,7 @@ def main(argv=None):
     ap.add_argument("--net", required=True); ap.add_argument("--json", required=True); ap.add_argument("--workers", type=int, default=16); ap.add_argument("--games", type=int, default=2048)
     ap.add_argument("--rounds", type=int, default=5); ap.add_argument("--seeds", type=int, default=6); ap.add_argument("--precision", default="bf16")
     ap.add_argument("--engine", action="store_true", help="the compact engine against the old one instead (python/mac_engine_trial.py)")
+    ap.add_argument("--threads", help="comma list: numbers of hub threads beside the shorter update instead, the first is today's (python/mac_threads_trial.py)")
     a = ap.parse_args(argv); a.target = None
     if a.engine:
         import mac_engine_trial
@@ -45,13 +46,14 @@ def main(argv=None):
     from graph_step import GraphStep
     from hub import densify
     from ppo_update import autocast, pick_device, ppo_update, set_precision, sync
+    if a.threads: os.environ["YOMI_HUB_CPU_THREADS"] = a.threads.split(",")[0]
     dev = pick_device(); set_precision(a.precision); ac = autocast(dev, a.precision); b = S.Bench(a, dev); hide = S.HIDE
     try:
         torch.manual_seed(6); magnet = copy.deepcopy(b.net).eval(); b.net.bel = nn.Linear(b.net.pi.in_features, NR).to(dev); b.net.last_h = magnet.last_h = None
 
-        def play(games):   # as speedtest.Bench.play, but the rows keep the hidden columns, as in training: the critic and the guesser need them
+        def play(games, hub=None):   # as speedtest.Bench.play, but the rows keep the hidden columns, as in training: the critic and the guesser need them
             b.seed += 1_000_000; specs, seat = S.specs_for(games, a.workers, b.seed)
-            return b.hub.play(b.net, specs, seat, [b.target] * a.workers, k=64, record=True, seed=b.seed % 1000, feature_limit=hide, record_limit=0, dense=False)
+            return (hub or b.hub).play(b.net, specs, seat, [b.target] * a.workers, k=64, record=True, seed=b.seed % 1000, feature_limit=hide, record_limit=0, dense=False)
         play(256); D = b.data(*play(a.games)); n = D["n"]; A = D["a"].long()
         print(f"{n} rows on {dev.type}, {a.precision}", flush=True)
 
@@ -64,6 +66,10 @@ def main(argv=None):
             s = ppo_update(pol, opt, magnet, n, lambda i: (densify(D["fs"], i, b.F), D["m"][i]), A, D["lp"], D["g"], D["adv"], clip=0.2, alpha=0.02, epochs=2, batch=4096, dev=dev, ac=ac,
                            critic=crit, opt_c=opt_c, hide_from=hide, aux=BeliefAux(0.5, hide, opener_cols(), [0.0] * 3), once=0 if form == "now" else ONCE, graph=step)
             sync(dev); return time.time() - t, pol, s, step.steps if step else 0
+
+        if a.threads:
+            import mac_threads_trial
+            return mac_threads_trial.main(a, S, b, play, update, dev)
 
         @torch.no_grad()
         def logits(m):

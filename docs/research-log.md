@@ -3048,3 +3048,14 @@ First live turns of the one Python process (data/full/ONEPROCESS, on since 09:59
 Cause: 9,037 of its 9,125 threads were OpenMP helpers (libiomp5md). Every iteration's games had a new Python thread; its first torch operation on the CPU starts seven helpers, which never end. It was so before too, but the process ended with its stage.
 Change: the games run on threads that are used again (Crew). A test with real torch operations fails with the old way and passes with the new one. The leak did not slow iterations down (X and U: the same seconds in the first and the last hundred of a turn).
 Expected: committed memory level after a few turns, and the process stays for its 60 jobs.
+
+## 2026-12-31: more threads for the games' networks on the Mac, and what they would cost on its graphics cores (trial mac-threads-1)
+Tags: python/mac_threads_trial.py, `mac_queue.py trial NAME NET --threads 4,6,8`; no change to training or to any number
+
+Cale asked whether there is more to gain on the Mac. In its last two exploiter jobs an iteration took 2.98 s (W r40) and 3.16 s (X r31) by the median: games 2.91 and 3.10 s, the update 2.58 and 2.65 s beside them. So with the shorter update the games set the pace again.
+The two answers on threads so far disagree: 8 were 5 % slower than 4 in mac-engine-1, where they took turns but with the old update, and 9 % faster between mac-update-2a and 2b, which ran one after the other.
+
+### Hypothesis for mac-threads-1
+Ten rounds of an iteration's games beside the shorter update, with 4, 6 and 8 hub threads in turns; everything else as exploiter jobs run. Then as many network batches as the games ask for, by a second program on the graphics cores, alone and beside the update (no games in this part).
+Prediction: 6 or 8 threads make the iteration 3 to 8 % shorter. Beside the batches the update takes 20 to 50 % longer, which would leave little of the 13 % that networks on the graphics cores could save at best.
+Rule: a number of threads at least 3 % shorter by the median and in at least 8 of 10 rounds goes into new exploiter jobs. The graphics part decides only whether a Metal network is worth writing: if, side by side, both the update and the batches end at least 10 % before the iteration with the best number of threads, it is a candidate; otherwise it is dropped.
