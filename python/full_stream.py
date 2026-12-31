@@ -38,7 +38,7 @@ from game_pause import wait_while_gaming
 from nets import Net, is_ln, load_net, load_sd, net_kwargs, save_weights, widen_ln
 from plasticity import Dormancy, redo, shrink_perturb
 from cpu_share import CpuShare
-from ppo_update import Ema, GradNoise, autocast, free_cache, gae, pick_device, ppo_update, refresh_magnet, set_precision, sync
+from ppo_update import Ema, GradNoise, autocast, free_cache, gae, GaeRows, pick_device, ppo_update, refresh_magnet, set_precision, sync
 from runlog import RunLog, games_summary
 
 
@@ -569,17 +569,20 @@ class Trainer:
         features, legal, actions, logp, values = rows["fs"], rows["m"], rows["a"], rows["lp"], rows["v"]
         if self.log.db is not None and self.log.db.on and self.log.db.stage:   # 2026-12-21: a sample of the combat boundaries for the resource ledger
             import ledger_log
-            ledger_log.record(self.log.db.rel, it, key, actor, winner, features, nf, gpu_hub.densify, dev)
+            ledger_log.record(self.log.db.rel, it, key, actor, winner, features, nf, gpu_hub.densify, dev, later=True)
         rows.clear()
         n = len(returns)
         targets, advantages = torch.from_numpy(returns).to(dev), None
         parts.done("prep")
+        on_gpu = GaeRows(key, actor, dev) if a.gae_lambda < 1 and n and dev.type == "cuda" else None
         if critic is not None:   # the oracle critic's values replace the ones recorded with the policy
             with torch.no_grad(), self.ac(critic=True):
                 values = torch.cat([critic(gpu_hub.densify(features, torch.arange(b, min(b + a.batch, n), device=dev), nf),
                                            legal[b:min(b + a.batch, n)])[1] for b in range(0, n, a.batch)])
         parts.done("critic_prepass")
-        if a.gae_lambda < 1:
+        if on_gpu is not None:
+            advantages, targets = on_gpu(targets, values.float(), a.gae_lambda)
+        elif a.gae_lambda < 1:
             adv, tgt = gae(key, actor, returns, values.float().cpu().numpy(), a.gae_lambda)
             advantages, targets = torch.from_numpy(adv).to(dev), torch.from_numpy(tgt).to(dev)
         del values
