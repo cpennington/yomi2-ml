@@ -175,14 +175,6 @@ public static unsafe class Cuda
         Check(pSgemm(h, 1, 0, outF, n, inF, &al, W, inF, X, inF, &be, Y, outF), "sgemm");
     }
 
-    delegate int dSgemmBatched(IntPtr h, int ta, int tb, int m, int n, int k, float* alpha, IntPtr A, int lda, IntPtr B, int ldb, float* beta, IntPtr C, int ldc, int count);
-    /// <summary>As Linear for count blocks of n rows, each with weights of its own: X, W and Y are arrays of count pointers on the device.</summary>
-    public static void LinearBatched(IntPtr h, IntPtr X, IntPtr W, IntPtr Y, int n, int inF, int outF, int count)
-    {
-        float al = 1, be = 0;
-        Check(F<dSgemmBatched>(blas, "cublasSgemmBatched")(h, 1, 0, outF, n, inF, &al, W, inF, X, inF, &be, Y, outF, count), "sgemm batched");
-    }
-
     // --- NVRTC + driver API for the small kernels
     delegate int dRtcCreate(out IntPtr prog, string src, string name, int nh, IntPtr h, IntPtr n);
     delegate int dRtcCompile(IntPtr prog, int n, IntPtr[] opts);
@@ -275,7 +267,7 @@ public static unsafe class Cuda
 /// </summary>
 public sealed unsafe class GpuMlp : HubNet
 {
-    internal const string Src = @"
+    const string Src = @"
 extern ""C"" __global__ void scatter(const int* rowptr, const int* col, const float* val, float* x, int n, int nf) {
     int r = blockIdx.x; if (r >= n) return;
     for (int i = rowptr[r] + threadIdx.x; i < rowptr[r + 1]; i += blockDim.x) x[(long long)r * nf + col[i]] = val[i];
@@ -289,6 +281,22 @@ extern ""C"" __global__ void gather(const int* rowptr, const unsigned char* bloc
         int c = col[i]; if (limit > 0 && c >= limit) continue;
         x[(long long)j * nf + c] = val[i];
     }
+}
+// the first layer from a row's features themselves (YOMI_HUB_SPARSE_FIRST): y[r] = sum over its features of value * the column's weights, T = W transposed
+extern ""C"" __global__ void first_sparse(const int* rowptr, const unsigned char* block, const int* idx, const float* T, float* y, int n, int out, int limit) {
+    int j = blockIdx.x; if (j >= n) return; int g = idx[j]; if (g < 0) return;   // padding row
+    const long long* off = (const long long*)block;
+    const unsigned short* col = (const unsigned short*)(block + off[0]); const float* val = (const float*)(block + off[1]);
+    int i0 = rowptr[g], i1 = rowptr[g + 1];
+    for (int o = threadIdx.x; o < out; o += blockDim.x) {
+        float acc = 0.f;
+        for (int i = i0; i < i1; i++) { int c = col[i]; if (limit > 0 && c >= limit) continue; acc += val[i] * T[(long long)c * out + o]; }
+        y[(long long)j * out + o] = acc;
+    }
+}
+extern ""C"" __global__ void transpose(const float* W, float* T, int rows, int cols) {
+    long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; if (i >= (long long)rows * cols) return;
+    int c = (int)(i / rows), r = (int)(i % rows); T[i] = W[(long long)r * cols + c];
 }
 extern ""C"" __global__ void act_add(const float* x, float* out, const float* u, const float* G, int n, int nf, int na,
                                     int nr, int k, int nc, int ng) {
@@ -372,10 +380,16 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     float inv = rsqrtf(red[0] / w + 1e-5f);
     for (int i = threadIdx.x; i < w; i += 256) { float v = (yr[i] - mean) * inv * g[i] + be[i]; yr[i] = v > 0.f ? v : 0.f; }
 }";
-    static IntPtr fScatter, fBias, fGather, fAct, fAdMask, fBiasLn, fAddScale, fAdSparse;
+    static IntPtr fScatter, fBias, fGather, fFirst, fTranspose, fAct, fAdMask, fBiasLn, fAddScale, fAdSparse;
     /// <summary>YOMI_HUB_AD_DENSE=1: the adapters as the two masked GEMMs over all slots (the hub before 2026-12-26).</summary>
     static readonly bool AdDense = Environment.GetEnvironmentVariable("YOMI_HUB_AD_DENSE") == "1";
     IntPtr stream, blas;   // the stream and cuBLAS handle its work goes to (Use: a lane of the hub, 2026-12-26)
+    /// <summary>YOMI_HUB_SPARSE_FIRST=n (2026-12-31, speed; 0, the default: off): passes of at most n rows work the first layer out from the rows' features. An opponent has about
+    /// ten rows in a batch, and a matrix product reads the whole first layer, 10 MB of a net's 19, for them; the GPU spends a main's batch mostly on reading weights (job 1292a).
+    /// YOMI_HUB_SPARSE_CHECK=1: every eighth batch both ways are compared (Compare).</summary>
+    public static readonly int SparseFirst = int.TryParse(Environment.GetEnvironmentVariable("YOMI_HUB_SPARSE_FIRST"), out var sf) ? sf : 0;
+    public static readonly bool SparseCheck = SparseFirst > 0 && Environment.GetEnvironmentVariable("YOMI_HUB_SPARSE_CHECK") == "1";
+    IntPtr dFirstT;   // the first layer's weights transposed [nf, out]
     readonly int nf, na, maxRows;
     readonly List<(IntPtr w, IntPtr b, int inF, int outF)> layers = new();
     readonly List<(IntPtr g, IntPtr b)> lns = new();   // each hidden layer's LayerNorm (body.3i+1), if the net has them
@@ -400,7 +414,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         if (fScatter == IntPtr.Zero)
         {
             var mod = Cuda.Module(Src, arch);
-            fScatter = Cuda.Function(mod, "scatter"); fBias = Cuda.Function(mod, "bias_act"); fGather = Cuda.Function(mod, "gather");
+            fScatter = Cuda.Function(mod, "scatter"); fBias = Cuda.Function(mod, "bias_act"); fGather = Cuda.Function(mod, "gather"); fFirst = Cuda.Function(mod, "first_sparse"); fTranspose = Cuda.Function(mod, "transpose");
             fAct = Cuda.Function(mod, "act_add"); fAdMask = Cuda.Function(mod, "ad_mask"); fBiasLn = Cuda.Function(mod, "bias_ln_relu"); fAddScale = Cuda.Function(mod, "addscale"); fAdSparse = Cuda.Function(mod, "ad_sparse");
         }
         var (L, stride) = BodyShape(sd);
@@ -446,6 +460,16 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         hOut = Cuda.MallocHost(4L * maxRows * (na + 1));
         dRow = Cuda.Malloc(4L * (maxRows + 1));
         Grow(maxRows * 128);
+        TransposeFirst();
+    }
+
+    void TransposeFirst()
+    {
+        if (SparseFirst <= 0) return;
+        var (w, _, inF, outF) = layers[0]; long tot = (long)inF * outF;
+        if (dFirstT == IntPtr.Zero) dFirstT = Cuda.Malloc(4 * tot);
+        IntPtr a0 = w, a1 = dFirstT; int a2 = outF, a3 = inF;
+        Cuda.Launch(fTranspose, (uint)((tot + 255) / 256), 256, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3)); Cuda.Sync(stream);
     }
 
     /// <summary>(hidden layers, body index stride): a net with LayerNorm (python Net(ln=True)) has body Linear, LayerNorm, ReLU
@@ -499,6 +523,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
             Copy(layers[i].w, sd[$"body.{stride * i}.weight"].data); Copy(layers[i].b, sd[$"body.{stride * i}.bias"].data);
             if (stride == 3) { Copy(lns[i].g, sd[$"body.{3 * i + 1}.weight"].data); Copy(lns[i].b, sd[$"body.{3 * i + 1}.bias"].data); }
         }
+        TransposeFirst();
         Copy(head, [.. pw, .. sd["v.weight"].data]); Copy(headB, [.. sd["pi.bias"].data, .. sd["v.bias"].data]);
         return true;
     }
@@ -596,14 +621,6 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         return (float*)hOut;
     }
 
-    // for GpuGroup: a net it can run with others, the sizes, and where the weights are on the device
-    internal bool Groups => lns.Count == layers.Count && Extra == null && (adS == 0 || !AdDense && 2 * adRc + 2 * adRg <= 1024);
-    internal (int[] inF, int[] outF, int[] ln, int hidden, int adS, int adFirst, int ads, int nc, int ng, int rc, int rg, int actK, int actNc, int actNg, int actNr) Sizes =>
-        ([.. layers.Select(l => l.inF)], [.. layers.Select(l => l.outF)], lnGroups, hidden, adS, adFirst, ad.Count, adNc, adNg, adRc, adRg, actK, actNc, actNg, actNr);
-    /// <summary>Per layer w, b, LayerNorm g and b; then per adapter A and B transposed; then head, its bias, act.u, its bias, act.G.</summary>
-    internal IntPtr[] Weights() =>
-        [.. layers.Zip(lns).SelectMany(l => new[] { l.First.w, l.First.b, l.Second.g, l.Second.b }), .. ad.SelectMany(a => new[] { a.a, a.bt }), head, headB, actU, actUB, actG];
-
     /// <summary>Send this net's work (and its ensemble members') to stream s with cuBLAS handle b from now on.</summary>
     public void Use(IntPtr s, IntPtr b)
     {
@@ -615,14 +632,21 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     /// columns and float values at the places in block its first two numbers say, see HubBatch), with features at or past
     /// limit dropped (limit 0: none). Returns the device output, n x (na + 1), which
     /// stays on the GPU (see HubBatch.Sample).</summary>
-    public IntPtr EnqueueGather(int n, IntPtr rowptr, IntPtr block, IntPtr idx, int limit)
+    public IntPtr EnqueueGather(int n, IntPtr rowptr, IntPtr block, IntPtr idx, int limit) => EnqueueGather(n, rowptr, block, idx, limit, n <= SparseFirst);
+
+    IntPtr EnqueueGather(int n, IntPtr rowptr, IntPtr block, IntPtr idx, int limit, bool sparse)
     {
         if (n > maxRows) throw new ArgumentException("too many rows");
         Cuda.Memset(dX, 4L * n * nf, stream);
         IntPtr a0 = rowptr, a1 = block, a2 = idx, a3 = dX; int a4 = n, a5 = nf, a6 = limit;
         Cuda.Launch(fGather, (uint)n, 64, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3), (IntPtr)(&a4),
                     (IntPtr)(&a5), (IntPtr)(&a6));
-        IntPtr x = Body(n);
+        if (sparse)
+        {
+            IntPtr b3 = dFirstT, b4 = dH0; int b6 = layers[0].outF;
+            Cuda.Launch(fFirst, (uint)n, 256, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&b3), (IntPtr)(&b4), (IntPtr)(&a4), (IntPtr)(&b6), (IntPtr)(&a6));
+        }
+        IntPtr x = Body(n, sparse);
         Cuda.Linear(blas, x, head, dOut, n, hidden, na + 1);
         BiasAct(dOut, headB, n, na + 1, 0);
         ActHead(x, n);
@@ -635,6 +659,26 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         return dOut;
     }
 
+    static long rowsSeen, sameBest; static double klSum, klMax, diffMax;
+    /// <summary>Check mode: n rows of the batch (host lists idx, mask) both ways, over the legal actions.</summary>
+    public void Compare(int n, IntPtr rowptr, IntPtr block, IntPtr idx, int limit, int* hostIdx, byte* mask)
+    {
+        int w = na + 1; var o = new float[n * w]; var g = new float[n * w];
+        void Get(float[] to, bool sparse) { var d = EnqueueGather(n, rowptr, block, idx, limit, sparse); fixed (float* p = to) Cuda.D2H((IntPtr)p, d, 4L * to.Length, stream); Cuda.Sync(stream); }
+        Get(o, false); Get(g, true);
+        for (int j = 0; j < n; j++)
+        {
+            byte* m = mask + (long)hostIdx[j] * na; int at = j * w, pa = -1, pb = -1; double ma = -1e30, mb = -1e30, za = 0, zb = 0, kl = 0;
+            for (int a = 0; a < na; a++) if (m[a] != 0) { if (o[at + a] > ma) { ma = o[at + a]; pa = a; } if (g[at + a] > mb) { mb = g[at + a]; pb = a; } }
+            if (pa < 0) continue;
+            for (int a = 0; a < na; a++) if (m[a] != 0) { za += Math.Exp(o[at + a] - ma); zb += Math.Exp(g[at + a] - mb); }
+            for (int a = 0; a < na; a++)
+                if (m[a] != 0) { double la = o[at + a] - ma - Math.Log(za), lb = g[at + a] - mb - Math.Log(zb); kl += Math.Exp(la) * (la - lb); diffMax = Math.Max(diffMax, Math.Abs(o[at + a] - g[at + a])); }
+            diffMax = Math.Max(diffMax, Math.Abs(o[at + na] - g[at + na])); rowsSeen++; klSum += kl; klMax = Math.Max(klMax, kl); if (pa == pb) sameBest++;
+        }
+    }
+    public static string Report() => FormattableString.Invariant($"sparse first layer: {rowsSeen} rows, largest logit difference {diffMax:E2}, KL mean {klSum / Math.Max(1, rowsSeen):E2} max {klMax:E2}, same first choice {100.0 * sameBest / Math.Max(1, rowsSeen):F3} %");
+
     void AddScale(IntPtr a, IntPtr b, long tot, float sa, float sb)
     {
         IntPtr a0 = a, a1 = b; long a2 = tot; float a3 = sa, a4 = sb;
@@ -642,12 +686,12 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
     }
 
     /// <summary>The hidden layers on dX (n rows); returns the buffer holding the last hidden layer.</summary>
-    IntPtr Body(int n)
+    IntPtr Body(int n, bool firstDone = false)
     {
         IntPtr x = dX; IntPtr y = dH0; int i = 0;
         foreach (var (w, b, inF, outF) in layers)
         {
-            Cuda.Linear(blas, x, w, y, n, inF, outF);
+            if (i > 0 || !firstDone) Cuda.Linear(blas, x, w, y, n, inF, outF);   // firstDone: dH0 holds the first layer's product
             if (adS > 0 && i >= adFirst && i - adFirst < ad.Count)
             {
                 var (aw, bw, bt) = ad[i - adFirst];
@@ -702,6 +746,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         foreach (var (w, b, _, _) in layers) { Cuda.Free(w); Cuda.Free(b); }
         foreach (var (g, b) in lns) { Cuda.Free(g); Cuda.Free(b); }
         if (dGoff != IntPtr.Zero) Cuda.Free(dGoff);
+        if (dFirstT != IntPtr.Zero) Cuda.Free(dFirstT);
         foreach (var p in new[] { head, headB, dX, dH0, dH1, dOut, dRow, dCol, dVal }) Cuda.Free(p);
         if (actK > 0) foreach (var p in new[] { actU, actUB, actG, dU }) Cuda.Free(p);
         foreach (var (aw, bw, bt) in ad) { Cuda.Free(aw); Cuda.Free(bw); Cuda.Free(bt); }

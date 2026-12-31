@@ -2844,3 +2844,15 @@ Rule: it goes live for the mains (`together UWX`) with the better block size if 
 Check passed: 78,452 rows, mean KL 1.95e-7, the same first choice in 99.989 %. Seconds an iteration, two arms each: off 1.282 1.275; blocks of 16 1.387 1.393 (+8.8 %); blocks of 32 1.290 1.286 (+0.8 %). KL and entropy as off.
 The hub's GPU time a batch, predicted to fall to 0.40 ms or less, was 0.641 (off), 0.808 (16) and 0.669 (32). Its CPU part got shorter (cpu 0.164 to 0.146 and 0.149 s an iteration), but less than the GPU part got longer.
 Decision: no `together` line and no hub published for it. Details: docs/results/2026-12-31-opponent-nets-in-one-pass.md.
+
+## 2026-12-31: an opponent's first layer from the rows' features (job 1292b-sparse-first)
+Tags: src/Yomi.Headless/Gpu.cs first_sparse; YOMI_HUB_SPARSE_FIRST, `sparse` in data/full/SPEED, off; needs a hub published from this commit or later, the rules engine stays
+
+GpuGroup.cs (1292a) is out of the code again. What it showed: smaller blocks of rows cost more, so the time goes with how often a net's weights are read, not with the number of kernels. A net has 19 MB of weights, 10 of them in the first layer; a main's 12 nets are about 230 MB a batch, which the card's memory moves in 0.34 ms at best, of 0.64 ms a batch.
+An opponent has about ten rows, and a row has some hundred of the 2,521 inputs. So for few rows the first layer is now the sum of those inputs' weights, 4 KB each, read from a transposed copy on the GPU that is made when a net is loaded. The other layers stay.
+
+### Hypothesis for 1292b-sparse-first
+Check first, inside a copy of U round 81's main, 12 iterations: every eighth batch both ways. Over the legal moves the mean KL is at most 1e-5 and the first choice is the same in at least 99.9 % of the rows. Else no speed run.
+Then copies of the same stage, 50 iterations an arm, off, for at most 32 rows, 64, 64, 32, off; and of W round 38's fourth league exploiter, off, 64, 64, off.
+Prediction: the hub's GPU time a batch on the main falls from 0.64 to 0.50 ms or less, and the iteration is 3 to 6 % shorter. The exploiter's opponents have more rows, so it changes by less than 1 %.
+Rule: `sparse UWX` if on the main both arms of a setting beat both off arms, KL and entropy are within the spread of off or 3 % of it, decisions within 2 %, no error, and the exploiter is not slower by more than 0.5 %. Refuted if the GPU time a batch falls by less than 0.05 ms; then the weights are not what costs.

@@ -14,7 +14,7 @@ public sealed unsafe class HubBatch : IDisposable
     // over the legal actions skipping zero probabilities, logp = lg[pick] - max - log z, value tanh), in single
     // precision (double is slow on consumer GPUs) with a warp per row.
     // Uniform draws: splitmix64 of the call's seed and a running row counter.
-    internal const string Src = @"
+    const string Src = @"
 __device__ double uniform(unsigned long long seed, unsigned long long ctr) {
     unsigned long long z = seed * 0x9E3779B97F4A7C15ull + ctr + 0x632BE59BD9B4E019ull;
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; z ^= z >> 31;
@@ -76,13 +76,12 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     // answers come back in one (2026-12-27: six and four before; every call into the driver costs the hub's thread about
     // 25 us beside the update, more than the bytes do). In the input block all but the features sit at fixed places for
     // a given capacity, as recorded graphs hold their addresses:
-    //   Off[2] | Prm[1 + nets] | Ent[4 * GpuGroup.Most] | Idx[nets * rows] | Row[rows + 1] | Mask[rows * na] | Col[nnz] | Val[nnz]
+    //   Off[2] | Prm[1 + nets] | Idx[nets * rows] | Row[rows + 1] | Mask[rows * na] | Col[nnz] | Val[nnz]
     // Col and Val follow the batch's last mask, and Off says where (bytes from the block's start; the gather kernel reads
     // it). Output block: Pick[rows] | Lp[rows] | V[rows] | Bits[rows * mb].
     byte* hIn, hOut; IntPtr dIn, dOutBlock;
     long* Off; public ulong* Prm;   // Prm: seed, then per net the running draw count before its rows
     public int* Row; public ushort* Col; public float* Val; public byte* Mask; public int* Idx;   // inputs
-    public int* Ent;   // GpuGroup: per block of rows its net in the group, first row, row count, and the net's place in the batch
     public int* Pick; public float* Lp; public float* V; public byte* Bits;                        // outputs
     IntPtr Dev(void* h) => dIn + (nint)((byte*)h - hIn);
     IntPtr DevOut(void* h) => dOutBlock + (nint)((byte*)h - hOut);
@@ -90,8 +89,6 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     /// <summary>The input block, whose first two numbers say where the batch's features are (GpuMlp.EnqueueGather).</summary>
     public IntPtr DIn => dIn;
     public IntPtr DRow => Dev(Row);
-    /// <summary>For GpuGroup's kernels: the group's blocks, the rows' lists, masks and draw counts, and the answers' places.</summary>
-    internal (IntPtr ent, IntPtr idx, IntPtr mask, IntPtr prm, IntPtr pick, IntPtr lp, IntPtr v) Places => (Dev(Ent), Dev(Idx), Dev(Mask), Dev(Prm), DevOut(Pick), DevOut(Lp), DevOut(V));
     /// <summary>Net ni's rows: Idx[ni * CapRows + j] is the batch row of its row j (-1: padding).</summary>
     public IntPtr DIdx(int ni) => Dev(Idx) + (nint)(4L * ni * capRows);
 
@@ -138,13 +135,13 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
             Block(ref hOut, ref dOutBlock, capOut);
             Pick = (int*)hOut; Lp = (float*)(hOut + Up(4L * capRows)); V = (float*)(hOut + 2 * Up(4L * capRows)); Bits = hOut + 3 * Up(4L * capRows);
         }
-        long prm = 16, ent = Up(prm + 8L * (1 + capNets)), idx = Up(ent + 16L * GpuGroup.Most), row = Up(idx + 4L * capNets * capRows), mask = Up(row + 4L * (capRows + 1));
+        long prm = 16, idx = Up(prm + 8L * (1 + capNets)), row = Up(idx + 4L * capNets * capRows), mask = Up(row + 4L * (capRows + 1));
         long need = Up(mask + (long)capRows * na) + Up(2L * nnz) + 4L * nnz;
         if (need > capIn)
         {
             capIn = need + 6L * nnz;   // room for twice the features
             Block(ref hIn, ref dIn, capIn); Gen++;
-            Off = (long*)hIn; Prm = (ulong*)(hIn + prm); Ent = (int*)(hIn + ent); Idx = (int*)(hIn + idx); Row = (int*)(hIn + row); Mask = hIn + mask;
+            Off = (long*)hIn; Prm = (ulong*)(hIn + prm); Idx = (int*)(hIn + idx); Row = (int*)(hIn + row); Mask = hIn + mask;
         }
         Off[0] = Up(mask + (long)rows * na); Off[1] = Off[0] + Up(2L * nnz);
         Col = (ushort*)(hIn + Off[0]); Val = (float*)(hIn + Off[1]);
