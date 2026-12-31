@@ -6,7 +6,8 @@ process for each. Torch, the game hub inside this process and, between the score
 The supervisor's side is Room: hand_over() gives it a command (loop_league.py, panel.py or tournament.py) with its environment and log, and returns something to wait() for, or None: the
 caller then starts the command as a process of its own, as without the switch data/full/ONEPROCESS. What starts afresh, and when:
   - a job that fails ends this process, so the retry has a new one; so does growing past MEMORY or LIMIT jobs;
-  - new pinned code, a pause and a queue job: the supervisor tells it to quit (Room.empty);
+  - a pause (data/full/PAUSE): it ends by itself within a second when it is idle, and a turn that has not begun training ends and is run again afterwards;
+  - new pinned code and a queue job: the supervisor tells it to quit and waits; one that is idle and still there after that time is ended by force (Room.empty). It holds about 4 GB of GPU memory;
   - a stage whose settings differ from those the hub in this process was started with trains in a process of its own (the hub reads its settings once)."""
 import contextlib, gc, json, os, shutil, subprocess, sys, time, traceback
 
@@ -48,14 +49,14 @@ class Job:
 
 class Room:
     """The supervisor's: fill() has the process there, hand_over() gives it a job, empty() tells it to end once it is idle."""
-    def __init__(self, root, env): self.root, self.env, self.proc, self.folder, self.script, self.n = root, env, None, None, None, 0
+    def __init__(self, root, env): self.root, self.env, self.proc, self.folder, self.script, self.n, self.job = root, env, None, None, None, 0, None
 
     def alive(self): return self.proc is not None and self.proc.poll() is None
 
     def fill(self, script):
         script = os.path.abspath(script)
         if self.alive() and self.script == script: return
-        self.empty(); os.makedirs(self.root, exist_ok=True)
+        self.empty(wait=30); os.makedirs(self.root, exist_ok=True)
         for d in os.listdir(self.root):
             if os.path.join(self.root, d) != self.folder: self._sweep(os.path.join(self.root, d))
         self.script, self.n, self.folder = script, 0, os.path.join(self.root, f"{os.getpid()}-{time.time_ns()}"); os.makedirs(self.folder)
@@ -94,18 +95,25 @@ class Room:
         if self._tell(job):
             end = time.time() + 5
             while time.time() < end and p.running():
-                if os.path.exists(taken): return Job(p, os.path.join(self.folder, f"done-{self.n}.json"))
+                if os.path.exists(taken): self.job = Job(p, os.path.join(self.folder, f"done-{self.n}.json")); return self.job
                 time.sleep(0.01)
             try:
                 os.rename(os.path.join(self.folder, "go.json"), os.path.join(self.folder, f"withdrawn-{self.n}"))   # it did not answer: the caller starts the command itself
             except OSError:
-                if p.running() or os.path.exists(taken): return Job(p, os.path.join(self.folder, f"done-{self.n}.json"))   # it took it just now
+                if p.running() or os.path.exists(taken): self.job = Job(p, os.path.join(self.folder, f"done-{self.n}.json")); return self.job   # it took it just now
         p.close(); return None
 
     def empty(self, wait=0):
-        """Tells the process to end when it is idle; wait: seconds to wait until it has gone (its GPU memory is free then)."""
-        if self.alive() and self._tell({"quit": True}) and wait:
-            with contextlib.suppress(subprocess.TimeoutExpired): self.proc.wait(wait)
+        """Tells the process to end when it is idle; wait: seconds to wait until it has gone (its GPU memory is free then). Still there after that, and without a job: ended by force, with its game workers."""
+        if not self.alive(): return
+        self._tell({"quit": True})
+        if wait:
+            try:
+                self.proc.wait(wait)
+            except subprocess.TimeoutExpired:
+                if self.job is not None and self.job.poll() is None: return   # it works: never cut off
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True, creationflags=0x08000000)
+                with contextlib.suppress(subprocess.TimeoutExpired): self.proc.wait(10)
 
 
 # --- in the process -------------------------------------------------------------------------------------------
@@ -197,14 +205,14 @@ def main(folder):
     import full_stream, hub_eval, league_two_pop, loop_league, panel, tournament   # noqa: F401
     stages = league_two_pop.TRAIN = Stages(); hub_eval.SHARE = {}
     tmp = os.path.join(folder, "waiting.tmp"); json.dump({"pid": os.getpid(), "early": mine}, open(tmp, "w")); os.replace(tmp, os.path.join(folder, "waiting.json"))
-    go, n = os.path.join(folder, "go.json"), 0
+    go, n = os.path.join(folder, "go.json"), 0; pause = league_two_pop.PAUSE
     while True:
         n += 1; taken = os.path.join(folder, f"taken-{n}")
         while True:
             try:
                 os.rename(go, taken); break
             except OSError:
-                if not boss.running(0.02): hub_eval.let_go(); return   # the supervisor has gone
+                if not boss.running(0.02) or os.path.exists(pause): hub_eval.let_go(); return   # the supervisor has gone, or a game begins: its memory is the game's
         job = json.load(open(taken))
         if job.get("quit"): hub_eval.let_go(); return
         os.chdir(job["cwd"]); t0 = time.time(); rc = run_job(job); used = committed()

@@ -278,6 +278,7 @@ class Supervisor:
         S = f"{F}/smoke/{h}"; shutil.rmtree(S, ignore_errors=True); os.makedirs(f"{F}/smoke", exist_ok=True)
         if os.path.exists(f"{F}/twopop2.reader-args"):
             shutil.copy(f"{F}/twopop2.reader-args", S + ".reader-args")
+        if self.room: self.room.empty(wait=30)   # the smoke test gets the GPU's memory; new code needs a new process anyway
         self.say(f"code: python/ changed ({h}), smoke test (log: data/code/{h}.smoke.log)")
         env = dict(self.env, LEAGUE_TRAINER="full_stream.py", YOMI_EXE="auto")
         rc = self.run([PY, f"{CODE}/{h}/python/league_two_pop.py", "--init", last.replace("reader", "steady") + "/best.pt", "--init-reader", last + "/best.pt",

@@ -10,7 +10,7 @@ STUBS = {
     "hub.py": "KEEP = None\n", "hub_eval.py": "SHARE = None\ndef let_go(): print('hub let go', flush=True)\n",
     "ddspan.py": "SERVICE = '-'\ndef program(s): pass\n",
     "full_stream.py": "import os, sys\ndef main(argv):\n    print('stage', *argv, os.getpid(), flush=True)\n    if 'bad' in argv: raise ValueError('no such net')\n",
-    "league_two_pop.py": "TRAIN = None\n",
+    "league_two_pop.py": "TRAIN = None\nPAUSE = 'PAUSE'\n",
     "loop_league.py": ("import os, sys, league_two_pop as L\ndef main(argv=None):\n    a = sys.argv[1:]; print('turn', a, os.environ.get('YOMI_X'), os.getpid(), flush=True); os.environ['YOMI_LEFT'] = '1'\n"
                        "    rc = L.TRAIN('x/full_stream.py', a, 'train.log'); print('stage gave', rc, flush=True)\n    if rc: sys.exit(rc)\n    if 'held' in a: sys.exit(75)\n"),
     "panel.py": "import os\ndef main(): print('panel', os.environ.get('YOMI_LEFT'), os.environ.get('YOMI_X'), os.getpid(), flush=True)\n", "tournament.py": "def main(): sys.exit(1)\n"}
@@ -43,6 +43,22 @@ def test_jobs_stages_and_a_new_process():
         r.fill(r.script); j, _ = give(r, d, "loop_league", "held"); assert j.wait(30) == one_process.HELD; r.proc.wait(20)
         r.fill(r.script); j, _ = give(r, d, "panel"); assert j.wait(30) == 0; r.empty(wait=20); assert not r.alive() and give(r, d, "panel")[0] is None, "told to go"
         r.fill(r.script); j, _ = give(r, d, "panel"); j.wait(30); here = r.proc; r.fill(os.path.join(d, "other.py")); here.wait(20)   # new code: the old one goes
+    finally:
+        os.chdir(old)
+        if r and r.alive(): r.proc.kill(); r.proc.wait()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_it_makes_way_for_a_game_and_never_loses_a_job():
+    if os.name != "nt": return
+    tmp, old = tempfile.mkdtemp(), os.getcwd(); os.chdir(tmp); r = None
+    try:
+        r, d = room(tmp); j, _ = give(r, d, "panel"); assert j.wait(30) == 0
+        open("PAUSE", "w").close(); r.proc.wait(10); assert not r.alive(), "a pause while it is idle: it ends by itself"
+        os.remove("PAUSE"); open(os.path.join(d, "panel.py"), "w").write("import time\ndef main(): time.sleep(4)\n"); r.fill(r.script); j, _ = give(r, d, "panel")
+        r.empty(wait=1); assert r.alive() and j.wait(20) == 0, "a job is never cut off"
+        r.proc.wait(10); r.fill(r.script); j, _ = give(r, d, "panel"); assert j.wait(30) == 0
+        r._tell = lambda job: False; r.empty(wait=1); assert not r.alive(), "one that is idle and does not go is ended"
     finally:
         os.chdir(old)
         if r and r.alive(): r.proc.kill(); r.proc.wait()
