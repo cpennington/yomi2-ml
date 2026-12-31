@@ -2580,6 +2580,11 @@ Before the long job (2 to 3 hours, all loops wait) 24 games with 24 hands each s
 ### Hypothesis for 1238a-puzzle-pilot
 It ends without an error, with fewer than 1 in 10 games failed, and the median position keeps at least 40 of the 200 shuffles' worth of weight. Too few games to say whether weighing beats counting.
 If the median is below 40, the long job gets more shuffles; with failed games it waits until they are explained.
+Result (2026-12-30): it ran through, no game failed. The weighed hands beat counting cards clearly, 0.1545 against 0.2047 in squared error, better by 0.055 (se 0.015) a game. The median position keeps 33 of 200 shuffles, below the 40. No puzzle came out: 36 of 48 seats fell to things known before the table is played (character, storm, too few likely hands).
+
+### Hypothesis for 1239b-puzzle-pilot2
+Branch daily-puzzle-2 (2aa105f): only the 17 characters a puzzle can show; 1,000 shuffles, at least 40 evenly weighed ones left for the opponent; a combat with a storm, too few likely hands or nets far apart is passed over before its table and the game goes on; the answer may be up to 1 point behind another card in a single net's or judge's reading, but still leads by 2 points on average.
+Prediction (from the branch): 10 to 25 puzzles from 100 tables, and the weighed hands again beat counting by at least two standard errors. Below 5 a longer run is not worth its time as it stands.
 
 Also: without the Hard AI port (a game version the patches do not know) the headless tool had not compiled since the compact engine's trace compares Hard's choices; NoPort.cs now has the missing method.
 
