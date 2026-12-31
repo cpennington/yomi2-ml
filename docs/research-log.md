@@ -3097,3 +3097,11 @@ Valid: the compact engine 913cf72 played the trial's games and the check found n
 Cost: the hub's processor time is 10.5 s an iteration against 9.1, about 5.0 busy cores instead of 3.9 (8 threads: 11.4 s, 5.2 cores).
 Graphics cores: 592 batches of 446 rows take 0.88 s alone and 1.63 s beside the update, but the update then takes 2.13 s, no less than the best iteration. The rule asks for 10 % less, so the games' networks stay on the processor.
 Decision: 6 threads for new exploiter jobs on the Mac, once merged.
+
+## 2026-12-31: the compact engine stopped on the desktop: the Hard AI's choice under Mistress's Command (engine e8647a1)
+Tags: compact engine b34114e to e8647a1; islands U, W, X from their next stage; hub stays 324c6f7
+
+At 13:40:53 EST, in U r87's main, the check found a difference (seed 1200072, Hard AI against the net, Persephone against Quince, both Orange: "decision 85: other inputs") and gave all games to the worker processes. Cost: 1.71 s an iteration in U r87's main against 1.11 in r85 and r86. The games themselves were right.
+It repeats on the desktop, so it is not the Mac's NaN. Cause (speed thread): with Mistress's Command Persephone's player picks the other one's opener, and the Hard AI tries those combats out. The compact engine left out Quince's choice of a card's bottom half there, and in seat 1 it asked the wrong side's character for rules that depend on it (the old engine swaps the cards but not the players).
+How often: 26 of about 362,000 Hard AI choices in Persephone's games with DeGrey, Quince and Bigby. Only the Hard AI's own moves in such games were touched, not the rules or the nets' inputs, so earlier results stand.
+Checked: the live game is the same in all 97 decisions, the 1,210 recorded games are the same (both also run by me); the speed thread's 1.6 million further choices with Persephone show no difference. e8647a1 is live from the next stage on; b34114e and its .off file stay as evidence. The Mac gets the same version.
