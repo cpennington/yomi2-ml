@@ -21,6 +21,7 @@ sealed class HandWeights
     readonly List<CardInstance> known = new(), slots = new();   // the hand cards the other player knows; the unplaced cards, those in the hand first
     readonly List<CardInstance> bottom = new();   // cards at the bottom of the deck that both players know, the lowest first
     readonly bool stance; readonly Dictionary<string, CardInstance> human = new();   // the hidden hand is the one a stance sets aside; Midori's human cards by RankSuit
+    readonly int under;   // cards at the bottom of the human deck that both players know
     readonly CardInstance[][] shuffles; readonly double[] weight;   // [candidate][slot]; weights add up to 1
     public int Used { get; }        // past choices looked at
     public double Effective => 1 / weight.Sum(w => w * w);   // how many evenly weighed candidates these are worth
@@ -37,10 +38,12 @@ sealed class HandWeights
         this.g = g; this.owner = owner; this.rng = rng; var p = g.players[owner];
         stance = Stance(p); var seen = stance ? Listed(p, "BK") : p.revealedHandCards.Select(Id).ToList();
         foreach (var c in stance ? p.RiverStanceCards.Where(c => !StanceCard(c)) : p.Hand) if (seen.Remove(stance ? c.RankSuit() : Id(c))) known.Add(c); else slots.Add(c);
-        foreach (var x in past.Where(x => x.Phase == YPhase_Injunction.Id_() && x.Actor != owner && x.State.players[owner].reshuffledDeckTimes == p.reshuffledDeckTimes).Reverse())   // the last one is the lowest
-            if (bottom.Count < p.Deck.Count && x.Move == "click " + p.Deck[bottom.Count].RankSuit()) bottom.Add(p.Deck[bottom.Count]);
+        bottom.AddRange(p.Deck.Take(Under(past, p, p.Deck.Select(c => c.RankSuit()).ToList())));
         if (p.character == YCharacter.DragonMidori)
-            foreach (var q in past.Select(x => x.State.players[owner]).Where(q => q.character != p.character)) foreach (var c in q.Hand.Concat(q.Deck).Concat(q.Discard)) human[c.RankSuit()] = c;
+        {
+            var before = past.Select(x => x.State.players[owner]).Where(q => q.character != p.character).ToList(); foreach (var q in before) foreach (var c in q.Hand.Concat(q.Deck).Concat(q.Discard)) human[c.RankSuit()] = c;
+            if (before.Count > 0) under = Under(past, before[^1], Listed(p, "HD"));
+        }
         hidden = slots.Count; slots.AddRange(p.Deck.Skip(bottom.Count));
         shuffles = Enumerable.Range(0, candidates).Select(_ => Shuffled(slots)).ToArray();
         var log = new double[candidates]; var place = slots.Select((c, i) => (c, i)).ToDictionary(x => Id(x.c), x => x.i);
@@ -61,6 +64,18 @@ sealed class HandWeights
             }
         }
         double top = log.Max(); weight = log.Select(l => Math.Exp(l - top)).ToArray(); double sum = weight.Sum(); for (int k = 0; k < candidates; k++) weight[k] /= sum;
+    }
+
+    /// <summary>How many cards at the bottom of a deck (listed from there) the other player put there by injunction, since the last reshuffle and in the same form: dragon and human cards share names.</summary>
+    int Under(List<Past> past, YPlayer form, List<string> deck)
+    {
+        int n = 0;
+        foreach (var x in past.Where(x => x.Phase == YPhase_Injunction.Id_() && x.Actor != owner).Reverse())   // the last one is the lowest
+        {
+            var q = x.State.players[owner];
+            if (q.character == form.character && q.reshuffledDeckTimes == form.reshuffledDeckTimes && n < deck.Count && x.Move == "click " + deck[n]) n++;
+        }
+        return n;
     }
 
     bool Counts(Past x, Dictionary<string, int> place)
@@ -91,9 +106,9 @@ sealed class HandWeights
             p.Deck.Clear(); p.Deck.AddRange(bottom); p.Deck.AddRange(Shuffled(shuffles[x].Skip(hidden)));
             if (human.Count > 0)
             {
-                var held = Listed(p, "HH"); var shown = Listed(p, "HK").Where(held.Remove).ToList(); var rest = held.Concat(Listed(p, "HD")).ToArray();
+                var held = Listed(p, "HH"); var shown = Listed(p, "HK").Where(held.Remove).ToList(); var deck = Listed(p, "HD"); var rest = held.Concat(deck.Skip(under)).ToArray();
                 for (int i = rest.Length - 1; i > 0; i--) { int j = rng.Next(i + 1); (rest[i], rest[j]) = (rest[j], rest[i]); }
-                List(p, "HH", shown.Concat(rest.Take(held.Count))); List(p, "HD", rest.Skip(held.Count));
+                List(p, "HH", shown.Concat(rest.Take(held.Count))); List(p, "HD", deck.Take(under).Concat(rest.Skip(held.Count)));
             }
             c.UpdateCachedLegalCards(); return c;
         }).ToArray();
@@ -137,7 +152,7 @@ sealed class HandWeights
     {
         var kinds = new SortedDictionary<string, string>(StringComparer.Ordinal);
         string Key(CardInstance c) { if (c == null) return null; string k = CardNames.Key(c.data); int n = Kind(c.data); kinds[k] = n < 0 ? "ability" : Kinds[n]; return k; }
-        string Shown(LogEvent e, int o) { string k = Key(e.cards[o]); return k != null && e.switchedToBottomMove is { } side && side[o] ? k.Replace("/Special_", "/Quince_Special_") : k; }   // Quince's other side
+        string Shown(LogEvent e, int o) { string k = Key(e.cards[o]); return k != null && e.switchedToBottomMove is { } side && side[o] ? k.Replace("/Special_", "/Quince_Special_") + "_Bottom" : k; }   // Quince's other side
         string[] Keys(IEnumerable<CardInstance> cs) => cs.Select(Key).ToArray();
         var seats = new[] { mover, 1 - mover }.Select((o, s) =>
         {
