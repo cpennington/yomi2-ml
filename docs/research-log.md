@@ -2920,3 +2920,14 @@ The hub's wait a batch beside the update fell from 1.28 to 0.82 ms on the main (
 KL, entropy and decisions within the bounds for both. (up had one main arm with KL 0.0178, outside them; it is not used.)
 Decision: `direct UWX` in data/full/SPEED, from the next stage of each island. Hub 324c6f7 published for it (data/engine/current.txt; before: a9e91bf). Its rules engine is unchanged since a9e91bf, so the compact engine b34114e stays, and the published hub's logs of four seeds are the same as before. The Mac keeps its package.
 Details: docs/results/2026-12-31-batches-moved-by-kernels.md.
+
+## 2026-12-31: whether the games should still go first on the GPU (job 1296a-hub-normal)
+Tags: YOMI_HUB_STREAM_PRIORITY (in the hub since 2026-12-27; `top` with the in-process hub); no code change
+
+Since `direct` the trainer no longer waits for games: they are done after 0.75 s of a main's 1.1 s update (exploiter 0.41 of 0.84), so the update sets the iteration. The hub's kernels still go ahead of the update's, from the time when the games were the longer half.
+What the update loses beside the games, 0.28 s on the main (1.05 against 0.775 alone) and 0.19 on the exploiter, is about what the games' batches need of the GPU by themselves (0.34 and 0.20 s). So most of it is work that has to be done, and only what the interruptions add can be saved.
+
+### Hypothesis for 1296a-hub-normal
+Copies of U round 81's main and W round 38's fourth league exploiter with the published hub 324c6f7 and all live switches, 50 iterations an arm: top, normal, normal, top each.
+Prediction: with normal priority the games take 0.1 to 0.2 s longer, still inside the update, and the iteration gets 0 to 3 % shorter.
+Rule: normal goes live for all if both its arms beat both top arms for one kind and the other kind is not more than 0.5 % slower, with KL and entropy within the spread of top or 3 % of it, decisions within 2 % and no error. The games are the same.
