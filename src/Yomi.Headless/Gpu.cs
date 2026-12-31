@@ -588,6 +588,9 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         return (float*)hOut;
     }
 
+    /// <summary>Set for a traced batch (HubTrace): called after each piece of work of a pass is queued, with its name.</summary>
+    public Action<string> Mark;
+
     /// <summary>Send this net's work (and its ensemble members') to stream s with cuBLAS handle b from now on.</summary>
     public void Use(IntPtr s, IntPtr b)
     {
@@ -605,10 +608,10 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         Cuda.Memset(dX, 4L * n * nf, stream);
         IntPtr a0 = rowptr, a1 = block, a2 = idx, a3 = dX; int a4 = n, a5 = nf, a6 = limit;
         Cuda.Launch(fGather, (uint)n, 64, stream, (IntPtr)(&a0), (IntPtr)(&a1), (IntPtr)(&a2), (IntPtr)(&a3), (IntPtr)(&a4),
-                    (IntPtr)(&a5), (IntPtr)(&a6));
+                    (IntPtr)(&a5), (IntPtr)(&a6)); Mark?.Invoke("gather");
         IntPtr x = Body(n);
-        Cuda.Linear(blas, x, head, dOut, n, hidden, na + 1);
-        BiasAct(dOut, headB, n, na + 1, 0);
+        Cuda.Linear(blas, x, head, dOut, n, hidden, na + 1); Mark?.Invoke("head");
+        BiasAct(dOut, headB, n, na + 1, 0); Mark?.Invoke("head bias");
         ActHead(x, n);
         if (Extra != null)
         {
@@ -631,7 +634,7 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
         IntPtr x = dX; IntPtr y = dH0; int i = 0;
         foreach (var (w, b, inF, outF) in layers)
         {
-            Cuda.Linear(blas, x, w, y, n, inF, outF);
+            Cuda.Linear(blas, x, w, y, n, inF, outF); Mark?.Invoke(i == 0 ? "layer 0" : "layers 1, 2");
             if (adS > 0 && i >= adFirst && i - adFirst < ad.Count)
             {
                 var (aw, bw, bt) = ad[i - adFirst];
@@ -650,7 +653,9 @@ extern ""C"" __global__ void bias_ln_relu(float* y, const float* b, const float*
                 Cuda.Linear(blas, dZ, bw, y, n, adS, outF, accumulate: true);
             }
             adDone:
+            if (Mark != null && adS > 0 && i >= adFirst) Mark("adapters");
             if (lns.Count > 0) BiasLn(y, b, lns[i].g, lns[i].b, n, outF); else BiasAct(y, b, n, outF, 1);
+            Mark?.Invoke("norm");
             x = y; y = y == dH0 ? dH1 : dH0; i++;
         }
         return x;

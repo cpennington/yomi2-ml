@@ -1098,7 +1098,8 @@ public static unsafe partial class SelfPlayHub
                 if (s.Timed) Cuda.EventRecord(s.T1, stream);
                 tUp += sw.Elapsed.TotalSeconds;
                 if (nLanes > 1) Cuda.EventRecord(laneFork, stream);
-                bool[] laneUsed = new bool[nLanes];
+                bool[] laneUsed = new bool[nLanes]; bool traced = s.Timed && HubTrace.On;
+                if (traced) HubTrace.Begin(s.T1);
                 for (int ni = 0; ni < nn; ni++)   // all nets' passes and draws, then one wait
                 {
                     int n = rowsOf[ni].Count; if (n == 0) continue;
@@ -1109,7 +1110,13 @@ public static unsafe partial class SelfPlayHub
                         if (!laneUsed[lane]) { Cuda.StreamWaitEvent(ls, laneFork); laneUsed[lane] = true; }
                         net.Use(ls, laneBlas[lane]);
                     }
-                    if (useGraphs)
+                    if (traced)   // kernel by kernel, at the row count its graph would have
+                    {
+                        int b = Bucket(n, Math.Min(net.MaxRows, hb.CapRows)); string who = ni == 0 ? "learner" : "opponent";
+                        HubTrace.Mark(ls, lane, who, "start"); net.Mark = what => HubTrace.Mark(ls, lane, who, what);
+                        hb.Sample(net.EnqueueGather(b, hb.DRow, hb.DIn, hb.DIdx(ni), lim), b, ni, greedy, ls); net.Mark("draw"); net.Mark = null;
+                    }
+                    else if (useGraphs)
                     {
                         int b = Bucket(n, Math.Min(net.MaxRows, hb.CapRows));
                         var key = (hb, net, ni, b, lim, greedy, nLanes);
@@ -1151,6 +1158,7 @@ public static unsafe partial class SelfPlayHub
                 {
                     gWall += (Stopwatch.GetTimestamp() - tSubmit) / (double)Stopwatch.Frequency;
                     gIn += Cuda.TimedMs(s.T0, s.T1) / 1000.0; gRun += Cuda.TimedMs(s.T1, s.T2) / 1000.0; nTimed++;
+                    if (HubTrace.On && total > 0) HubTrace.End(s.T2, nn, rowsOf[0].Count, total);
                 }
                 Finish(s);
                 tPost += sw.Elapsed.TotalSeconds; tCpu += sw.Elapsed.TotalSeconds;
@@ -1167,7 +1175,7 @@ public static unsafe partial class SelfPlayHub
         int pool;
         lock (remoteIdle) { remoteIdle.AddRange(parked.Where(w => w.Remote && !w.Dead)); pool = remoteIdle.Count; }
         if (allJobs.Any(j => !j.Done)) throw new InvalidOperationException($"{allJobs.Count(j => !j.Done)} jobs not played");
-        double tLoopEnd = t0.Elapsed.TotalSeconds;
+        double tLoopEnd = t0.Elapsed.TotalSeconds; if (HubTrace.On) HubTrace.Write(record);
         int nrows = rows.Key.Count;
         string shmName = null; long shmBytes = 0;
         if (record)
