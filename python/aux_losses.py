@@ -33,6 +33,11 @@ class BeliefAux:
     def prepare(self, x):
         self.rows, self.hidden, self.unseen = self.targets(x)
 
+    def reads(self):
+        """The ranges of columns targets() reads."""
+        o = self.oracle_from
+        return [(c, c + 1) for c in self.cols] + [(o, o + NR), (o + NR, o + 2 * NR), (OPP_REVEALED, OPP_REVEALED + NR), (OFF_UNSEEN + NR, OFF_UNSEEN + 2 * NR)]
+
     def targets(self, x):
         """(whether there is a hand to guess, the hidden cards, the unseen cards) of each row of x."""
         o = self.oracle_from

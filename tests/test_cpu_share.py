@@ -73,7 +73,7 @@ def test_each_part_has_its_own_switch(tmp_path):
     old = S.F; S.F = str(tmp_path); on = lambda I, n, **k: {x for x in names if x in S.Supervisor.rules_env(I, n=n, **k)}
     try:
         assert on("U", 40) == set()
-        (tmp_path / "SPEED").write_text("sooner UWX\nonce UWX\n\npriority UW\ncores U 40\nbehind U\nengine U\ngraph U\nlive U\nahead U\noneload U\nunknown U\nonce\n")
+        (tmp_path / "SPEED").write_text("sooner UWX\nonce UWX\n\npriority UW\ncores U 40\nbehind U\nengine U\ngraph U\nlive U\nahead U\noneload U\nonepass U\nsteps U\nunknown U\nonce\n")
         assert on("U", 40) == set(names) and on("U", 41) == set(names) - {"YOMI_WORKER_CORES"}
         assert on("X", 4) == {"YOMI_START_SOONER", "YOMI_UPDATE_ONCE"} and on("V", 6) == set() and on("U", 40, panel=True) == set()
     finally:

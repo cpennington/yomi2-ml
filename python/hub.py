@@ -285,29 +285,33 @@ def densify(fs, i, nf):
     return x
 
 
-def live_columns(fs, nf, first, hide):
-    """The columns below hide, and those from hide on, that are not zero in every row of the sparse rows fs; the first ones always count. Two sorted index tensors."""
+def live_columns(fs, nf, first, hide, used=None):
+    """The columns below hide, and those from hide on, that are not zero in every row of the sparse rows fs; the first ones always count. Two sorted index tensors.
+    used: one_pass.used_columns(fs, nf), if known."""
     import torch
-    used = torch.zeros(nf, dtype=torch.bool, device=fs[1].device); used[:first] = True
-    for c in fs[1].split(1 << 22):   # in parts: an index takes 8 bytes a value
-        used[c.long()] = True
+    if used is None:
+        used = torch.zeros(nf, dtype=torch.bool, device=fs[1].device)
+        for c in fs[1].split(1 << 22):   # in parts: an index takes 8 bytes a value
+            used[c.long()] = True
+    used = used.clone(); used[:first] = True
     live = used.nonzero().squeeze(1)
     return live[live < hide], live[live >= hide]
 
 
-def densify_into(fs, i, x, hide=0, place=None):
-    """densify(fs, i, x's width) into x; the columns from hide on stay zero (0: none). place: where each column goes in x instead of its own number."""
+def densify_into(fs, i, x, hide=0, place=None, tot=None):
+    """densify(fs, i, x's width) into x, in x's precision; the columns from hide on stay zero (0: none). place: where each column goes in x instead of its own number. tot: how many values
+    these rows have, if known (otherwise it is asked, which waits for the GPU)."""
     import torch
     rowptr, col, val = fs
     start = rowptr[i]; cnt = rowptr[i + 1] - start
-    tot = int(cnt.sum())
+    tot = int(cnt.sum()) if tot is None else tot
     x.zero_()
     if tot:
         r = torch.repeat_interleave(torch.arange(len(i), device=val.device), cnt, output_size=tot)
         first = torch.cumsum(cnt, 0) - cnt
         src = torch.arange(tot, device=val.device) - first[r] + start[r]
         c = col[src].long()
-        x[r, c if place is None else place[c]] = val[src].float()
+        x[r, c if place is None else place[c]] = val[src].to(x.dtype)
         if hide:
             x[:, hide:] = 0
 
