@@ -59,6 +59,7 @@ extern ""C"" __global__ void sample(const float* out, int na, int n, const int* 
     }
     if (lane == 0) { pick[g] = pk; lp[g] = logp; v[g] = tanhf(lg[na]); }
 }
+extern ""C"" __global__ void stamp(int* flag, int value) { *(volatile int*)flag = value; }
 extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask, int na, int mb, int n, unsigned char* bits) {
     int t = blockIdx.x * blockDim.x + threadIdx.x; if (t >= n * mb) return;
     int j = t / mb, bi = t % mb; const unsigned char* m = mask + (long long)idx[j] * na;
@@ -66,7 +67,7 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     for (int bit = 0; bit < 8; bit++) { int a = bi * 8 + bit; if (a < na && m[a] != 0) b |= (unsigned char)(0x80 >> bit); }
     bits[t] = b;
 }";
-    static IntPtr fSample, fPack;
+    static IntPtr fSample, fPack, fStamp;
     readonly IntPtr stream; readonly int na, mb;
     int capRows, capNets; long capIn, capOut;
     /// <summary>Changes whenever a device buffer moves (recorded graphs hold their addresses).</summary>
@@ -98,7 +99,7 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
         if (fSample == IntPtr.Zero)
         {
             var mod = Cuda.Module(Src, arch);
-            fSample = Cuda.Function(mod, "sample"); fPack = Cuda.Function(mod, "packbits");
+            fSample = Cuda.Function(mod, "sample"); fPack = Cuda.Function(mod, "packbits"); fStamp = Cuda.Function(mod, "stamp");
         }
     }
 
@@ -169,6 +170,30 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
                     (IntPtr)(&a4), (IntPtr)(&a5));
     }
 
+    // YOMI_HUB_FLAG=1 (2026-12-31, speed): the GPU writes a number into pinned host memory when a batch is done, and the hub's thread watches it. Waiting on an event goes through the driver, whose
+    // locks the update's thread holds while it launches its own work. Flags[0]: the end, Flags[16]: the start of a timed batch.
+    public static readonly bool Flagged = Environment.GetEnvironmentVariable("YOMI_HUB_FLAG") == "1";
+    int* flags; int stamps;
+    /// <summary>Queues the write of a new number at place at (0 or 16); returns the number.</summary>
+    public int Stamp(int at)
+    {
+        if (flags == null) { flags = (int*)Cuda.MallocHost(128); new Span<int>(flags, 32).Clear(); }
+        IntPtr a0 = (IntPtr)(flags + at); int a1 = ++stamps;
+        Cuda.Launch(fStamp, 1, 1, stream, (IntPtr)(&a0), (IntPtr)(&a1)); return a1;
+    }
+    /// <summary>Watches place at until the number is there, for at most ms; the time it was seen (Stopwatch ticks), 0 if it was not.</summary>
+    public long Watch(int at, int value, double ms)
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), end = t0 + (long)(ms / 1000 * System.Diagnostics.Stopwatch.Frequency);
+        while (true)
+        {
+            bool there = Volatile.Read(ref flags[at]) == value; long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (there) return t;
+            if (t > end) return 0;
+            Thread.SpinWait(10);
+        }
+    }
+
     /// <summary>Copy back picks, log-probabilities and values, and the packed masks of bitRows rows.</summary>
     public void Download(int bitRows) => Cuda.D2H((IntPtr)hOut, dOutBlock, Bits - hOut + (long)bitRows * mb, stream);
 
@@ -231,5 +256,6 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     {
         FreeBlock(ref hIn, ref dIn); FreeBlock(ref hOut, ref dOutBlock);
         capRows = capNets = 0; capIn = capOut = 0;
+        if (flags != null) { Cuda.FreeHost((IntPtr)flags); flags = null; }
     }
 }
