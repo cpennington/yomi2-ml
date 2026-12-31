@@ -2346,6 +2346,7 @@ Compared with W's Troq (r30), Onimaru (r32) and Gwen (r34), the runs since the m
 Prediction, over W's next five single-character runs: at least 30 % fewer iterations a character (exploiter and main together, until the exploiter is below half), exploiters that hand over at 0.03 to 0.08 less than the three above (0.782 on average), and W's next yardstick (r40; r25: 0.575) no higher than 0.575.
 Keep and extend to U and X if the first and the last hold. Back to 500 if the yardstick is above 0.585, or if fewer than 15 % of the iterations are saved. In between: one more yardstick.
 Watch: characters closed by short runs that the next ranking finds open again; runs that end below half and call for a new exploiter. Limits: one loop, characters differ, and U and X differ from W in more than this, so they only show the usual course.
+Reading (2026-12-31): the yardstick half holds, W r40 0.558 (r25 0.575), after two characters with short turns (River 1,800 iterations, Quince 2,110). The iterations are judged after five characters. From 2026-12-31 00:25 W also has the recorded update step, the used columns and the rows decoded ahead (data/full/SPEED graph, behind, live, ahead), as U and X; they change nothing that is learned.
 
 ### 2026-12-30, 4:50 PM EST: up to ten short turns instead of four
 Tags: loop_rule.char_rule(); loop_league.py; from W's next single-character run on, U and X unchanged
