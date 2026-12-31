@@ -2822,6 +2822,12 @@ The puzzle tool with 4 threads at the lowest priority, beside copies of W round 
 Prediction: an iteration takes 1 to 4 % longer beside it, the main more than the exploiter, since its games use more of the CPU.
 Rule: compared is the time training loses, the slowdown times the job's length beside training (14 threads times 19 minutes, divided by the cores it gets here), against the 19 minutes it blocks now. If less than a third is lost for both kinds, such jobs may run beside training; the training thread decides how. KL, entropy and decisions are only looked at: the games and the update are the same.
 
+### Result of 1291c-cpu-neighbour (2026-12-31): such jobs may run beside training
+Seconds an iteration, two arms each: exploiter alone 0.929 0.928, beside 1.009 1.007 (+8.5 %); main alone 1.269 1.262, beside 1.372 1.360 (+8.0 %). The puzzle tool got 3.85 cores. KL and entropy as alone.
+The prediction (1 to 4 % longer, the main more than the exploiter) was wrong: twice as much and about the same for both.
+Rule: 14 threads times 19 minutes at 3.85 cores is 69 minutes beside training, which costs it 5.9 minutes (exploiter) or 5.5 (main) against 19 now: 31 and 29 %, under the third the rule asks for, by little. The length is an upper estimate, as 14 threads on 8 cores do less than 14 cores' work.
+Decision (training thread): the next puzzle batch runs beside training, 4 threads at the lowest priority, stopping while data/full/PAUSE exists and not beside a timing job. Nothing changes until there is such a job; the puzzle stock lasts until January 27.
+
 ## 2026-12-31: a main's opponent nets in one pass (job 1292a-nets-together)
 Tags: src/Yomi.Headless/GpuGroup.cs; YOMI_HUB_TOGETHER, YOMI_HUB_BLOCK, `together` in data/full/SPEED, off; needs a hub published from this commit or later, the rules engine stays
 
