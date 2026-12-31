@@ -88,6 +88,12 @@ def _writer():
     return _thread
 
 
+def finish():
+    """Waits until the rows given so far are stored."""
+    global _thread
+    if _thread is not None: _thread.shutdown(wait=True); _thread = None
+
+
 def _write(x, idx, before, stage, step, actor, winner):
     global _calls
     try:

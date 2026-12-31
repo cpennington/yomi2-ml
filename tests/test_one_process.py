@@ -7,7 +7,8 @@ import hub, hub_eval, one_process
 
 STUBS = {
     "torch.py": "class cuda:\n    is_initialized = staticmethod(lambda: False)\n", "numpy.py": "",
-    "hub.py": "KEEP = None\n", "hub_eval.py": "SHARE = None\ndef let_go(): print('hub let go', flush=True)\n",
+    "engine.py": "import os\ndef builds(): return open('published').read() if os.path.exists('published') else ''\n", "dd_live.py": "_live = None\n",
+    "ledger_log.py": "def finish(): print('rows stored', flush=True)\n", "hub.py": "KEEP = None\n", "hub_eval.py": "SHARE = None\ndef let_go(): print('hub let go', flush=True)\n",
     "ddspan.py": "SERVICE = '-'\ndef program(s): pass\n",
     "full_stream.py": "import os, sys\ndef main(argv):\n    print('stage', *argv, os.getpid(), flush=True)\n    if 'bad' in argv: raise ValueError('no such net')\n",
     "league_two_pop.py": "TRAIN = None\nPAUSE = 'PAUSE'\n",
@@ -38,8 +39,12 @@ def test_jobs_stages_and_a_new_process():
         j, _ = give(r, d, "loop_league", "two", YOMI_X="1"); assert j.wait(30) == 0 and r.alive() and "two" in open("train.log").read() and len(open(log).read().split("turn")) == 3, "logs are appended to"
         assert give(r, d, "elite")[0] is None and r.hand_over([sys.executable, os.path.join(tmp, "panel.py")], dict(os.environ), "x")is None, "no program of its, or another folder's code"
         j, _ = give(r, d, "loop_league", "three", YOMI_X="other"); assert j.wait(30) == 0 and "stage gave None" in open(log).read(), "other settings: not in this process"
-        r.proc.wait(20); assert not r.alive(), "and a new process takes over"
-        r.fill(r.script); j, _ = give(r, d, "loop_league", "bad"); assert j.wait(30) == 1 and "no such net" in open("train.log").read(); r.proc.wait(20)
+        r.proc.wait(20); assert not r.alive() and "rows stored" in open(os.path.join(r.folder, "log.txt")).read(), "and a new process takes over"
+        r.fill(r.script); j, _ = give(r, d, "loop_league", "four"); assert j.wait(30) == 0 and r.alive()
+        open("published", "w").write("new"); j, _ = give(r, d, "loop_league", "five"); assert j.wait(30) == 0 and "five" not in open("train.log").read(), "a new hub or engine: not by the hub in this process"
+        r.proc.wait(20); r.fill(r.script); j, _ = give(r, d, "loop_league", "six"); assert j.wait(30) == 0 and r.alive() and "six" in open("train.log").read(); r.empty(wait=20)
+        r.fill(r.script)
+        j, _ = give(r, d, "loop_league", "bad"); assert j.wait(30) == 1 and "no such net" in open("train.log").read(); r.proc.wait(20)
         r.fill(r.script); j, _ = give(r, d, "loop_league", "held"); assert j.wait(30) == one_process.HELD; r.proc.wait(20)
         r.fill(r.script); j, _ = give(r, d, "panel"); assert j.wait(30) == 0; r.empty(wait=20); assert not r.alive() and give(r, d, "panel")[0] is None, "told to go"
         r.fill(r.script); j, _ = give(r, d, "panel"); j.wait(30); here = r.proc; r.fill(os.path.join(d, "other.py")); here.wait(20)   # new code: the old one goes
@@ -92,6 +97,22 @@ def test_the_scores_share_a_hub_only_with_the_same_settings():
         hub_eval.SHARE = None; d = hub_eval.HubEval(exe="x"); d.close(); assert d.hub.closed, "without it as before"
     finally:
         hub_eval.Hub, hub_eval.SHARE = old[:2]; os.environ.clear(); os.environ.update(old[2])
+
+
+def test_a_new_hub_or_engine_reaches_the_scores():
+    import engine
+    old = hub_eval.Hub, hub_eval.SHARE, dict(os.environ), engine.ROOT, engine.ENGINE_FILE; tmp = tempfile.mkdtemp(); e = os.path.join(tmp, "data", "engine"); os.makedirs(e)
+    hub_eval.Hub, hub_eval.SHARE, FakeHub.opened, engine.ROOT, engine.ENGINE_FILE = FakeHub, {}, [], tmp, os.path.join(e, "current.txt")
+    try:
+        os.environ.pop("YOMI_ENGINE_DLL", None); os.environ["YOMI_EXE"] = "auto"
+        write = lambda f, t: open(os.path.join(e, f), "w").write(t); exes = [os.path.join(tmp, x) for x in ("a.exe", "b.exe")]
+        for x in exes: open(x, "w").close()
+        write("current.txt", exes[0]); write("yomi2_engine.txt", "one.dll"); a = hub_eval.HubEval(); assert hub_eval.HubEval().hub is a.hub and engine.builds() == (exes[0], "one.dll")
+        write("yomi2_engine.txt", "two.dll"); b = hub_eval.HubEval(); assert b.hub is not a.hub and a.hub.closed
+        write("current.txt", exes[1]); c = hub_eval.HubEval(); assert c.hub is not b.hub and b.hub.closed and hub_eval.HubEval().hub is c.hub
+        hub_eval.let_go()
+    finally:
+        hub_eval.Hub, hub_eval.SHARE = old[:2]; os.environ.clear(); os.environ.update(old[2]); engine.ROOT, engine.ENGINE_FILE = old[3:]; shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_the_kept_hub_goes_on_counting_the_nets():

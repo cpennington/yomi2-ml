@@ -8,7 +8,7 @@ caller then starts the command as a process of its own, as without the switch da
   - a job that fails ends this process, so the retry has a new one; so does growing past MEMORY or LIMIT jobs;
   - a pause (data/full/PAUSE): it ends by itself within a second when it is idle, and a turn that has not begun training ends and is run again afterwards;
   - new pinned code and a queue job: the supervisor tells it to quit and waits; one that is idle and still there after that time is ended by force (Room.empty). It holds about 4 GB of GPU memory;
-  - a stage whose settings differ from those the hub in this process was started with trains in a process of its own (the hub reads its settings once)."""
+  - a stage whose settings, or published hub or engine, differ from those the hub in this process was started with trains in a process of its own (the hub reads its settings once)."""
 import contextlib, gc, json, os, shutil, subprocess, sys, time, traceback
 
 import standby
@@ -159,8 +159,8 @@ class Stages:
     def __init__(self): self.first, self.stale = None, False   # the first stage's settings; stale: they have changed, so a new process should take over
 
     def __call__(self, script, args, log):
-        import hub, hub_eval
-        mine = settings(os.environ)
+        import engine, hub, hub_eval
+        mine = settings(os.environ), engine.builds()   # a newly published hub or engine too: the one in this process would go on with the old
         if self.first is None: self.first = mine
         if mine != self.first or os.path.basename(script) != "full_stream.py": self.stale = True; return None
         import full_stream
@@ -223,5 +223,12 @@ def main(folder):
         if last: return
 
 
+def last_words():
+    """What other threads still have to store or send, which a program's normal end would wait for."""
+    import dd_live, ledger_log
+    ledger_log.finish()
+    if dd_live._live is not None: dd_live._live.drain()
+
+
 if __name__ == "__main__":
-    main(sys.argv[1]); sys.stdout.flush(); os._exit(0)   # not through the interpreter's end: the hub's threads and CUDA are still there
+    main(sys.argv[1]); last_words(); sys.stdout.flush(); os._exit(0)   # not through the interpreter's end: the hub's threads and CUDA are still there

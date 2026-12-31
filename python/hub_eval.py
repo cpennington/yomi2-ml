@@ -111,7 +111,7 @@ class HubEval:
         self.public = public_inputs() if os.environ.get("YOMI_EVAL_ENGINE") == "1" else 0   # 0: this process's own encoder
         self.shared = SHARE is not None
         with compact_engine(self.public):
-            key = (exe or engine.exe_path(), sorted((k, v) for k, v in os.environ.items() if k.startswith(("YOMI_", "HUB_", "DD_")) and k != "YOMI_EVAL_ENGINE")) if self.shared else None   # all a hub reads when it starts
+            key = (exe, engine.builds(), sorted((k, v) for k, v in os.environ.items() if k.startswith(("YOMI_", "HUB_", "DD_")) and k != "YOMI_EVAL_ENGINE")) if self.shared else None   # all a hub reads when it starts
             if self.shared and SHARE.get("key") != key:
                 let_go(); d = tempfile.mkdtemp(prefix="yomi-eval-"); SHARE.update(key=key, dir=d, files={}, hub=Hub(workdir=d, exe=exe))
             self.dir = SHARE["dir"] if self.shared else tempfile.mkdtemp(prefix="yomi-eval-")
