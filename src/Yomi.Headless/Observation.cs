@@ -48,14 +48,14 @@ public static class Observation
             ["knockedDown"] = p.isKnockedDown,
             ["usedGemStorm"] = p.usedGemStorm,
             ["reshuffles"] = p.reshuffledDeckTimes,
-            ["effects"] = p.effects.Where(e => !e.StartsWith("AI")).ToList(),
+            ["effects"] = p.effects.Where(e => !e.StartsWith("AI")).Select(e => full && !e.StartsWith("HD") ? e : FullEncoder.Tag(e)).ToList(),   // Dragon Midori's kept hand (HH) and deck in its order (HD)
             ["handCount"] = p.Hand.Count,
             ["deckCount"] = p.Deck.Count,
             ["discard"] = Cards(p.Discard),
             ["ongoing"] = Cards(p.Ongoing),
             ["destroyed"] = Cards(p.DestroyedCards),
             ["items"] = Cards(p.ItemCards),
-            ["riverStance"] = Cards(p.RiverStanceCards),
+            ["riverStance"] = Cards(full ? p.RiverStanceCards : StanceSeen(p)),
         };
         if (full)
         {
@@ -74,6 +74,13 @@ public static class Observation
             v["combatEffects"] = tableHidden ? new List<string>() : p.combatEffects.ToList();
         }
         return v;
+    }
+
+    /// <summary>What the opponent may see of River's stance zone: the stance cards and the hand cards shown before the stance (the effect BK), not the rest of the hand set aside there.</summary>
+    static IEnumerable<CardInstance> StanceSeen(YPlayer p)
+    {
+        string shown = p.effects.FirstOrDefault(e => e.StartsWith("BK")) ?? "BK"; var known = Enumerable.Range(1, shown.Length / 2 - 1).Select(i => shown.Substring(2 * i, 2)).ToHashSet();
+        return p.RiverStanceCards.Where(c => c.data.rank.IsRiverStanceCard() || known.Contains(c.RankSuit())).OrderBy(c => c.RankSuit(), StringComparer.Ordinal);
     }
 
     /// <summary>Card as "RankSuit:Owner-Rank", e.g. "A1:Grave-Normal_A". RankSuit is what moves refer to.</summary>

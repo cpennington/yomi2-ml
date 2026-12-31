@@ -55,6 +55,7 @@ Hidden from `me`:
 - both decks' order (counts only);
 - the opponent's table while `IsOppTableFaceDown()`;
 - the opponent's Shenanigans cards;
+- River's hand while a stance has set it aside, but for the cards shown before; the hand and deck Dragon Midori keeps in effects (since 2026-12-31; `leakcheck` tests this and the nets' input);
 - every `AI*` effect, which are the built-in AI's private plans (e.g. `AIO` = planned opener).
 
 While the opponent's table is face down, their combat effects are hidden as well. This is a

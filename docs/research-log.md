@@ -2701,6 +2701,7 @@ Checked on the real engine with U r79's package: the hidden hand was redrawn fro
 U r79 on both sides, River in seat 1, all 22 characters in seat 0, three arms on the same deals: seat 0 with its input as it is, with the mean over 16 redraws of the hidden hand in its place (what counting would tell), and with one redraw (a wrong hand).
 Prediction: the look is worth less than 1 point of win rate against the mean, so U r79's numbers against River stand as they are within their noise. One wrong hand costs more than the mean. Refuted if the true hand is worth 1 point or more by at least two standard errors.
 Limit: this is what U r79 has learned to do with it. An exploiter against River may use it more.
+Result (2026-12-31, [note](results/2026-12-31-hidden-cards-in-the-input.md)): held. 10,919 deals: 0.5628 with the real hand, 0.5620 with the mean, 0.5609 with a wrong hand; real minus mean +0.0008 (se 0.0064), and one wrong hand costs no more (+0.0019, se 0.0064), against the prediction.
 
 ## 2026-12-31: the input no longer tells hidden cards, and a check for all of them (leakcheck)
 Tags: src/Yomi.Headless/FullEncoder.cs SetAside, Tag; src/Yomi.Headless/LeakCheck.cs, HiddenCards.Redraw; scripts/check.sh; live only with a new hub and a new compact engine together (not yet)

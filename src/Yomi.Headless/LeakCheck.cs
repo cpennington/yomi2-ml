@@ -25,6 +25,8 @@ public static class LeakCheck
                 enc.Encode(g, me, d, a); var r = HiddenCards.Redraw(g, me, dice, out bool changed); enc.Encode(r, me, d, b); redraws++; if (changed) changedDeals++;
                 string state = opp.character + (opp.effects.Contains("FS") ? " in Finesse" : opp.effects.Contains("HS") ? " in Hyper Finesse" : "");
                 states[state] = states.GetValueOrDefault(state) + 1;
+                if (See(g) != See(r)) { string k = $"cards dealt again: {state}, Observation.For"; var old = leaks.GetValueOrDefault(k, (0, $"first in game {gi} move {i}, {d.Phase}")); leaks[k] = (old.Item1 + 1, old.Item2); failed++; }
+                string See(YRulesGame q) { var v = Observation.For(q, me); v.Remove("legal"); return System.Text.Json.JsonSerializer.Serialize(v); }
                 Compare("cards dealt again", state, d.Phase, gi, i);
                 if (d.Phase == OpenerSearch.FirstOpener)
                 {
