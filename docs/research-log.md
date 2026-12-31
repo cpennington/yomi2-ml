@@ -3124,3 +3124,7 @@ Expected: a real but small loss, 0.004 to 0.010 against the twelve outsiders, an
 Real: the outsiders' mean falls by more than two standard errors, or the early rounds win head to head by more than two. Not real: both within 0.004 of no change. If only the sealed nets show it, it is about those eight nets.
 Without River and Midori on either side as a check on the hidden cards.
 Limits: rounds next to each other share most of their weights, so seven rounds are fewer than seven independent samples; it says whether, not why. What the 30 % share costs is 1297a's question.
+
+### Result for 1301a-u-strength (2026-12-31)
+Real by the rule set beforehand, and small: against the twelve outsiders 0.6608 to 0.6546 (-0.0062, se 0.0012; -0.0052 without River and Midori), all twelve down. Sealed nets, plain mean, -0.0077. Hard AI +0.003.
+The head-to-head guess was wrong: the late rounds win 0.530 (se 0.003), all 49 pairs. They have the early rounds in their pool, so this is not proof of more strength. Cause not shown; 1297a would test the share. Details: docs/results/2026-12-31-u-strength.md.
