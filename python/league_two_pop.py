@@ -30,6 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TRAINER = os.path.join(HERE, os.environ.get("LEAGUE_TRAINER", "full_stream.py"))   # play and update overlapped, games on the GPU hub
 ROOT = os.environ.get("YOMI_ROOT") or os.path.dirname(HERE)   # the repo (the pinned code copy lives elsewhere)
 TRAINER_EXTRA = ["--hub"]   # passed to every trainer run
+TRAIN = None   # (script, arguments, log) -> the exit code of a stage trained in this process, or None if it needs one of its own (one_process.py sets it)
 PAUSE = os.path.join(ROOT, "data", "full", "PAUSE")
 
 
@@ -40,11 +41,15 @@ def run(args, out):
         print(f"{out}: already trained, reusing it", flush=True)
         return
     if os.path.exists(PAUSE):
+        if TRAIN:
+            print("training is paused: this turn runs again afterwards", flush=True); sys.exit(75)   # one_process.HELD: its process ends, and with it what it holds on the GPU
         print("holding while data/full/PAUSE exists", flush=True)
         while os.path.exists(PAUSE):
             time.sleep(15)
     os.makedirs(out, exist_ok=True)
-    cmd = [PY, TRAINER, *args, *TRAINER_EXTRA, "--out", out]; rc = standby.run(cmd, log=os.path.join(out, "train.log"))   # by the process that waits with torch loaded, if there is one
+    cmd = [PY, TRAINER, *args, *TRAINER_EXTRA, "--out", out]; log = os.path.join(out, "train.log"); rc = TRAIN(TRAINER, cmd[2:], log) if TRAIN else None
+    if rc is None:
+        rc = standby.run(cmd, log=log)   # by the process that waits with torch loaded, if there is one
     if rc:
         raise subprocess.CalledProcessError(rc, cmd)
     shutil.rmtree(os.path.join(out, "_hub"), ignore_errors=True)   # the hub's converted weights: ~1 GB a stage

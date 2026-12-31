@@ -93,18 +93,32 @@ def compact_engine(on):
                 os.environ[k] = v
 
 
+SHARE = None   # one_process.py: a dict, in which the evaluation hub stays open for the next scores with the same settings ("key", "hub", "dir", "files")
+
+
+def let_go():
+    """Closes the hub that is kept open."""
+    import shutil
+    if SHARE:
+        kept = dict(SHARE); SHARE.clear(); kept["hub"].close(); shutil.rmtree(kept["dir"], ignore_errors=True)
+
+
 class HubEval:
     def __init__(self, workers=24, k=64, exe=None):
         # Evaluation hubs take no remote workers (a test hub would grab the league's port; slow remotes only add a
         # tail to short calls). Set YOMI_HUB_LISTEN yourself to let them in.
         os.environ.setdefault("YOMI_HUB_LISTEN", "off")
-        self.dir = tempfile.mkdtemp(prefix="yomi-eval-")
         self.public = public_inputs() if os.environ.get("YOMI_EVAL_ENGINE") == "1" else 0   # 0: this process's own encoder
+        self.shared = SHARE is not None
         with compact_engine(self.public):
-            self.hub = Hub(workdir=self.dir, exe=exe)
+            key = (exe or engine.exe_path(), sorted((k, v) for k, v in os.environ.items() if k.startswith(("YOMI_", "HUB_", "DD_")) and k != "YOMI_EVAL_ENGINE")) if self.shared else None   # all a hub reads when it starts
+            if self.shared and SHARE.get("key") != key:
+                let_go(); d = tempfile.mkdtemp(prefix="yomi-eval-"); SHARE.update(key=key, dir=d, files={}, hub=Hub(workdir=d, exe=exe))
+            self.dir = SHARE["dir"] if self.shared else tempfile.mkdtemp(prefix="yomi-eval-")
+            self.hub = SHARE["hub"] if self.shared else Hub(workdir=self.dir, exe=exe)
         self.F, self.A = self.hub.F, self.hub.A
         self.workers, self.k = workers, k
-        self.files = {}
+        self.files = SHARE["files"] if self.shared else {}
         self.models = []   # nets (path, limit) that stand in for the opponent in the look-ahead planner's copies (YOMI_MAIN_PLANNER=net:...,3,<count>)
         self.model_rows = 0   # decisions they made in the last call
         self.swap = None      # (net, any columns, not, ranges): decisions of `me` that this other net makes (SelfPlayHub.cs "swap", python/swap_test.py)
@@ -114,8 +128,8 @@ class HubEval:
 
     def file(self, net):
         """The hub weights file of a net (path, limit), converted once."""
-        path, limit = net
-        if (path, limit) not in self.files:
+        path, limit = net; st = os.stat(path); key = (path, limit, self.public, st.st_mtime_ns, st.st_size, st.st_ino)   # the file as it is now: a kept hub outlives a new best.pt
+        if key not in self.files:
             import torch
             from nets import load_sd
             sd = load_sd(path, self.public or self.F, "cpu")   # with the compact engine too, a net sees what it sees without: the inputs behind stay zero
@@ -131,8 +145,8 @@ class HubEval:
                 w = sd["body.0.weight"].clone(); w[:, limit:] = 0; sd["body.0.weight"] = w
             out = os.path.join(self.dir, f"net{len(self.files)}.bin")
             save_weights(sd, out)
-            self.files[(path, limit)] = out
-        return self.files[(path, limit)]
+            self.files[key] = out
+        return self.files[key]
 
     def play(self, me, matches, seed=None):
         """Net `me` (path, limit) against each match's opponent, in one hub call. matches: [(opponent, my seat,
@@ -175,6 +189,8 @@ class HubEval:
         return out
 
     def close(self):
+        if self.shared:
+            return   # the next scores use it (let_go)
         self.hub.close()
         import shutil
         shutil.rmtree(self.dir, ignore_errors=True)
