@@ -2525,3 +2525,17 @@ First the same check on the GPU. Then copies of W round 38's fourth league explo
 On the GPU a net's numbers depend a little on the batch size, so up to 1 % of the greedy games may take another move at a near tie; none may be missing or end twice.
 Prediction: the games' loop 0.1 to 0.2 s shorter in both; the iteration 5 to 10 % shorter for the exploiter and 2 to 6 % for the main, whose batches hold more nets. The decisions an iteration stay the same within 2 %, KL and entropy within the spread of the off arms.
 Rule: exploiter: both on arms at least 3 % shorter than both off arms, with the same decisions, KL and entropy as said, and the check "SAME": then `excarry` is tried in the exploiter turns of one round of X, judged by the final win rates of its turns against the last rounds', and the capped games. Main: at least 3 % shorter for `carry`, after a second pair of arms. Otherwise it stays off.
+
+## 2026-12-30: X's main no longer spends its focus on exploiters it has beaten
+Tags: python/loop_rule.py REST, resting(); python/loop_league.py; islands with several exploiters at once in data/full/TOGETHER (X); from X's round 35
+
+Cale: X "seems like it could be at a disadvantage because it trains to beat all of the exploiters together, so it drives some well below 50".
+Iterations of the main until an exploiter wins less than half, at 30 % of the games: W 1,190 on average over five characters with exploiter turns of 500 (Grave 1,740, BalBasBeta 1,320, Troq 1,000, Onimaru 1,000, Gwen 900) and 1,000 for River with turns of 200; U 1,000 (Onimaru); X 4,000 for its first group of four, 1,000 each, not counting the 2,500 Rook had cost before the group. The exploiters took 1,500 to 2,000 each, 800 with the short turns.
+In X's first group Rook was under half after 2 turns, Argagarg after 5, Zane after 7, Jaina after 8: 10 of the 32 shares, 31 % of the group's games, went to exploiters already beaten. Rook ended at 0.222.
+
+Change: an exploiter of the group that wins less than 0.45 leaves its part of the 30 % to the others. It is measured after every turn like them and gets its part back when it wins half again. It stays in the pool with its character. The turn of the main ends the group as before, when none wins half.
+Loops with one exploiter at a time are not affected. X's second group had three turns of the old kind (Rook 0.417, Troq 0.588, Grave 0.688, River 0.832 after them), so Rook rests from round 35 on.
+
+### Hypothesis for the change
+The three left get 10 % of the games each instead of 7.5 %, so their rates fall by about a third more a turn: 0.047 on average over River, Troq and Grave in rounds 35 and 36 (0.035 in rounds 32 to 34).
+Rule: judged on the whole second group and the next one. Kept if the main needs fewer iterations per character than the 1,000 of the first group, or, when a group starts higher than that one did (0.734 on average), a larger fall of the group's open part per turn. Taken back if exploiters that rest climb above half again in more than one turn in four.

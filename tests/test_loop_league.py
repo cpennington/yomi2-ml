@@ -21,6 +21,12 @@ def test_what_several_exploiters_still_win_together():
     assert abs(still_open([0.6, 0.7, 0.4]) - 0.8) < 1e-9 and still_open([0.3, 0.49]) == 0.5
 
 
+def test_an_exploiter_that_is_beaten_rests_until_it_wins_half_again():
+    from loop_rule import resting
+    r = resting(dict(a=0.44, b=0.45, c=0.7)); assert r == {"a"}
+    assert resting(dict(a=0.49, b=0.49, c=0.7), r) == {"a"} and resting(dict(a=0.5, b=0.3, c=0.7), r) == {"b"} and resting({}, r) == set()
+
+
 def test_whose_turn():
     from loop_rule import turn
     assert turn(None, []) == "new" and turn(0.62, [0.62]) == "main" and turn(0.49, [0.49]) == "exploiter" and turn(0.5, [0.5]) == "main"
@@ -253,8 +259,9 @@ def test_the_main_trains_against_several_exploiters_at_once(tmp_path):
         assert n == "r02-reader-main" and f == [f"isl/r02-league-exploiter{k}/snapshot.pt" for k in (2, 4, 6)] and a[a.index("--focus-share") + 1] == "0.3" and set(f) <= {x.replace("\\", "/") for x in a}
         own = a[a.index("--own-chars") + 1:a.index("--focus")]; assert sorted(x[-1] for x in own) == ["0", "2", "3"] and all(x.replace("\\", "/")[:-2] in f for x in own)
         st = lo.state["isl/loop-turns"]; assert st["win_rate"] == 0.55 and abs(st["hist"][-1] - 0.57) < 1e-9 and "exploiter2" in st["cont"] and abs(lo.logged[-1]["loop_win_before"] - 0.6) < 1e-9
-        left.update({3: 0.45, 0: 0.51, 2: 0.4}); n, c, a = turn(3); assert n == "r03-reader-main" and focus_of(a) == f, "one that was beaten can come back, so all of them stay until none wins"
-        left.update({0: 0.49}); n, c, a = turn(4); assert n == "r04-reader-main" and focus_of(a) == f
+        left.update({3: 0.45, 0: 0.51, 2: 0.4}); n, c, a = turn(3); assert n == "r03-reader-main" and focus_of(a) == [f[0], f[2]], "the one that wins under 0.45 leaves its share to the others"
+        assert set(f) <= {x.replace("\\", "/") for x in a[a.index("--pool"):]} and len(a[a.index("--own-chars") + 1:a.index("--focus")]) == 3, "it stays in the pool, with its character"
+        left.update({0: 0.49}); n, c, a = turn(4); assert n == "r04-reader-main" and focus_of(a) == f[:2], "one that wins half again is back, one at 0.45 has not left"
         assert [turn(5)[1] for _ in range(2)] == [1, 1]; n, c, a = turn(5); assert n == "r05-reader-main" and len(focus_of(a)) == 1, "the row has only one left"
         assert turn(6)[1] is None, "then the whole main again"
     finally:

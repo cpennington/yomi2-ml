@@ -18,7 +18,8 @@ has levelled off (loop_rule.levelled, looser for a single character; Cale, 2026-
 "<island>/loop-chars" (snaps: {its folder: character number}; hist: what the runs attacked, -1 the whole main; hists["queue"]: the characters still to come; hists["level"]: what an exploiter that
 has not handed over yet won after each turn of its run; cont: the last exploiter of the whole main).
 With --together N (2026-12-28, Cale; 1: one at a time, but with the fixed share) the main waits until N exploiters of the row have levelled off, each on a character of its own, and then trains against all of them at once: they share --focus-share
-of its games equally. After each of its turns they are all measured; the main goes on while any wins half or more. "<island>/loop-group": snaps {exploiter: its win rate}, hist [1] once the main trains.
+of its games equally. After each of its turns they are all measured; the main goes on while any wins half or more. One that wins less than loop_rule.REST rests: its part goes to the others until it wins half again,
+and the main meets it like any other net of the pool (2026-12-30, Cale). "<island>/loop-group": snaps {exploiter: its win rate}, hist [1] once the main trains, hists {exploiter: [1]} for those that rest.
 With --char-turn-iters N (2026-12-30, Cale) a turn of a single-character exploiter is N iterations long; the rule for levelling off stays, so its whole run is shorter too; its most turns are as many iterations as before (loop_rule.char_rule). All other turns keep --turn-iters.
 The state between turns is the row "<island>/loop-turns" of the exploiters' state table: cont (the current exploiter), win_rate (its last measured rate), hist (the rates since this side took over),
 gen (exploiters so far), chunks (exploiter turns in this round), round, snaps (starts used).
@@ -204,11 +205,12 @@ def main(argv=None):
     general = general if general and os.path.exists(general) else ""
     gkey = yomidb.exploit_key(a.out, "loop-group"); gs = yomidb.load_exploit(gkey); several = a.together > 0 and bool(a.char_exploiters)
     group, closed = ({p: v for p, v in (gs.get("snaps") or {}).items() if os.path.exists(p)}, bool(gs.get("hist"))) if several else ({}, False)   # the exploiters attacked together; closed: the main trains against them
+    rest = set(gs.get("hists") or {}) & set(group)
     char_rule = loop_rule.char_rule(a.turn_iters, a.char_turn_iters); max_turns = max(MAX_TURNS, (a.together if several else 1) * char_rule[2])
     names = char_names() if a.char_exploiters else []; chars = list(range(len(names))) if a.char_exploiters == ["all"] else [names.index(c) for c in a.char_exploiters]
     joined = [p for p in (os.path.join(stage(ex_name(k)), "snapshot.pt") for k in range(1, turns + 1)) if os.path.exists(p)]
     save = lambda **k: yomidb.save_exploit(key, {"cont": cur, "win_rate": win, "hist": hist[-12:], "gen": gen, "chunks": turns, "round": r, "snaps": used, **k})
-    save_group = lambda: yomidb.save_exploit(gkey, {"cont": "", "snaps": group, "hist": [1.0] if closed else []}) if several or gs.get("snaps") else None
+    save_group = lambda: yomidb.save_exploit(gkey, {"cont": "", "snaps": group, "hist": [1.0] if closed else [], "hists": {p: [1.0] for p in sorted(rest)}}) if several or gs.get("snaps") else None
 
     who = loop_rule.turn(win if cur else None, hist)
     if who == "main" and level:
@@ -216,7 +218,7 @@ def main(argv=None):
     fill = False   # another exploiter of the row comes before the main
     if several:
         if turns == 0 and who != "main":   # the main holds them all, or is stuck: the next ones
-            group, closed = {}, False
+            group, closed, rest = {}, False, set()
         elif not group and who == "main" and cur and folder(cur) in char_of:   # just switched on: the exploiter in play is the first
             group = {cur: win}
         fill = who == "main" and bool(group) and not closed and len(group) < a.together and bool(row_left)
@@ -274,10 +276,12 @@ def main(argv=None):
     if group and not closed:
         closed, hist = True, [loop_rule.still_open(group.values())]
     if group:
-        win = max(group.values()); print(f"round {r}: the main trains against {len(group)} at once, {a.focus_share:.0%} of its games: " + ", ".join(f"{names[char_of[folder(p)]]} {v:.3f}" for p, v in group.items()), flush=True)
-    focus = [folder(p) + "/snapshot.pt" for p in group]
+        rest = loop_rule.resting(group, rest); rest = rest if len(rest) < len(group) else set()
+        said = lambda ps: ", ".join(f"{names[char_of[folder(p)]]} {group[p]:.3f}" for p in ps); on = [p for p in group if p not in rest]
+        win = max(group.values()); print(f"round {r}: the main trains against {len(on)} at once, {a.focus_share:.0%} of its games: " + said(on) + (f"; beaten, without a share: {said(p for p in group if p in rest)}" if rest else ""), flush=True)
+    kept, focus = [folder(p) + "/snapshot.pt" for p in group], [folder(p) + "/snapshot.pt" for p in group if p not in rest]
     log = L.RunLog(a.out, config=vars(a), game="full"); row = {}
-    pool = list(dict.fromkeys([a.init, *a.pool, *joined])); pool += [p for p in focus if folder(p) not in {folder(q) for q in pool if q.endswith("snapshot.pt")}]
+    pool = list(dict.fromkeys([a.init, *a.pool, *joined])); pool += [p for p in kept if folder(p) not in {folder(q) for q in pool if q.endswith("snapshot.pt")}]
     own = {**(peer_chars(pool, a.out) if a.peer_chars else {}), **char_of}; fixed = [f"{p}={own[folder(p)]}" for p in pool if folder(p) in own]
     out = stage("reader-main"); pf = a.out.rstrip("/\\") + ".reader-args"
     extra = open(pf).read().split() if os.path.exists(pf) else ["--no-critic", "--dormant-every", "50"]

@@ -153,7 +153,7 @@ def loops(db):
             c = json.loads(cfg or "{}"); name = d.split("/")[1]; role = "exploiter" if "exploiter" in name else "main"; st.append((r, role, name, c.get("init"), c.get("opp_char"), int(n or 0)))
             if role == "main" and cur:
                 focus = ["/".join(p.replace("\\", "/").split("/")[-3:-1]) for p in c.get("focus") or []]
-                if len(focus) > 1:
+                if focus and focus != [cur]:   # several, or the one left of several
                     groups[len(st)] = {f: won(i, f) for f in focus}
                 curves[len(st)] = won(i, cur)
             if role == "exploiter":

@@ -9,6 +9,7 @@ A stage that is stuck ends too: more of the same training does not get there. Ne
 The loop itself now works in turns of a fixed length (turn(), python/loop_league.py)."""
 
 GOAL, NEED, EPS, WINDOW, MIN, LAST = 0.5, 400, 0.01, 500, 300, 5
+REST = 0.45   # of several exploiters attacked together, one that wins less than this gets no share of its own until it is back at GOAL
 PATIENCE, GAIN = 3, 0.02   # turns of one side in a row, and how far they have to move the exploiter's win rate
 LEVEL = 2, 0.02, 8        # an exploiter of the whole main has levelled off when this many turns together gained less than this, or after this many turns in all
 CHAR_LEVEL = 1, 0.03, 4   # looser, for one that attacks a single character
@@ -66,6 +67,12 @@ def turn(win, hist):
 def still_open(rates):
     """What a group of exploiters together still wins beyond half, on top of GOAL: the number to follow while the main trains against several at once (turn()'s hist). rates: their win rates. Pure."""
     return GOAL + sum(max(0.0, r - GOAL) for r in rates)
+
+
+def resting(rates, before=(), goal=GOAL, rest=REST):
+    """The exploiters of a group that are beaten well enough to leave their share of the main's games to the others (2026-12-30, Cale). rates: {exploiter: what it wins now};
+    before: those that rested until now, which stay out until they win goal again. Pure."""
+    return {p for p, v in rates.items() if v < rest or p in before and v < goal}
 
 
 def levelled(rates, rule=LEVEL):
