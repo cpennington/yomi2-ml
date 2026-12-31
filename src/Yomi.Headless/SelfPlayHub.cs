@@ -920,7 +920,6 @@ public static unsafe partial class SelfPlayHub
         int batches = 0, decisions = 0;
         int nTimed = 0; double gIn = 0, gRun = 0, gWall = 0;   // sampled batches: GPU timeline of the upload and of nets + download, and the hub's wall time from upload to sync
         long tSubmit = 0;
-        int nFlag = 0, flagLate = 0; double fQueue = 0, fStart = 0, fEnd = 0, fTold = 0;   // YOMI_HUB_FLAG, timed batches, ms from the submission: all queued, begun on the GPU (not seen before all is queued), done; and how much later an event says so
         double tWait = 0, tGpu = 0, tCpu = 0, tBuild = 0, tFill = 0, tUp = 0, tNetQ = 0, tPost = 0; var sw = Stopwatch.StartNew(); double tSetup = t0.Elapsed.TotalSeconds;
 
         double[] cn0 = [CpuMlp.TFirst, CpuMlp.TLinear, CpuMlp.TRest, HubBatch.TSample];
@@ -1092,8 +1091,7 @@ public static unsafe partial class SelfPlayHub
                 continue;
             }
             s.Timed = total > 0 && batches % 16 == 0;
-            bool flagged = HubBatch.Flagged && !pipe && total > 0; int startMark = 0, endMark = 0;
-            if (s.Timed) { tSubmit = Stopwatch.GetTimestamp(); if (flagged) startMark = hb.Stamp(16); Cuda.EventRecord(s.T0, stream); }
+            if (s.Timed) { Cuda.EventRecord(s.T0, stream); tSubmit = Stopwatch.GetTimestamp(); }
             if (total > 0)
             {
                 hb.Upload(nnz);
@@ -1143,7 +1141,6 @@ public static unsafe partial class SelfPlayHub
                 if (s.Timed) Cuda.EventRecord(s.T2, stream);
             }
             Cuda.EventRecord(s.Ev, stream);
-            if (flagged) { endMark = hb.Stamp(0); Cuda.EventDone(s.Ev); }   // the query makes the driver send off what is queued
             tBuild += sw.Elapsed.TotalSeconds; tCpu += sw.Elapsed.TotalSeconds; sw.Restart();
             if (pend != null)
             {
@@ -1155,21 +1152,10 @@ public static unsafe partial class SelfPlayHub
             if (pipe) { pend = s; cur ^= 1; }
             else
             {
-                if (flagged)
-                {
-                    long queued = Stopwatch.GetTimestamp(), began = s.Timed ? hb.Watch(16, startMark, 20) : 0, done = hb.Watch(0, endMark, 20);
-                    if (done == 0) { flagLate++; Cuda.EventSync(s.Ev); }
-                    else if (s.Timed && began != 0)
-                    {
-                        Cuda.EventSync(s.Ev); long told = Stopwatch.GetTimestamp(); double f = 1000.0 / Stopwatch.Frequency;
-                        fQueue += (queued - tSubmit) * f; fStart += (began - tSubmit) * f; fEnd += (done - tSubmit) * f; fTold += (told - done) * f; nFlag++;
-                    }
-                }
-                else Cuda.EventSync(s.Ev);
+                Cuda.EventSync(s.Ev);
                 tGpu += sw.Elapsed.TotalSeconds; sw.Restart();
                 if (s.Timed)
                 {
-                    if (flagged) Cuda.EventSync(s.T2);
                     gWall += (Stopwatch.GetTimestamp() - tSubmit) / (double)Stopwatch.Frequency;
                     gIn += Cuda.TimedMs(s.T0, s.T1) / 1000.0; gRun += Cuda.TimedMs(s.T1, s.T2) / 1000.0; nTimed++;
                     if (HubTrace.On && total > 0) HubTrace.End(s.T2, nn, rowsOf[0].Count, total);
@@ -1272,7 +1258,7 @@ public static unsafe partial class SelfPlayHub
             prof = new { cpu_first = CpuMlp.TFirst - cn0[0], cpu_linear = CpuMlp.TLinear - cn0[1], cpu_rest = CpuMlp.TRest - cn0[2], cpu_sample = HubBatch.TSample - cn0[3], total = t0.Elapsed.TotalSeconds, nets = tNets, setup = tSetup, loop = tLoopEnd - tSetup, write = tWrite, wait = tWait, gpu = tGpu, cpu = tCpu, build = tBuild, fill = tFill, up = tUp, netq = tNetQ, post = tPost, batches, decisions,
                          worker_cpu = (Cpu() - cpu0).TotalSeconds,
                          gpu_timed = nTimed, gpu_in_ms = nTimed > 0 ? 1000 * gIn / nTimed : 0, gpu_run_ms = nTimed > 0 ? 1000 * gRun / nTimed : 0,
-                         gpu_wall_ms = nTimed > 0 ? 1000 * gWall / nTimed : 0, flag_queued_ms = nFlag > 0 ? fQueue / nFlag : 0, flag_begun_ms = nFlag > 0 ? fStart / nFlag : 0, flag_done_ms = nFlag > 0 ? fEnd / nFlag : 0, flag_told_ms = nFlag > 0 ? fTold / nFlag : 0, flag_late = flagLate, hub_cpu = (me.TotalProcessorTime - hubCpu0).TotalSeconds,
+                         gpu_wall_ms = nTimed > 0 ? 1000 * gWall / nTimed : 0, hub_cpu = (me.TotalProcessorTime - hubCpu0).TotalSeconds,
                          local = localWs.Count, remote = nRemote, remote_games = remoteGames, backups, backup_wins = backupWins,
                          aborted, remote_dropped = remoteDropped, remote_pool = pool }
         };

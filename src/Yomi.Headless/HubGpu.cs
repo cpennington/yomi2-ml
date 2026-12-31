@@ -59,7 +59,9 @@ extern ""C"" __global__ void sample(const float* out, int na, int n, const int* 
     }
     if (lane == 0) { pick[g] = pk; lp[g] = logp; v[g] = tanhf(lg[na]); }
 }
-extern ""C"" __global__ void stamp(int* flag, int value) { *(volatile int*)flag = value; }
+extern ""C"" __global__ void move(const unsigned long long* from, unsigned long long* to, int n) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x; if (i < n) to[i] = from[i];
+}
 extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask, int na, int mb, int n, unsigned char* bits) {
     int t = blockIdx.x * blockDim.x + threadIdx.x; if (t >= n * mb) return;
     int j = t / mb, bi = t % mb; const unsigned char* m = mask + (long long)idx[j] * na;
@@ -67,7 +69,7 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     for (int bit = 0; bit < 8; bit++) { int a = bi * 8 + bit; if (a < na && m[a] != 0) b |= (unsigned char)(0x80 >> bit); }
     bits[t] = b;
 }";
-    static IntPtr fSample, fPack, fStamp;
+    static IntPtr fSample, fPack, fMove;
     readonly IntPtr stream; readonly int na, mb;
     int capRows, capNets; long capIn, capOut;
     /// <summary>Changes whenever a device buffer moves (recorded graphs hold their addresses).</summary>
@@ -99,7 +101,7 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
         if (fSample == IntPtr.Zero)
         {
             var mod = Cuda.Module(Src, arch);
-            fSample = Cuda.Function(mod, "sample"); fPack = Cuda.Function(mod, "packbits"); fStamp = Cuda.Function(mod, "stamp");
+            fSample = Cuda.Function(mod, "sample"); fPack = Cuda.Function(mod, "packbits"); fMove = Cuda.Function(mod, "move");
         }
     }
 
@@ -113,7 +115,7 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     {
         FreeBlock(ref h, ref d);
         if (Cpu) { h = (byte*)NativeMemory.AlignedAlloc((nuint)bytes, 64); return; }
-        h = (byte*)Cuda.MallocHost(bytes); d = Cuda.Malloc(bytes);
+        h = (byte*)Cuda.MallocHost(bytes + 64); d = Cuda.Malloc(bytes + 64);   // room for Move's last word
     }
 
     void FreeBlock(ref byte* h, ref IntPtr d)
@@ -149,7 +151,22 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     }
 
     /// <summary>Copy the filled inputs of nnz features (and all before them) to the GPU.</summary>
-    public void Upload(int nnz) => Cuda.H2D(dIn, (IntPtr)hIn, Off[1] + 4L * nnz, stream);
+    public void Upload(int nnz)
+    {
+        long bytes = Off[1] + 4L * nnz;
+        if (DirectUp) Move((IntPtr)hIn, dIn, bytes); else Cuda.H2D(dIn, (IntPtr)hIn, bytes, stream);
+    }
+
+    /// <summary>YOMI_HUB_DIRECT (2026-12-31, speed): the GPU's kernels move a batch between the pinned host blocks and the device, in place of the copy engine. Beside the update a copy to the card
+    /// waited about 0.6 ms before it began (job 1294a), a kernel did not. "up": only the inputs; "1": the answers too.</summary>
+    static readonly string Direct = Environment.GetEnvironmentVariable("YOMI_HUB_DIRECT");
+    static readonly bool DirectUp = Direct is "1" or "up", DirectDown = Direct == "1";
+
+    void Move(IntPtr from, IntPtr to, long bytes)
+    {
+        int a2 = (int)((bytes + 7) / 8);
+        Cuda.Launch(fMove, (uint)((a2 + 255) / 256), 256, stream, (IntPtr)(&from), (IntPtr)(&to), (IntPtr)(&a2));
+    }
 
     /// <summary>Pick, log-probability and value for n rows of net ni's output (its row j is batch row Idx[ni * CapRows
     /// + j]); the results go to that batch row. Draws use Prm: the seed and the net's running row count.</summary>
@@ -170,32 +187,12 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
                     (IntPtr)(&a4), (IntPtr)(&a5));
     }
 
-    // YOMI_HUB_FLAG=1 (2026-12-31, speed): the GPU writes a number into pinned host memory when a batch is done, and the hub's thread watches it. Waiting on an event goes through the driver, whose
-    // locks the update's thread holds while it launches its own work. Flags[0]: the end, Flags[16]: the start of a timed batch.
-    public static readonly bool Flagged = Environment.GetEnvironmentVariable("YOMI_HUB_FLAG") == "1";
-    int* flags; int stamps;
-    /// <summary>Queues the write of a new number at place at (0 or 16); returns the number.</summary>
-    public int Stamp(int at)
-    {
-        if (flags == null) { flags = (int*)Cuda.MallocHost(128); new Span<int>(flags, 32).Clear(); }
-        IntPtr a0 = (IntPtr)(flags + at); int a1 = ++stamps;
-        Cuda.Launch(fStamp, 1, 1, stream, (IntPtr)(&a0), (IntPtr)(&a1)); return a1;
-    }
-    /// <summary>Watches place at until the number is there, for at most ms; the time it was seen (Stopwatch ticks), 0 if it was not.</summary>
-    public long Watch(int at, int value, double ms)
-    {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), end = t0 + (long)(ms / 1000 * System.Diagnostics.Stopwatch.Frequency);
-        while (true)
-        {
-            bool there = Volatile.Read(ref flags[at]) == value; long t = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (there) return t;
-            if (t > end) return 0;
-            Thread.SpinWait(10);
-        }
-    }
-
     /// <summary>Copy back picks, log-probabilities and values, and the packed masks of bitRows rows.</summary>
-    public void Download(int bitRows) => Cuda.D2H((IntPtr)hOut, dOutBlock, Bits - hOut + (long)bitRows * mb, stream);
+    public void Download(int bitRows)
+    {
+        long bytes = Bits - hOut + (long)bitRows * mb;
+        if (DirectDown) Move(dOutBlock, (IntPtr)hOut, bytes); else Cuda.D2H((IntPtr)hOut, dOutBlock, bytes, stream);
+    }
 
     // ---- the same work without a GPU: the network, the draw and the packed masks, on the host buffers
 
@@ -256,6 +253,5 @@ extern ""C"" __global__ void packbits(const int* idx, const unsigned char* mask,
     {
         FreeBlock(ref hIn, ref dIn); FreeBlock(ref hOut, ref dOutBlock);
         capRows = capNets = 0; capIn = capOut = 0;
-        if (flags != null) { Cuda.FreeHost((IntPtr)flags); flags = null; }
     }
 }
