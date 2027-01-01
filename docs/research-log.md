@@ -3136,3 +3136,14 @@ Added before the start: at the end all ten nets also play the twelve nets that w
 ## 2026-12-31: X attacks one character at a time from round 47 on (Cale; eh-x46-from-x46-s1)
 Tags: island X, data/full/TOGETHER; investigation attack-together
 X r46 against a copy of itself after 3,000 iterations: 0.550 (r31 0.561). Cale's rule: one exploiter at a time unless below 0.53. So `X 4 0.3` became `X 1 0.3` at 19:50 EST, before the main had met any exploiter of the new row. All three loops now run the same setting. Details: docs/results/2026-12-31-x-r46-exploitability.md.
+
+## 2026-12-31: the Mac slows down when it is warm; back to 4 threads (correction of mac-threads-3)
+Tags: Mac exploiter jobs; python/mac_queue.py, python/mac_threads_trial.py; speed only, nothing in what training learns from
+
+The first real job with 6 threads (eh-x46-from-x46-s1, engine e8647a1, 33,151 checked games the same) was not faster. Medians of ordinary iterations, from one to two hours into the job:
+- 6 threads, X r46: 3.18 s (games 3.16, update 2.82), 16.1 s of processor time in the hub.
+- 4 threads, X r31 (eh-x31-from-x31-s1e, the same number of decisions): 3.12 s (games 3.12, update 2.68), 12.7 s.
+
+Why the trial was wrong: every job is fast at first, 2.3 to 2.5 s an iteration, and two to four minutes in the games go from 1.8 to 3.0 s (6 threads) or from 2.1 to 3.1 s (4 threads) within half a minute, the update from 2.4 to 2.8 s. The same games then cost 1.6 to 1.7 times the processor time, so the cores run slower, and after each evaluation the first iteration is fast again. That looks like a limit on heat or power; the Mac's clock speeds were not measured. mac-threads-3 measured 4, 6 and 8 threads for about a minute.
+The two jobs attack different nets on different days, so 0.06 s is no proof that 6 is slower; there is no sign of the 9 %, and it costs 27 % more processor time.
+Decision: 4 threads again. The threads trial now warms the Mac up for five minutes first. The earlier short Mac trials (the shorter update, batch sizes) ran cold as well; their gains in a warm Mac are unmeasured.

@@ -1,11 +1,14 @@
 """How many processor threads should the games' networks get on this Mac beside the shorter update, and what would they cost on its graphics cores? python/mac_trial.py --threads 4,6,8, a job of the
-Mac's queue, about five minutes.
+Mac's queue, about ten minutes: the first five only warm the Mac up. Cold it is a quarter faster for two to four minutes, and what is faster then need not be faster in a job of hours.
+Taking turns shares one temperature: a form that heats the Mac more slows the others down too, so compare the winner's first long job with an earlier one.
 
 1. An iteration's games beside an iteration's update (the form "live", as exploiter jobs run it), in turns with each number of threads. Everything else stays the same, the compact engine included.
 2. As many network batches as an iteration's games ask for, of the same size, run by a second program on the graphics cores, alone and beside the update. No game is played in this part: it shows how much
    the update and such batches hold each other up, so whether networks on the graphics cores could shorten an iteration at all. The batches hold random inputs, and nothing waits for a game.
 """
 import json, os, statistics as st, subprocess, sys, threading, time
+
+WARM = 300   # seconds of iterations before the first one counts
 
 
 def verdict(seconds):
@@ -70,6 +73,9 @@ def main(a, S, b, play, update, dev, still_on):
             os.environ["YOMI_HUB_CPU_THREADS"] = str(t); hubs[t] = S.Hub(); more.append(hubs[t])
         for h in hubs.values(): play(256, h)   # starts the workers
         for _ in range(2): update("live", 0)
+        warm, k = time.time() + WARM, 0
+        while time.time() < warm: beside(lambda: update("live", k), lambda: play(a.games, hubs[threads[k % len(threads)]])); k += 1
+        print(f"warm after {k} iterations", flush=True)
         secs, parts = {t: [] for t in threads}, {t: [] for t in threads}
         for i in range(a.rounds):
             for t in threads if i % 2 == 0 else threads[::-1]:
