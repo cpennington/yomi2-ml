@@ -3221,3 +3221,7 @@ The yardstick's number is an average over the cast. Its training games are store
 ### Hypothesis for 1305a-exploit-by-character
 The mean over the characters agrees with the yardstick within 0.01. Within each loop's newest measurement the characters differ by more than the noise (true spread 0.015 or more), and neighbouring measurements put them in a similar order (correlation 0.4 or more). From the first to the newest measurement the characters with an exploiter of their own by then fall at least 0.01 further than the others.
 Rule: if the spread and the order hold, every later measurement is reported by character, and the dedicated run over the whole cast is proposed to Cale. If the spread is below 0.01 the average says it all and stays the yardstick. If attacked characters fall no further than the others, the single-character turns do not lower what a general exploiter finds.
+
+## 2027-01-01: X r64 against its own copy (eh-x64-from-x64-s1)
+Tags: island X; investigations loop-exploitability, attack-together
+0.543 (r0 0.634, r16 0.583, r31 0.561, r46 0.550): 0.007 lower in 18 rounds, less than the 0.01 that counts as a change. Most of these rounds attacked one character at a time; 11 of 22 characters attacked. At a like round X is level with the others or a little lower: U r63 0.535, W r58 0.556. 33,151 games checked by the old engine, no difference. Job 1305a takes this measurement along (18 instead of 17).
