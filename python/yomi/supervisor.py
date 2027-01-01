@@ -343,8 +343,12 @@ class Supervisor:
             except OSError:
                 ct = []
             ct = ["--char-turn-iters", ct[1]] if ct and ce else []
+            try:   # 2027-01-01: data/full/COVER names the loops ("UWX") whose next rows take the characters they never attacked first; without the file the weakest, as before
+                cv = ["--cover"] if ce and I in open(f"{F}/COVER").read() else []
+            except OSError:
+                cv = []
             return [PY, f"{self.pyd()}/loop_league.py", "--init", str(self.island(I, "seed")) if n == 1 else f"{T}/r{L}-reader-main/best.pt", "--round", str(n), "--pool", *pool, "--elite-list", ef,
-                    *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), *tg, *pc, *ct, "--out", T,
+                    *(["--group-own", *par] if par else []), *(["--char-exploiters", *ce] if ce else []), *tg, *pc, *ct, *cv, "--out", T,
                     "--trainer", "--hub", "--workers", "16", "--precision", "bf16", "--cap-loss", "--oracle-from", str(registry.public_inputs(I, n)), "--belief-aux", "0.5"]
         if I == "L":   # three mains from three random starts, one league, plus league exploiters
             B = f"{F}/randln"

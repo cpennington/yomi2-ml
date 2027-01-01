@@ -3156,3 +3156,9 @@ Tags: island U; investigations loop-exploitability, short-exploiter-turns
 0.533 (r63 0.535, r78 0.532, r86 0.528): within noise, so flat for 30 rounds. Short exploiter turns stay (the take-back bar was more than 0.01 up). Sealed score 0.647 at r93, 0.637 at r100. 13 of 22 characters attacked; seven are neither attacked nor planned, because rows are picked from the weakest. Details: docs/results/2027-01-01-u-r93-exploitability.md.
 Step cap: with a game running beside X r47, the first clean X mains are r48 to r55, 0.84 to 0.87 s an iteration (r44 to r46, also with the cap, 0.87 to 0.91; r42 and r43 0.94 to 0.96).
 Housekeeping: 18 GB of old experiment logs, tables and ledger files compressed in place (Windows file compression, contents checked by hash), 14 GB gained on D:.
+
+## 2027-01-01: characters never attacked first (--cover), built and off until Cale says yes
+Tags: loops U, W, X; python/loop_league.py (--cover, pick_row), switch data/full/COVER ("UWX"), python/yomi/supervisor.py
+A row is the five characters the general exploiter does best against, plus one at random, so the same ones come back: after 93, 58 and 55 rounds 13, 13 and 9 of 22 characters have been attacked alone. A loop is not judged before all 22 were (Cale, 2026-12-29).
+With the switch a new row takes the characters that the loop has never attacked first, the weakest of them first, also those the exploiter does no better against than the main itself. The usual choice fills what is left of the five, and once all were attacked the choice is the usual one. The random sixth stays. The file counts from a loop's next row; a row under way is finished first. Without the file nothing changes.
+Expected if it is switched on: the exploiters of new characters start lower (several below 0.55), so some of these turns find little; the copy-of-the-net number falls below 0.52 for U once its seven are done. If it does not, missing characters are not why U has been flat since r63.

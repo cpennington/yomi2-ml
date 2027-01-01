@@ -103,10 +103,12 @@ def weakest(target, nets, chars, seed):
     return sorted(((c, w[c, False][0] / w[c, False][1] - w[c, True][0] / w[c, True][1]) for c in chars), key=lambda x: -x[1])
 
 
-def pick_row(rates, n=ROW):
+def pick_row(rates, n=ROW, seen=None):
     """The characters to attack one after another: the n the exploiter does best against, without those it does no better against than the main itself, but at least one.
-    rates: as weakest() gives them. Pure."""
-    return [c for c, v in rates[:n] if v > 0] or [rates[0][0]]
+    rates: as weakest() gives them. seen: the characters this loop has attacked before; the others then come first, whatever the exploiter wins against them (the weakest first),
+    and the usual choice fills what is left of the n. None: off. Pure."""
+    new = [c for c, _ in rates if seen is not None and c not in seen][:n]
+    return new + [c for c, v in rates if c not in new and v > 0][:n - len(new)] or [rates[0][0]]
 
 
 def add_random(row, chars, seed):
@@ -149,6 +151,7 @@ def parse(argv=None):
     ap.add_argument("--together", type=int, default=0, help="with --char-exploiters: the main trains against this many of the row's exploiters at once, with --focus-share of its games; 0: off, drawn like any other")
     ap.add_argument("--focus-share", type=float, default=0.3, help="with --together: the part of the main's games they get, shared equally")
     ap.add_argument("--peer-chars", action="store_true", help="the main plays the attacked character also against the other loops' single-character exploiters, not only against its own")
+    ap.add_argument("--cover", action="store_true", help="a new row takes the characters this loop has never attacked first, until there are none")
     ap.add_argument("--trainer", nargs=argparse.REMAINDER, default=[], help="everything after this goes to every stage (--hub, --workers, --precision, --oracle-from ...)")
     ap.add_argument("--out", required=True)
     return ap.parse_args(argv)
@@ -246,7 +249,7 @@ def main(argv=None):
             print(f"round {r}: the exploiter attacks the whole main", flush=True)
         elif chars and begins:
             if not row_left:   # the whole main was attacked last: where did that exploiter win?
-                seed = 74_000_000 + r * 10_000 + turns; rates = weakest(a.init, [general or cur], chars, seed); row_left, extra = add_random(pick_row(rates), chars, seed)
+                seed = 74_000_000 + r * 10_000 + turns; rates = weakest(a.init, [general or cur], chars, seed); row_left, extra = add_random(pick_row(rates, seen={*char_of.values(), *attacked} if a.cover else None), chars, seed)
                 print(f"round {r}: what {general or cur} wins against each character beyond the main itself: " + ", ".join(f"{names[c]} {v:+.3f}" for c, v in rates), flush=True)
                 if extra is not None:
                     drawn.append(extra); print(f"round {r}: drawn at random for this row: {names[extra]}", flush=True)

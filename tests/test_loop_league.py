@@ -194,6 +194,30 @@ def test_the_row_is_the_characters_the_exploiter_does_best_against():
     r = [(12, 0.2), (3, 0.1), (5, 0.05), (7, 0.0), (9, -0.1)]
     assert LL.pick_row(r, 2) == [12, 3] and LL.pick_row(r, 5) == [12, 3, 5], "none it does no better against than the main itself"
     assert LL.pick_row([(4, -0.01), (2, -0.2)], 5) == [4], "but always one"
+    assert LL.pick_row([(9, 0.2), (4, -0.01), (2, 0.1)], 2) == [9, 2], "the next one up to n"
+
+
+def test_the_row_takes_characters_never_attacked_first():
+    r = [(12, 0.2), (3, 0.1), (5, 0.05), (7, 0.0), (9, -0.1)]
+    assert LL.pick_row(r, 2, {12, 3, 5}) == [7, 9], "also those it does no better against than the main itself"
+    assert LL.pick_row(r, 3, {12, 3, 5, 7}) == [9, 12, 3] and LL.pick_row(r, 2, set()) == [12, 3], "the weakest first, and the usual choice fills the row"
+    assert LL.pick_row(r, 5, {12, 3, 5, 7, 9}) == LL.pick_row(r, 5) == [12, 3, 5], "once all were attacked it is the usual choice"
+
+
+def test_a_covering_row_in_the_loop(tmp_path):
+    old = LL.char_names, LL.weakest, LL.ROW, LL.add_random
+    LL.char_names = lambda: ["Aa", "Bb", "Cc", "Dd"]; LL.ROW = 2; LL.add_random = lambda row, chars, seed: (row, None)
+    LL.weakest = lambda t, nets, chars, seed: [(c, 0.1 * c) for c in sorted(chars, reverse=True)]
+    pick = LL.pick_row; LL.pick_row = lambda rates, n=2, seen=None: pick(rates, n, seen)
+    try:
+        for extra, want in ((["--cover"], [None, 3, 2, None, 1, 0, None, 3, 2]), ([], [None, 3, 2, None, 3, 2, None, 3, 2])):
+            me = lo = Loop(tmp_path / f"c{len(extra)}", lambda p, t, c=None: 0.3 if me.calls[-1][0].endswith("reader-main") else 0.6, ["--char-exploiters", "all", *extra]); os.makedirs(lo.tmp); seen = []
+            for rnd in range(1, 10):
+                n, a = lo.turn(rnd); seen.append(int(a[a.index("--opp-char") + 1]) if "--opp-char" in a else None)
+                while not n.endswith("main"): n, a = lo.turn(rnd)
+            assert seen == want, (extra, seen)
+    finally:
+        LL.char_names, LL.weakest, LL.ROW, LL.add_random = old; LL.pick_row = pick
 
 
 def test_one_character_of_the_row_is_drawn_at_random():
@@ -333,14 +357,15 @@ def test_the_switch_for_the_other_loops_characters():
     from yomi import supervisor as S
     keep = R.sealed_paths, R.guests, R.refresh; R.sealed_paths, R.guests, R.refresh = (lambda: set()), (lambda *a, **k: []), (lambda: None); R.use_fixture([], stages=[]); real = open
     try:
-        for text, want in (("UWX", True), ("UW", False), (None, False)):
+        for name, flag, text, want in ((n, f, *x) for n, f in (("PEERCHARS", "peer_chars"), ("COVER", "cover")) for x in (("UWX", True), ("UW", False), (None, False))):
             def fake(p, *a, **k):
                 import io
-                if str(p).endswith("/PEERCHARS"):
+                if str(p).endswith("/CHAREXP"): return io.StringIO("UWX all")
+                if str(p).endswith(f"/{name}"):
                     if text is None: raise FileNotFoundError(p)
                     return io.StringIO(text)
                 return real(p, *a, **k)
-            S.open = fake; a = LL.parse(S.Supervisor(dry=True).round_cmd("X", 1)[2:]); assert a.peer_chars == want and a.trainer[0] == "--hub", text
+            S.open = fake; a = LL.parse(S.Supervisor(dry=True).round_cmd("X", 1)[2:]); assert getattr(a, flag) == want and a.trainer[0] == "--hub", text
     finally:
         del S.open; R.sealed_paths, R.guests, R.refresh = keep; R.use_fixture(); R._cache["t"] = 0.0
 
