@@ -3195,6 +3195,9 @@ Start: W r63. Characters that none of the three loops has attacked: Geiger, Vale
 First holes 0.70 to 0.80. Arm all: the holes shrink, the fifth at least 0.06 below the first. Arm new: they stay within 0.04 of the first, and the older exploiters come back by 0.05 or more when a later hole is closed.
 Rule, over both characters: if arm all's last two holes lie on average 0.04 or more below arm new's, propose to Cale that the loops stay with a character and train against all its exploiters. If both arms shrink alike, staying is what counts, not the shares. If neither shrinks by 0.04, attacking again does not solve it, and a stronger pull or an average over rounds comes next. Also needed: no arm more than 0.005 weaker than the other against the strong nets W never met. One run each, so differences below about 0.03 between two holes mean nothing.
 
+### Result for 1303a-repeat-geiger (2027-01-01; the rule is applied after 1303b)
+Holes, arm all: 0.746 0.626 0.635 0.635 0.625; arm new: 0.740 0.647 0.603 0.595 0.583. First hole and "all at least 0.06 smaller" held. The rest did not: new shrinks by 0.16, more than all, and its older exploiters come back by 0.046 at most. Last two holes: all 0.630, new 0.589. No arm weaker elsewhere (0.632 and 0.631 against the strong nets, 0.630 at the start). Likely: equal shares waste games on beaten exploiters. Details: docs/results/2027-01-01-same-character-again.md.
+
 ## 2027-01-01: is the range too narrow? U r79 against the solved mix (Cale; read by hand on the puzzle tables, no hypothesis written down first)
 Tags: one-combat solver; investigation loop-exploitability; data/scratch/range_width.py
 Cale: "'exploitability' in Yomi looks like having too narrow a range in any given situation."
