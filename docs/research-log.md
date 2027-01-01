@@ -3132,3 +3132,7 @@ The head-to-head guess was wrong: the late rounds win 0.530 (se 0.003), all 49 p
 ### 1297a-more-games released (Cale, 2026-12-31)
 After 1301a's result Cale said yes to running it, so the rule that held it (exploitability at or below 0.542) no longer applies. Hypothesis and thresholds as written under "Hypothesis for 1297a-more-games".
 Added before the start: at the end all ten nets also play the twelve nets that were never in U's pool (data/scratch/more-games/outside.py, 8,192 games a pair, fresh seeds), because that is where 1301a found the loss. Expected: the 15 % arm 0.002 to 0.006 above today's setting there, the arm with more games 0.002 to 0.005. If the sealed nets and these twelve disagree in sign, neither arm is proposed.
+
+## 2026-12-31: X attacks one character at a time from round 47 on (Cale; eh-x46-from-x46-s1)
+Tags: island X, data/full/TOGETHER; investigation attack-together
+X r46 against a copy of itself after 3,000 iterations: 0.550 (r31 0.561). Cale's rule: one exploiter at a time unless below 0.53. So `X 4 0.3` became `X 1 0.3` at 19:50 EST, before the main had met any exploiter of the new row. All three loops now run the same setting. Details: docs/results/2026-12-31-x-r46-exploitability.md.
