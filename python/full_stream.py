@@ -217,7 +217,9 @@ class Trainer:
             with open(a.elite_list) as f:
                 self.elite = {key(m["path"]) for m in json.load(f)["members"]}
         self.own_chars = {key(net): int(char) for net, char in (x.rsplit("=", 1) for x in a.own_chars)}
-        self.focus = {key(net) for net in a.focus}
+        if a.focus_weights and len(a.focus_weights) != len(a.focus):
+            raise SystemExit("--focus-weights: one for each net of --focus")
+        self.focus = dict(zip(map(key, a.focus), a.focus_weights or [1] * len(a.focus)))
         if self.focus and not a.group_mix:
             raise SystemExit("--focus: only with --group-mix")
         if self.own_chars and not a.group_mix:

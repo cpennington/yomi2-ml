@@ -138,20 +138,21 @@ def shares(spec, number=float):
     return {name: number(value) for name, value in (item.split("=") for item in spec.split(","))}
 
 
-def mixed_games(a, pool, group_of, win_rate, rng, own_chars, focus=()):
+def mixed_games(a, pool, group_of, win_rate, rng, own_chars, focus={}):
     """--group-mix (2026-12-19, Cale): each group of opponents has a fixed share of the games, so the number of
     near-identical entries (this stage's checkpoints) no longer sets the share of the old strong nets. Within a group
     --group-picks nets are drawn by difficulty. A group without nets leaves its games to self-play.
     group_of(path): "elite", "snap", "recent" or None. own_chars: {net_key: the learner's character against it}.
-    focus: net_keys that share --focus-share of the games equally; the groups divide the rest (2026-12-28, Cale)."""
+    focus: {net_key: weight}: these nets share --focus-share of the games by weight, at least two games each; the groups divide the rest (2026-12-28, Cale; weights 2027-01-01)."""
     mix, picks = shares(a.group_mix), shares(a.group_picks, int)
     total = sum(mix.values())
     mix = {name: share / total for name, share in mix.items()}
     groups, focused = [], [o for o in dict.fromkeys(pool) if net_key(o) in focus]
     if focused:
         mix = {name: share * (1 - a.focus_share) for name, share in mix.items()}
-        n = even(a.games * a.focus_share / len(focused))
-        groups = [against_net(o, seat, n // 2, character_option(seat, own_chars.get(net_key(o)))) for o in focused for seat in (0, 1)]
+        whole = sum(focus[net_key(o)] for o in focused)
+        part = {o: max(2, even(a.games * a.focus_share * focus[net_key(o)] / whole)) for o in focused}
+        groups = [against_net(o, seat, part[o] // 2, character_option(seat, own_chars.get(net_key(o)))) for o in focused for seat in (0, 1)]
     n_hard = even(a.games * mix.get("hard", 0))
     for name in ("elite", "snap", "recent"):
         members = [o for o in dict.fromkeys(pool) if group_of(o) == name and o not in focused]

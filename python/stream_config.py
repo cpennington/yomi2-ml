@@ -184,9 +184,11 @@ def build_parser():
         help="with --group-mix: every exploiter net counts as snap, not only files named snapshot.pt (H's and E's old per-round exploiters "
              "are last.pt; island S)")
     add("--focus", nargs="*", default=[],
-        help="pool nets that get --focus-share of the games together, in equal parts, whatever the win rates (--group-mix; the other "
+        help="pool nets that get --focus-share of the games together, in equal parts or by --focus-weights, whatever the win rates (--group-mix; the other "
              "groups share the rest in their old proportions; the loop's exploiters attacked together)")
     add("--focus-share", type=float, default=0.3)
+    add("--focus-weights", type=float, nargs="*", default=[],
+        help="with --focus: one number for each of its nets, their parts of --focus-share by size; none: equal parts")
     add("--own-chars", nargs="*", default=[],
         help="net=character number: against this pool net the learner always plays that character (--group-mix; the loop's "
              "single-character exploiters)")

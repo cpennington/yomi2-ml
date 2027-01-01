@@ -295,6 +295,39 @@ def test_the_main_trains_against_several_exploiters_at_once(tmp_path):
         back()
 
 
+def test_cycles_over_the_whole_cast(tmp_path):
+    left = {}; won = {0: 0.7, 1: 0.6, 2: 0.44, 3: 0.55, 4: 0.8}   # Cc's exploiter never gets to half
+    lo, turn, back = together(tmp_path, [3], lambda p, t, c=None: 0.6 if c is None else left.get(c, 0.3) if lo.calls[-1][0].endswith("reader-main") else won[c], n="all")
+    old, LL.self_rates = LL.self_rates, lambda t, chars, seed: {c: 0.5 for c in chars}
+    try:
+        lo.extra[lo.extra.index("all", 3) - 1:] = []   # a loop in the old way first: its exploiter of the whole main is in play
+        assert turn(1)[1] is None and "isl/loop-group" not in lo.state
+        lo.extra += ["--together", "all"]
+        seen = [turn(1) for _ in range(10)]; assert [c for _, c, _ in seen] == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4], "every character, each until it has levelled off, also one that wins less than half"
+        assert lo.state["isl/loop-group"]["hists"]["cycle"] == [1]
+        left.update({0: 0.6, 1: 0.5, 2: 0.3, 3: 0.44, 4: 0.7}); n, c, a = turn(1); f = focus_of(a); assert n == "r01-reader-main" and len(f) == 4, "the one under 0.45 has no part"
+        w = [float(x) for x in a[a.index("--focus-weights") + 1:a.index("--pool")]]; assert all(abs(x - y / 0.65) < 1e-4 for x, y in zip(w, [0.2, 0.1, 0.05, 0.3]))
+        m = lo.state["isl/loop-map"]["hists"]; assert m["1"] == [won[c] for c in range(5)] and m["1 self"] == [0.5] * 5 and m["1 after"] == [0.6, 0.5, 0.3, 0.44, 0.7]
+        n, c, a = turn(2); assert n == "r02-reader-main" and len(focus_of(a)) == 3, "the map is drawn once, the main goes on"
+        left.update({0: 0.5, 4: 0.49}); assert turn(3)[0] == "r03-reader-main"
+        n, c, a = turn(4); assert (n, c) == ("r04-reader-exploiter", 0) and lo.state["isl/loop-group"]["hists"]["cycle"] == [2], "none wins more than half: the next cycle"
+        assert lo.state["isl/loop-map"]["hists"]["1"] == [won[c] for c in range(5)]
+    finally:
+        LL.self_rates = old; back()
+
+
+def test_a_cycle_ends_when_the_main_gets_no_further(tmp_path):
+    from loop_rule import cast_done, focus_weights
+    assert cast_done([0.5, 0.3], [0.5]) and not cast_done([0.7], [0.9, 0.8]) and not cast_done([0.7], [1.5, 1.4, 1.38, 1.36]) and cast_done([0.7], [1.5, 1.44, 1.43, 1.42])
+    w = focus_weights(dict(a=0.75, b=0.55, c=0.47)); assert abs(w["a"] / w["b"] - 5) < 1e-9 and abs(sum(w.values()) - 1) < 1e-9 and abs(w["c"] / w["b"] - 0.4) < 1e-9
+
+
+def test_an_exploiter_goes_on_from_its_loops_last_one_against_that_character(tmp_path):
+    d = [str(tmp_path / x).replace("\\", "/") for x in ("r09-reader-exploiter", "r10-reader-exploiter", "r10-league-exploiter12", "r10-league-exploiter3", "r99-league-exploiter2")]
+    for x in d[:4]: os.makedirs(x); open(x + "/last.pt", "w").write("x")
+    assert LL.last_against(4, dict.fromkeys(d, 4)) == d[2] + "/last.pt" and LL.last_against(4, {d[0]: 4, d[1]: 3}) == d[0] + "/last.pt" and LL.last_against(5, {d[0]: 4}) is None
+
+
 def test_attacking_together_starts_with_the_exploiter_in_play_and_can_be_switched_off(tmp_path):
     lo, turn, back = together(tmp_path, [3, 0, 2, 1], lambda p, t, c=None: 0.58 if lo.calls[-1][0].endswith("reader-main") else 0.6)
     try:

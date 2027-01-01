@@ -329,7 +329,7 @@ class Supervisor:
             except OSError:
                 ce = []
             ce = ce[1:] if ce and I in ce[0] else []
-            try:   # 2026-12-28 (Cale): data/full/TOGETHER names the islands whose main trains against several single-character exploiters at once: "X 4 0.3" = four, with 0.3 of the games; "W 1 0.3" = one at a time, but with a fixed 0.3; a line each
+            try:   # 2026-12-28 (Cale): data/full/TOGETHER names the islands whose main trains against several single-character exploiters at once: "X 4 0.3" = four, with 0.3 of the games; "W 1 0.3" = one at a time, but with a fixed 0.3; "X all 0.3" = cycles over the whole cast (2027-01-01); a line each
                 tg = next((x for x in map(str.split, open(f"{F}/TOGETHER").read().splitlines()) if len(x) == 3 and I in x[0]), [])
             except OSError:
                 tg = []

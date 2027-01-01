@@ -10,6 +10,8 @@ The loop itself now works in turns of a fixed length (turn(), python/loop_league
 
 GOAL, NEED, EPS, WINDOW, MIN, LAST = 0.5, 400, 0.01, 500, 300, 5
 REST = 0.45   # of several exploiters attacked together, one that wins less than this gets no share of its own until it is back at GOAL
+LITTLE = 0.02   # the weight of one that wins about half, when the parts follow what each still wins: one at 0.75 gets 0.25, five times the games of one at 0.55
+CAST_GAIN = 0.1   # the sum over 22 exploiters moves by about 0.04 from chance alone
 PATIENCE, GAIN = 3, 0.02   # turns of one side in a row, and how far they have to move the exploiter's win rate
 LEVEL = 2, 0.02, 8        # an exploiter of the whole main has levelled off when this many turns together gained less than this, or after this many turns in all
 CHAR_LEVEL = 1, 0.03, 4   # looser, for one that attacks a single character
@@ -62,6 +64,19 @@ def turn(win, hist):
         if (moved if losing == "exploiter" else -moved) < GAIN:
             return "new"
     return losing
+
+
+def focus_weights(rates):
+    """How a group of exploiters divides its part of the main's games when that follows what they still win (2027-01-01, Cale): by how far each is above GOAL, LITTLE at least. rates: {exploiter: win rate};
+    {exploiter: weight}, together 1. Pure."""
+    w = {p: max(v - GOAL, LITTLE) for p, v in rates.items()}; whole = sum(w.values())
+    return {p: x / whole for p, x in w.items()}
+
+
+def cast_done(rates, hist):
+    """Whether the main has done what it can against a whole cast of exploiters, so that the next cycle begins: none wins more than half, or what they win together beyond half (hist: still_open after
+    each of its turns) fell by less than CAST_GAIN in the last PATIENCE turns. Pure."""
+    return max(rates) <= GOAL or len(hist) > PATIENCE and hist[-1 - PATIENCE] - hist[-1] < CAST_GAIN
 
 
 def still_open(rates):
