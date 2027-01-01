@@ -3174,3 +3174,6 @@ Cale: "If the same part of the cast remains the 'most exploitable' by the generi
 ### Hypothesis for 1302a-forget
 Forgetting would show as the first exploiter winning again just before the second attack. Expected: no, it stays at most 0.03 above its value after the first attack on average, and below 0.5 for at least 12 of the 15.
 New hole or old one: if the second exploiter also beats the main of just after the first attack (within 0.03 of what it wins against the main it was trained on), the hole was there all along and the first exploiter did not find it. If it wins clearly less there (0.05 or more), the main opened it in between. Expected: there all along, for most characters.
+
+### Result for 1302a-forget (2027-01-01)
+No forgetting (held): the first exploiter wins 0.431 after its attack and 0.339 just before the second one, below half for 15 of 15. "There all along" did not hold: the second exploiter wins 0.510 against the main of before the first attack, 0.665 right after it, 0.759 when it is its turn. Closing the first hole opens the second (+0.155, se 0.024, 15 of 15), and closing the second gives back 0.081 of the first. The main overshoots. U swings least (0.06; W 0.22, X 0.19). Details: docs/results/2027-01-01-forgotten-or-new-hole.md.
