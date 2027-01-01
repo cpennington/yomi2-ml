@@ -42,7 +42,7 @@ def active_islands():
 
 def mains(island):
     """[(round, path)] of an island's finished reader mains, oldest first."""
-    return [(int(os.path.basename(m)[1:3]), m + "/best.pt") for m in registry.finished_mains(island)]
+    return [(registry.round_of(m + "/"), m + "/best.pt") for m in registry.finished_mains(island)]
 
 
 def latest_mains():

@@ -21,9 +21,9 @@ def test_the_tightest_loop_sets_the_limit_and_a_side_without_an_attack_has_none(
 
 def test_reads_the_latest_long_enough_exploiter_of_a_character_from_the_database():
     db = sqlite3.connect(":memory:")
-    db.executescript("CREATE TABLE stages(id INTEGER, dir TEXT); CREATE TABLE exploit_snap(key TEXT, scope TEXT, win_rate REAL); CREATE TABLE stage_matchups(stage_id, label, a, b, n, wins_a, wins_b, draws);")
+    db.executescript("CREATE TABLE stages(id INTEGER, dir TEXT, round INTEGER); CREATE TABLE exploit_snap(key TEXT, scope TEXT, win_rate REAL); CREATE TABLE stage_matchups(stage_id, label, a, b, n, wins_a, wins_b, draws);")
     stages = ["exabU/r01-reader-main", "exabU/r02-reader-exploiter", "exabU/r09-league-exploiter2", "exabU/r09-league-exploiter3"]
-    db.executemany("INSERT INTO stages VALUES(?,?)", list(enumerate(stages))); play = lambda *r: db.execute("INSERT INTO stage_matchups VALUES(?,?,?,?,?,?,?,?)", r)
+    db.executemany("INSERT INTO stages VALUES(?,?,?)", [(i, s, int(s[7:9])) for i, s in enumerate(stages)]); play = lambda *r: db.execute("INSERT INTO stage_matchups VALUES(?,?,?,?,?,?,?,?)", r)
     play(0, "net vs net", "A", "B", 10, 6, 4, 0); play(0, "net vs hard", "A", "B", 10, 10, 0, 0)
     for sid, wins in ((1, 9), (2, 8), (3, 7)):
         play(sid, "all", "B", "A", 10, wins, 10 - wins, 0); play(sid, "all", "A", "D", 10, 10 - wins, wins, 0)

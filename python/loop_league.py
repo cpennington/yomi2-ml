@@ -170,7 +170,7 @@ def peer_chars(pool, out):
 def first_exploiter(a, r):
     """For a loop without a state yet: the strongest exploiter that this island's rounds before r left in its folder, or ""."""
     import glob
-    c = sorted(p for p in glob.glob(os.path.join(a.out, "r*-*exploiter*", "snapshot.pt")) if int(os.path.basename(os.path.dirname(p))[1:3]) < r)
+    c = sorted(p for p in glob.glob(os.path.join(a.out, "r*-*exploiter*", "snapshot.pt")) if int(os.path.basename(os.path.dirname(p))[1:].split("-")[0]) < r)
     if not c:
         return "", None
     w = win_rates(a.init, c, a.turn_games, 71_000_000 + r * 10_000); best = max(w, key=w.get)

@@ -66,7 +66,7 @@ def read(db):
     rows = lambda sid, label: db.execute("SELECT a, b, n, wins_a, wins_b, draws FROM stage_matchups WHERE stage_id=? AND label=?", (sid, label)).fetchall()
     for key, in db.execute("SELECT DISTINCT key FROM exploit_snap WHERE key LIKE 'exab_/loop-chars'").fetchall():
         folder = key.split("/")[0]; loop = folder[4:]
-        mains = [s for s, in db.execute("SELECT id FROM stages WHERE dir GLOB ? ORDER BY dir DESC", (f"{folder}/r[0-9]*-reader-main",)) if rows(s, "net vs net")][:ROUNDS]
+        mains = [s for s, in db.execute("SELECT id FROM stages WHERE dir GLOB ? ORDER BY round DESC", (f"{folder}/r[0-9]*-reader-main",)) if rows(s, "net vs net")][:ROUNDS]
         own[loop] = by_pair([r for s in mains for r in rows(s, "net vs net")])
         runs = {}   # (character, round): [games, [(stage, its games)]] of the turns that make up one exploiter's run
         for scope, in db.execute("SELECT scope FROM exploit_snap WHERE key=? AND win_rate>=0", (key,)).fetchall():

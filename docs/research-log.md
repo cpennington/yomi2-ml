@@ -3177,3 +3177,11 @@ New hole or old one: if the second exploiter also beats the main of just after t
 
 ### Result for 1302a-forget (2027-01-01)
 No forgetting (held): the first exploiter wins 0.431 after its attack and 0.339 just before the second one, below half for 15 of 15. "There all along" did not hold: the second exploiter wins 0.510 against the main of before the first attack, 0.665 right after it, 0.759 when it is its turn. Closing the first hole opens the second (+0.155, se 0.024, 15 of 15), and closing the second gives back 0.081 of the first. The main overshoots. U swings least (0.06; W 0.22, X 0.19). Details: docs/results/2027-01-01-forgotten-or-new-hole.md.
+
+## 2027-01-01: round 100 was sorted before round 99, so W and X kept meeting U r99
+Tags: loops U, W, X; python/registry.py (_glob), python/panel_members.py, python/matchup_ranges.py; correction
+Folder names were sorted as text, and r100 comes before r99. From U r100 (02:14 EST) until this fix W and X held U r99 and r95 as U's newest mains instead of its current one and the one four rounds earlier. U's own rounds, pool and sealed scores were right: they count rounds as numbers. The exploitability tick also saw r99 as U's newest and would not have measured U again. Now round 100 follows round 99 everywhere; the order below 100 is unchanged. No round is repeated: U r99 is a recent, strong net.
+
+## 2027-01-01: W r58 against its own copy (eh-w58-from-w58-s1)
+Tags: island W; investigation loop-exploitability
+0.556 (r0 0.638, r10 0.587, r25 0.575, r40 0.558): flat for 18 rounds, as U since r63. 33,151 games checked by the old engine, no difference; 3.1 s an iteration. 13 of 22 characters attacked; W's next rows take the other nine first.

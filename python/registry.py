@@ -199,10 +199,10 @@ def _exploiter_since(d, name):
 
 
 def _glob(pattern):
-    """Sorted matches of a relative pattern, with forward slashes: a pattern ending in .pt matches nets, any other matches stage folders."""
+    """Matches of a relative pattern, with forward slashes, sorted by name with round 100 after round 99: a pattern ending in .pt matches nets, any other matches stage folders."""
     pattern = pattern.replace("\\", "/")
     names = _load()["nets"] if pattern.endswith(".pt") else _load()["stages"]
-    return sorted(n for n in names if fnmatch.fnmatch(n, pattern))
+    return sorted((n for n in names if fnmatch.fnmatch(n, pattern)), key=lambda n: re.sub(r"/r(\d\d)-", r"/r0\1-", n))
 
 
 def active_islands(default=()):
@@ -281,7 +281,7 @@ def holdout_snapshots(d):
     if any(v.get("every_exploiter") and v["dir"] == d for v in ISLANDS.values()):
         return []
     snaps = sorted(p for p in _glob(f"{d}/r*-*exploiter*/snapshot.pt")
-                   if int(os.path.basename(os.path.dirname(p))[1:3]) >= HOLDOUT_FROM)
+                   if round_of(p) >= HOLDOUT_FROM)
     return snaps[HOLDOUT_EVERY - 1::HOLDOUT_EVERY]
 
 
@@ -391,7 +391,7 @@ def _new_guests(island):
     for j, lin in LINEAGE.items():
         if lin == LINEAGE[island]:
             continue
-        mains = sorted(m for m in _glob(ISLANDS[j]["dir"] + "/r*-reader-main") if _exists(m + "/last.pt"))
+        mains = [m for m in _glob(ISLANDS[j]["dir"] + "/r*-reader-main") if _exists(m + "/last.pt")]
         if mains:
             out += [mains[-1] + "/best.pt"]
             if len(mains) > GUEST_BACK:
