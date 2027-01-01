@@ -3185,3 +3185,12 @@ Folder names were sorted as text, and r100 comes before r99. From U r100 (02:14 
 ## 2027-01-01: W r58 against its own copy (eh-w58-from-w58-s1)
 Tags: island W; investigation loop-exploitability
 0.556 (r0 0.638, r10 0.587, r25 0.575, r40 0.558): flat for 18 rounds, as U since r63. 33,151 games checked by the old engine, no difference; 3.1 s an iteration. 13 of 22 characters attacked; W's next rows take the other nine first.
+
+## 2027-01-01: the same character attacked again at once, until no hole is left? (Cale; jobs 1303a-repeat-geiger, 1303b-repeat-valerie)
+Tags: a copy of loop W; investigations one-character-exploiters, alternating-loop; data/scratch/repeat-char/run.py
+1302a: closing a hole opens another with the same character. The loops come back to a character only after 20 to 70 rounds. Cale: "Yes, build the repeated single-character test."
+Start: W r63. Characters that none of the three loops has attacked: Geiger, Valerie. Five holes in a row. Every exploiter starts from the same general exploiter (W r62) and trains 800 iterations against the main of the moment; its win rate (16,384 games) is the size of the hole. Between two exploiters the main trains 2 x 500 iterations as in the loop. Two arms from the second hole on: "all", where every exploiter of the character so far shares the 30 % of the main's games; "new", today's way, where only the newest one has the 30 % and the older ones are in the pool. The live loops do not change.
+
+### Hypothesis for 1303a-repeat-geiger and 1303b-repeat-valerie
+First holes 0.70 to 0.80. Arm all: the holes shrink, the fifth at least 0.06 below the first. Arm new: they stay within 0.04 of the first, and the older exploiters come back by 0.05 or more when a later hole is closed.
+Rule, over both characters: if arm all's last two holes lie on average 0.04 or more below arm new's, propose to Cale that the loops stay with a character and train against all its exploiters. If both arms shrink alike, staying is what counts, not the shares. If neither shrinks by 0.04, attacking again does not solve it, and a stronger pull or an average over rounds comes next. Also needed: no arm more than 0.005 weaker than the other against the strong nets W never met. One run each, so differences below about 0.03 between two holes mean nothing.
