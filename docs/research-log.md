@@ -3162,3 +3162,15 @@ Tags: loops U, W, X; python/loop_league.py (--cover, pick_row), switch data/full
 A row is the five characters the general exploiter does best against, plus one at random, so the same ones come back: after 93, 58 and 55 rounds 13, 13 and 9 of 22 characters have been attacked alone. A loop is not judged before all 22 were (Cale, 2026-12-29).
 With the switch a new row takes the characters that the loop has never attacked first, the weakest of them first, also those the exploiter does no better against than the main itself. The usual choice fills what is left of the five, and once all were attacked the choice is the usual one. The random sixth stays. The file counts from a loop's next row; a row under way is finished first. Without the file nothing changes.
 Expected if it is switched on: the exploiters of new characters start lower (several below 0.55), so some of these turns find little; the copy-of-the-net number falls below 0.52 for U once its seven are done. If it does not, missing characters are not why U has been flat since r63.
+
+### Characters never attacked first: switched on (Cale, 2027-01-01)
+Cale: "Yes, let's attack the never-attacked characters." data/full/COVER holds "UWX" since 06:54 EST: U's and X's next rows (after Zane, after Bigby) and W's (after the whole-main exploiter of r62).
+
+## 2027-01-01: a character is attacked again: forgotten, or a new hole? (Cale; job 1302a-forget)
+Tags: loops U, W, X; investigations one-character-exploiters, alternating-loop; data/scratch/forget/run.py
+Cale: "If the same part of the cast remains the 'most exploitable' by the generic exploiter, does that mean we're losing memory of those characters? Or are the exploiters finding new holes each time?"
+15 characters were attacked twice (U 5, W 4, X 6), 24 once. Both exploiters of such a character play the loop's mains from before the first attack to now, the main always with that character, 2,048 games a pair (se 0.011); the main against itself shows how strong the character is.
+
+### Hypothesis for 1302a-forget
+Forgetting would show as the first exploiter winning again just before the second attack. Expected: no, it stays at most 0.03 above its value after the first attack on average, and below 0.5 for at least 12 of the 15.
+New hole or old one: if the second exploiter also beats the main of just after the first attack (within 0.03 of what it wins against the main it was trained on), the hole was there all along and the first exploiter did not find it. If it wins clearly less there (0.05 or more), the main opened it in between. Expected: there all along, for most characters.
