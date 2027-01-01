@@ -35,4 +35,4 @@ def test_the_loop_links_its_nets(tmp_path):
             put(tmp_path / (n + s), (n + s).encode())
     for _ in range(2):   # again after a crash
         LL.adopt_ema(str(tmp_path)); read = lambda n: open(tmp_path / n, "rb").read()
-        assert read("best.pt") == b"ema.pt" and read("best-raw.pt") == b"best.pt" and read("best.belief.bin") == b"ema.belief.bin" and os.path.samefile(tmp_path / "best.pt", tmp_path / "ema.pt")
+        assert read("best.pt") == b"ema.pt" and not os.path.exists(tmp_path / "best-raw.pt") and read("best.belief.bin") == b"ema.belief.bin" and os.path.samefile(tmp_path / "best.pt", tmp_path / "ema.pt")

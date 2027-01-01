@@ -146,12 +146,10 @@ def add_random(row, chars, seed):
 
 
 def adopt_ema(out):
-    """The stage's weight average becomes best.pt; the field's pick is kept as best-raw.pt. Can be repeated after a crash."""
+    """The stage's weight average becomes best.pt, in place of the field's pick (nothing ever used that one, so it is not kept). Can be repeated after a crash."""
     for suf in (".pt", ".belief.bin"):
-        b, raw, e = (os.path.join(out, n + suf) for n in ("best", "best-raw", "ema"))
+        b, e = (os.path.join(out, n + suf) for n in ("best", "ema"))
         if os.path.exists(e):
-            if os.path.exists(b) and not os.path.exists(raw):
-                one_copy.link(b, raw)
             one_copy.link(e, b)
 
 

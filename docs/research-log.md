@@ -3239,3 +3239,9 @@ One cycle with short turns (10 and 120 iterations) in a folder of its own runs t
 ### Hypothesis for X's cycles
 First cycle: the main gets the sum of what the exploiters win beyond half down by 80 % in 15,000 to 25,000 iterations. Second map against the first: the mean hole smaller by 0.03 or more and the biggest by 0.05 or more. Copy-of-the-net measurement below 0.535 after two cycles (r64: 0.543).
 Rule: if the mean hole shrinks by 0.03, U and W are proposed for the same. If the sum falls by less than half in 15,000 iterations, the shares are too thin and Cale is asked about more than 30 %. If the second map is no smaller (within 0.01), the whole cast at once does not help either, and the next candidates are a stronger pull or an average over rounds. Start nets differ between cycles (the best of three), so a later map can only look bigger for that reason, not smaller.
+
+## 2027-01-01: the field's pick is no longer kept (Cale)
+
+After a loop's main stage its weight average becomes best.pt. The net it replaces, the field's pick, used to stay beside it as best-raw.pt in case the average turned out worse. No stage, pool,
+measurement or job ever read one. With Cale's yes 892 of these files (446 nets with their guesser files, 19.3 GB) were deleted from finished rounds, and loop_league.py no longer writes them.
+Kept: the newest round of U, W and X, smoke folders without a finished stage in the database, and files that share their bytes with another name. Training itself is unchanged.

@@ -91,7 +91,7 @@ def test_the_exploiter_trains_until_it_wins_then_the_main(tmp_path):
     n2, a2 = lo.turn(1); assert n2 == "r01-league-exploiter2" and a2[1].replace("\\", "/") == "isl/r01-reader-exploiter/last.pt", "it goes on from its last turn"
     assert os.path.exists(tmp_path / "isl" / n2 / "snapshot.pt")
     n3, a3 = lo.turn(1); assert n3 == "r01-reader-main" and any(x.replace("\\", "/") == "isl/r01-league-exploiter2/snapshot.pt" for x in a3) and a3[a3.index("--iters") + 1] == "500"
-    assert open(tmp_path / "isl" / n3 / "best.pt").read() == "ema.pt" and open(tmp_path / "isl" / n3 / "best-raw.pt").read() == "best.pt"
+    assert open(tmp_path / "isl" / n3 / "best.pt").read() == "ema.pt" and not os.path.exists(tmp_path / "isl" / n3 / "best-raw.pt")
     row = lo.logged[-1]; assert row["loop_win_before"] == 0.56 and row["loop_win_after"] == 0.48 and row["loop_exploit_turns"] == 2 and row["loop_main_open"] == 2
     assert lo.turn(2)[0] == "r02-reader-exploiter", "the exploiter is losing now"
 
