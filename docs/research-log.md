@@ -3150,3 +3150,9 @@ Decision: 4 threads again. The threads trial now warms the Mac up for five minut
 
 ### Result for 1297a-more-games (2026-12-31)
 Not held, for either arm. At equal time 2,926 games end 0.0006 below today's setting on the sealed mean (se 0.0008) and 15 % for the exploiter 0.0007 below (se 0.0010); on the twelve outside nets -0.0004 and +0.0013 (se 0.0016, 0.0013). Vendetta's exploiter wins 0.599 after today's setting, 0.605 with more games, 0.646 with 15 %. So the 30 % share and 2,048 games stay. All nine runs end 0.003 to 0.007 below the start on the sealed mean: the share is not what costs it. Details: docs/results/2026-12-31-more-games.md.
+
+## 2027-01-01: U r93 against its own copy (eh-u93-from-u93-s1)
+Tags: island U; investigations loop-exploitability, short-exploiter-turns
+0.533 (r63 0.535, r78 0.532, r86 0.528): within noise, so flat for 30 rounds. Short exploiter turns stay (the take-back bar was more than 0.01 up). Sealed score 0.647 at r93, 0.637 at r100. 13 of 22 characters attacked; seven are neither attacked nor planned, because rows are picked from the weakest. Details: docs/results/2027-01-01-u-r93-exploitability.md.
+Step cap: with a game running beside X r47, the first clean X mains are r48 to r55, 0.84 to 0.87 s an iteration (r44 to r46, also with the cap, 0.87 to 0.91; r42 and r43 0.94 to 0.96).
+Housekeeping: 18 GB of old experiment logs, tables and ledger files compressed in place (Windows file compression, contents checked by hash), 14 GB gained on D:.
