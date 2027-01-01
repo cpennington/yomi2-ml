@@ -19,15 +19,17 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 OPENERS = ("25", "26")
 
 
-def read(line, xline=None):
-    """One position as arrays: worth [i, j, a, b] over each seat's list of card actions (0 where not legal), legal [seat][hand, card], actions [seat][card], inputs [seat][hand] = (numbers, values)."""
+def read(line, xline=None, judge=""):
+    """One position as arrays: worth [i, j, a, b] over each seat's list of card actions (0 where not legal), legal [seat][hand, card], actions [seat][card], inputs [seat][hand] = (numbers, values).
+    Tables with two prices of the end states (--weigh with a second net): their mean, or the one the judge ("1" or "2") names."""
     d = json.loads(line); e = json.loads(xline) if xline else d
     assert d["moves"] == e["moves"] and d["game"] == e["game"], "other hands"
     acts = [sorted({a for h in s for a in h}) for s in e["acts"]]; at = [{a: k for k, a in enumerate(q)} for q in acts]; nh = len(d["moves"][0])
+    prices = [d["value"], d["value2"]] if d.get("value2") else [d["value"]]; prices = [prices[int(judge) - 1]] if judge else prices
     u = np.zeros((nh, nh, len(acts[0]), len(acts[1])), np.float32); ix = [[[at[s][a] for a in h] for h in e["acts"][s]] for s in (0, 1)]
     for i in range(nh):
         for j in range(nh):
-            u[i, j][np.ix_(ix[0][i], ix[1][j])] = np.array([[0 if v is None else v for v in r] for r in d["value"][i][j]], np.float32)
+            u[i, j][np.ix_(ix[0][i], ix[1][j])] = np.mean([[[0 if v is None else v for v in r] for r in p[i][j]] for p in prices], 0)
     legal = [np.zeros((nh, len(acts[s])), bool) for s in (0, 1)]
     for s in (0, 1):
         for h in range(nh):
@@ -91,10 +93,11 @@ class Tables:
 
 
 def load(path, workers, limit=None):
-    a, _, b = path.partition(","); A = open(a, encoding="utf-8").readlines(); X = {json.loads(q)["game"]: q for q in open(b, encoding="utf-8")} if b else None
+    """The positions of a file: "tables.jsonl", "tables.jsonl,inputs.jsonl" or "tables.jsonl@2" (only the second net's prices)."""
+    path, _, judge = path.partition("@"); a, _, b = path.partition(","); A = open(a, encoding="utf-8").readlines(); X = {json.loads(q)["game"]: q for q in open(b, encoding="utf-8")} if b else None
     A = A[:limit]
     with ProcessPoolExecutor(workers) as ex:
-        return list(ex.map(read, A, [X[json.loads(q)["game"]] for q in A] if X else [None] * len(A), chunksize=16))
+        return list(ex.map(read, A, [X[json.loads(q)["game"]] for q in A] if X else [None] * len(A), [judge] * len(A), chunksize=16))
 
 
 def se(v):
@@ -132,7 +135,7 @@ def main():
     pos = load(a.tables, a.workers, max(a.sizes)); check = load(a.check, a.workers); a.sizes = [min(s, len(pos)) for s in a.sizes]
     with ProcessPoolExecutor(a.workers) as ex:
         mixes = list(ex.map(solved, pos, chunksize=16))
-    T = Tables(pos, nf, na, dev, mixes); C = Tables(check, nf, na, dev); tests = {os.path.basename(q.split(",")[0])[:-6]: Tables(load(q, a.workers), nf, na, dev) for q in a.test}; say(f"{T.n} positions to learn from, {C.n} unseen, tests " + ", ".join(f"{k} {t.n}" for k, t in tests.items()))
+    T = Tables(pos, nf, na, dev, mixes); C = Tables(check, nf, na, dev); tests = {os.path.basename(q.split(",")[0]).replace(".jsonl", ""): Tables(load(q, a.workers), nf, na, dev) for q in a.test}; say(f"{T.n} positions to learn from, {C.n} unseen, tests " + ", ".join(f"{k} {t.n}" for k, t in tests.items()))
     del pos, mixes
     sets = {"unseen": C, **tests}; base = {k: t.gap(lambda ks, t=t: t.logits(start, ks)) for k, t in sets.items()}; seen0 = T.gap(lambda ks: T.logits(start, ks))
     say("starting net: learned-from " + f"{seen0.mean():.2f} ({se(seen0):.2f}), " + ", ".join(f"{k} {g.mean():.2f} ({se(g):.2f})" for k, g in base.items())); marks = sorted({s for s in (50, 100, 200, 400, 800, a.steps) if s <= a.steps}); out = {}; keep = {}

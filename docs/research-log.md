@@ -3199,3 +3199,16 @@ Rule, over both characters: if arm all's last two holes lie on average 0.04 or m
 Tags: one-combat solver; investigation loop-exploitability; data/scratch/range_width.py
 Cale: "'exploitability' in Yomi looks like having too narrow a range in any given situation."
 150 positions of U r79's games with weighed hands. With one hand U r79 is no more one-sided than the solved mix (its favorite gets 0.84 of the odds against 0.86), but the favorite is the same card in only 42 % of the hands. Over all hands it is narrower: 4.9 cards in effect against 6.2, its most common card 0.48 of the odds against 0.35, attacks 0.41 against 0.36. The best reply wins 4.5 points a combat. So yes for the range over hands, no for the odds with one hand (as 0418s and 0419c2 found). Limits as in 0419c2: opening cards only, prices from the nets. Next: the same for the mains of 1303a and 1303b, before and after each closing: does the whole range move to the counter?
+
+## 2027-01-01: solved combats with hands as players hold them (a second try at training on them)
+Tags: data/full/queue/1304a-weighed-combats.sh; src/Yomi.ReplayReview (HandWeights.cs, OpenerGame.cs), python/opener_train.py; investigation endgame-benchmark; no change to any island
+Cale asked for tools that train or search for a balanced range apart from the exploiters, and said yes to building this retry and timing a small batch after 1303a and 1303b.
+The first try (1227a to 1227e) dealt the hidden hands evenly and let U r16 price the end states alone; the copy lost to its own start and was 0.020 easier to exploit. What is new:
+- `--weigh` together with `--train`: hidden hands dealt by how their owner has played. Where too few shuffles would be left to deal from, the weights are evened out just enough to keep three times as many as hands dealt. Passing such combats over, as the puzzles do, dropped 15 of 17 combats in a try of four games, so that only early combats would have been learned from.
+- Two nets price the end states, U r93 and W r58; the training uses their mean, and the gap can be read with either alone (`file.jsonl@1`, `@2`).
+- The start is U r93, whose exploitability is already measured (0.533), so the last test needs exploiters only against the copy.
+
+### Hypothesis for 1304a-weighed-combats
+Five minutes each with 300 and 1,000 shuffles on the same games, 6 hands a side, then 50 training steps on them to see that it runs.
+Prediction: 300 shuffles give 20 to 40 positions a minute, so 4,000 take 2 to 3.5 hours, and 1,000 shuffles half as many or fewer. Weighed hands beat counting by at least two standard errors with both. The short trial of the training says nothing about its use.
+Rule: 300 shuffles are used for the large run unless 1,000 are better by two standard errors on the same positions. If weighing does not beat counting, there is no large run. Cale gets the full cost before the large run is queued.

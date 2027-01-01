@@ -33,7 +33,10 @@ sealed class HandWeights
     static List<string> Listed(YPlayer p, string tag) => p.effects.Where(e => e.StartsWith(tag, StringComparison.Ordinal)).SelectMany(e => e[tag.Length..].Chunk(2).Select(x => new string(x))).ToList();
     static void List(YPlayer p, string tag, IEnumerable<string> cards) { int i = p.effects.FindIndex(e => e.StartsWith(tag, StringComparison.Ordinal)); if (i >= 0) p.effects[i] = tag + string.Concat(cards); }
 
-    public HandWeights(NetBot.NetBot net, YRulesGame g, int owner, List<Past> past, int candidates, Random rng)
+    public double Power { get; } = 1;   // below 1 the weights were evened out
+
+    /// <summary>least: if the candidates are worth fewer even ones than this, every weight is raised to one power below 1, the highest that leaves that many (0 would be counting cards).</summary>
+    public HandWeights(NetBot.NetBot net, YRulesGame g, int owner, List<Past> past, int candidates, Random rng, double least = 0)
     {
         this.g = g; this.owner = owner; this.rng = rng; var p = g.players[owner];
         stance = Stance(p); var seen = stance ? Listed(p, "BK") : p.revealedHandCards.Select(Id).ToList();
@@ -63,7 +66,14 @@ sealed class HandWeights
                 log[k] += Math.Log((1 - Even) * odds + Even / n);
             }
         }
-        double top = log.Max(); weight = log.Select(l => Math.Exp(l - top)).ToArray(); double sum = weight.Sum(); for (int k = 0; k < candidates; k++) weight[k] /= sum;
+        double top = log.Max(); double[] At(double power) { var w = log.Select(l => Math.Exp(power * (l - top))).ToArray(); double sum = w.Sum(); return w.Select(x => x / sum).ToArray(); }
+        weight = At(1);
+        if (Effective < Math.Min(least, candidates))
+        {
+            double low = 0, high = 1;
+            for (int i = 0; i < 30; i++) { double mid = (low + high) / 2; weight = At(mid); if (Effective < least) high = mid; else low = mid; }
+            Power = low; weight = At(low);
+        }
     }
 
     /// <summary>How many cards at the bottom of a deck (listed from there) the other player put there by injunction, since the last reshuffle and in the same form: dragon and human cards share names.</summary>
@@ -146,6 +156,10 @@ sealed class HandWeights
         for (int i = 0; i < hidden; i++) none *= Math.Max(0, other - i) / (double)(n - i);
         return (1 - none, shuffles.Select((s, k) => s.Take(hidden).Any(c => Kind(c.data) == kind) ? weight[k] : 0).Sum());
     }
+
+    /// <summary>For the quality of the weights: the chances of Holds for every kind, and whether the real hidden hand has one.</summary>
+    internal object Check() => new { used = Used, effective = Math.Round(Effective, 1), power = Math.Round(Power, 3), hold = Enumerable.Range(0, Kinds.Length).Select(Holds).Select(x => new[] { Math.Round(x.Count, 4), Math.Round(x.Read, 4) }),
+        real = Enumerable.Range(0, Kinds.Length).Select(k => slots.Take(hidden).Any(c => Kind(c.data) == k)) };
 
     /// <summary>The position as both players see it, with cards as the replay site's keys. Seats: 0 the mover, 1 the other player.</summary>
     internal static object Board(YRulesGame g, int mover, HandWeights[] weights, YRulesGame[,] deals, List<string>[][] moves)

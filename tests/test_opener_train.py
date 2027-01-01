@@ -34,3 +34,12 @@ def test_the_loss_leads_to_a_mix_that_is_harder_to_beat():
     from opener_train import solved
     s = Tables(pos, 10, 12, torch.device("cpu"), [solved(p) for p in pos]); eq = float(t.reply(ks, s.mix.clamp_min(1e-12).log()).mean()); last = float(t.reply(ks, lp()).mean())
     assert last < first and last - eq < 0.3 * (first - eq) and eq < 0.02
+
+
+def test_two_prices():
+    import json
+    from opener_train import read
+    d = dict(game=1, moves=[[["a", "b"]], [["c"]]], acts=[[[4, 2]], [[7]]], x=[[[[0], [1]]], [[[0], [1]]]], characters=["X", "Y"], nets=[], odds=[[], []], value=[[[[0.2], [None]]]], value2=[[[[0.6], [None]]]])
+    for judge, v in (("", 0.4), ("1", 0.2), ("2", 0.6)):
+        assert np.allclose(read(json.dumps(d), None, judge)["u"][0, 0], [[0], [v]])   # cards in the order of their numbers
+    assert np.allclose(read(json.dumps({**d, "value2": None}))["u"][0, 0], [[0], [0.2]])
