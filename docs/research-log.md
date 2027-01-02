@@ -3198,6 +3198,15 @@ Rule, over both characters: if arm all's last two holes lie on average 0.04 or m
 ### Result for 1303a-repeat-geiger (2027-01-01; the rule is applied after 1303b)
 Holes, arm all: 0.746 0.626 0.635 0.635 0.625; arm new: 0.740 0.647 0.603 0.595 0.583. First hole and "all at least 0.06 smaller" held. The rest did not: new shrinks by 0.16, more than all, and its older exploiters come back by 0.046 at most. Last two holes: all 0.630, new 0.589. No arm weaker elsewhere (0.632 and 0.631 against the strong nets, 0.630 at the start). Likely: equal shares waste games on beaten exploiters. Details: docs/results/2027-01-01-same-character-again.md.
 
+### Result for 1303b-repeat-valerie, and the rule over both (2027-01-01)
+Holes, arm all: 0.725 0.616 0.601 0.582 0.590; arm new: 0.730 0.610 0.565 0.545 0.525 (the main itself with Valerie about 0.50). Last two holes over both characters: all 0.608, new 0.562. The prediction was the wrong way round: both shrink, new by more, and the older exploiters do not come back. No arm weaker elsewhere. So staying with a character counts, with today's shares.
+But the late exploiters start further behind and were still climbing at 800 iterations, those of arm new most, so the late holes are measured too small. No proposal before 1307a.
+
+### Hypothesis for 1307a-longer-exploiters
+The first exploiter and the fifth of both arms (Geiger, Valerie) go on for 1,000 iterations against the same main, then 16,384 games each before and after.
+Prediction: the first gain 0.01 or less, the fifth of all 0.02, the fifth of new 0.03, so the order stays.
+Rule: if after 1,800 iterations the fifth hole of new is, over both characters, still 0.10 or more below the first and 0.03 or more below the fifth of all, propose to Cale that one loop (W) stays with a character for several attacks in a row, newest exploiter only. If it is less than 0.10 below the first, the shrinking was largely slower exploiters, and no change is proposed. If only the gap between the arms goes, staying is what counts and the shares do not matter.
+
 ## 2027-01-01: is the range too narrow? U r79 against the solved mix (Cale; read by hand on the puzzle tables, no hypothesis written down first)
 Tags: one-combat solver; investigation loop-exploitability; data/scratch/range_width.py
 Cale: "'exploitability' in Yomi looks like having too narrow a range in any given situation."
