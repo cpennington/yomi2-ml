@@ -3207,6 +3207,10 @@ The first exploiter and the fifth of both arms (Geiger, Valerie) go on for 1,000
 Prediction: the first gain 0.01 or less, the fifth of all 0.02, the fifth of new 0.03, so the order stays.
 Rule: if after 1,800 iterations the fifth hole of new is, over both characters, still 0.10 or more below the first and 0.03 or more below the fifth of all, propose to Cale that one loop (W) stays with a character for several attacks in a row, newest exploiter only. If it is less than 0.10 below the first, the shrinking was largely slower exploiters, and no change is proposed. If only the gap between the arms goes, staying is what counts and the shares do not matter.
 
+### Result for 1307a-longer-exploiters (2027-01-02)
+The prediction failed by far: after 1,800 iterations the first wins 0.777 over both characters (+0.036), the fifth of all 0.774 (+0.161), the fifth of new 0.711 (+0.158). The fifth of new is 0.066 below the first, short of the rule's 0.10: the shrinking was largely slower exploiters, no change is proposed. New stays 0.063 ahead of all. Details: docs/results/2027-01-01-same-character-again.md.
+For loop X's cycles: an exploiter there stops when a turn of 200 iterations adds less than 0.03, so late exploiters may be handed over unfinished and a later map may look smaller than it is. That corrects the sentence in the rule for X's cycles that a later map can only look bigger. Before the second map is read, some of its exploiters and the same characters' of the first map go on for 1,000 iterations against their own mains.
+
 ## 2027-01-01: is the range too narrow? U r79 against the solved mix (Cale; read by hand on the puzzle tables, no hypothesis written down first)
 Tags: one-combat solver; investigation loop-exploitability; data/scratch/range_width.py
 Cale: "'exploitability' in Yomi looks like having too narrow a range in any given situation."
