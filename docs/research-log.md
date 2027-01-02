@@ -3225,6 +3225,9 @@ Five minutes each with 300 and 1,000 shuffles on the same games, 6 hands a side,
 Prediction: 300 shuffles give 20 to 40 positions a minute, so 4,000 take 2 to 3.5 hours, and 1,000 shuffles half as many or fewer. Weighed hands beat counting by at least two standard errors with both. The short trial of the training says nothing about its use.
 Rule: 300 shuffles are used for the large run unless 1,000 are better by two standard errors on the same positions. If weighing does not beat counting, there is no large run. Cale gets the full cost before the large run is queued.
 
+### Result for 1304a-weighed-combats (2027-01-01)
+Held. 30.8 positions a minute with 300 shuffles, 13.8 with 1,000. Weighed hands beat counting by 0.026 with both (se 0.003 and 0.005; a fifth of the error). On the same 69 positions 1,000 are better by 1.97 standard errors, just short of the rule's two: 300 shuffles. The large run costs about 3 h on GamingRig and one measurement of about 4.6 h on the Mac; it waits for Cale's yes. Details: docs/results/2027-01-01-solved-combats-weighed-hands.md.
+
 ## 2027-01-01: exploitability character by character (Cale; job 1305a-exploit-by-character)
 Tags: loops U, W, X; investigation loop-exploitability; data/scratch/by-char/run.py; no change to any island
 Cale: "Rather than measuring exploitability averaged over characters, should we measure across each character?"
