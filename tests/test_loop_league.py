@@ -322,7 +322,7 @@ def test_a_hole_is_what_the_exploiter_wins_more_than_the_main_itself(tmp_path):
     try:
         for _ in range(10): turn(1)
         n, c, a = turn(1); w = [float(x) for x in a[a.index("--focus-weights") + 1:a.index("--pool")]]
-        assert n == "r01-reader-main" and a[a.index("--focus-slots") + 1] == "5" and len(focus_of(a)) == 4 and all(abs(x - y / 0.24) < 1e-4 for x, y in zip(w, [0.02, 0.1, 0.1, 0.02])), "Cc's 0.46 is a hole of 0.1, Aa's 0.64 hardly one"
+        assert n == "r01-reader-main" and a[a.index("--focus-slots") + 1] == str(LL.SLOTS) and len(focus_of(a)) == 4 and all(abs(x - y / 0.24) < 1e-4 for x, y in zip(w, [0.02, 0.1, 0.1, 0.02])), "Cc's 0.46 is a hole of 0.1, Aa's 0.64 hardly one"
         assert lo.state["isl/loop-group"]["hists"]["own"] == list(own.values()) and lo.state["isl/loop-map"]["hists"]["1 after self"] == list(own.values())
         own[0] = 0.55; left.update({0: 0.55, 1: 0.5, 2: 0.36, 3: 0.44, 4: 0.5}); assert turn(2)[0] == "r02-reader-main"
         assert turn(3)[:2] == ("r03-reader-exploiter", 0), "none wins more than the main itself: the next cycle, though Aa's wins 0.55"

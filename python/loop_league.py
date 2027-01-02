@@ -42,7 +42,7 @@ from registry import FIELD, recipe_argv
 
 TURN_GAMES, MAX_TURNS, CHAR_GAMES, WHOLE = 4096, 8, 4096, -1   # games behind each decision (standard error 0.008); exploiter turns in one round; games per character in weakest() (0.011 on a difference)
 ALL = -1   # --together all
-SLOTS = 5   # with --together all: how many of the exploiters play in an iteration, drawn by their parts
+SLOTS = 3   # with --together all: how many of the exploiters play in an iteration, drawn by their parts
 ROW = 5   # characters attacked one after another before the whole main is again, and one more drawn at random
 
 

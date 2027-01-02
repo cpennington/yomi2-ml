@@ -3269,6 +3269,9 @@ Changed before the switch:
 ### Hypothesis for 1306b-cast-trial-speed
 Two more short main turns in the trial's folder with five slots: at most 1.0 s an iteration (15 % above 0.84 to 0.87). Above that four slots, then three. The rules for X's cycles stay, with "beyond half" read as "beyond the main itself".
 
+### Result for 1306b-cast-trial-speed, and the switch of X (2027-01-01 23:30 EST)
+1.05 and 1.06 s an iteration, above the 1.0 of the rule (the same iterations 20 to 120 of X's own mains take 0.86 to 0.92). Three slots instead of five, which should give about 0.95; not tried by itself, to be read from X's first main of the cycle. X switched from "1 0.3" to "all 0.3" at round 65; cycle 1 began at 23:31. U and W stay as they were.
+
 ## 2027-01-01: the field's pick is no longer kept (Cale)
 
 After a loop's main stage its weight average becomes best.pt. The net it replaces, the field's pick, used to stay beside it as best-raw.pt in case the average turned out worse. No stage, pool,
