@@ -22,7 +22,8 @@ of its games equally. After each of its turns they are all measured; the main go
 and the main meets it like any other net of the pool (2026-12-30, Cale). "<island>/loop-group": snaps {exploiter: its win rate}, hist [1] once the main trains, hists {exploiter: [1]} for those that rest.
 With --together all (2027-01-01, Cale: "train all of them, and then ... train against all of the exploiters together, balanced by how much they are losing") the loop goes in cycles instead of rows:
 the main stands still while one exploiter for every character trains until it has levelled off, whatever it wins; what they win then is the map of the main's holes ("<island>/loop-map", hists
-"<cycle>", "<cycle> self" and "<cycle> after": win rates in the order of the characters). Then the main trains against all of them, their parts of --focus-share following how far each is above half
+"<cycle>", "<cycle> self", "<cycle> after" and "<cycle> after self": win rates in the order of the characters). Then the main trains against all of them, their parts of --focus-share following how much
+more each wins than the main itself does against its own play with that character (beyond(): half is no goal for a character that is weak or strong by itself), SLOTS of them in an iteration
 (loop_rule.focus_weights), the beaten ones resting, until loop_rule.cast_done; then the next cycle. No exploiter of the whole main, no ranking. An exploiter starts from the net that wins most against
 that character: the last exploiter of the whole main, this loop's last one against that character, or the main itself. "<island>/loop-group" hists "cycle": [the cycle's number].
 With --char-turn-iters N (2026-12-30, Cale) a turn of a single-character exploiter is N iterations long; the rule for levelling off stays, so its whole run is shorter too; its most turns are as many iterations as before (loop_rule.char_rule). All other turns keep --turn-iters.
@@ -41,6 +42,7 @@ from registry import FIELD, recipe_argv
 
 TURN_GAMES, MAX_TURNS, CHAR_GAMES, WHOLE = 4096, 8, 4096, -1   # games behind each decision (standard error 0.008); exploiter turns in one round; games per character in weakest() (0.011 on a difference)
 ALL = -1   # --together all
+SLOTS = 5   # with --together all: how many of the exploiters play in an iteration, drawn by their parts
 ROW = 5   # characters attacked one after another before the whole main is again, and one more drawn at random
 
 
@@ -118,6 +120,11 @@ def self_rates(target, chars, seed):
     finally:
         ev.close()
     return {c: sum(r["winner"] == 1 - s for s in (0, 1) for r in res[2 * i + s]) / (CHAR_GAMES // 2 * 2) for i, c in enumerate(chars)}
+
+
+def beyond(won, own):
+    """What an exploiter wins more than the main itself with that character, on top of GOAL, so that loop_rule's rules for win rates apply to it: GOAL is no hole. Pure."""
+    return loop_rule.GOAL + won - own
 
 
 def last_against(char, char_of):
@@ -238,17 +245,19 @@ def main(argv=None):
     a.together = len(chars) if every else max(0, a.together); several = a.together > 0 and bool(a.char_exploiters); cycle = int(((gs.get("hists") or {}).get("cycle") or [0])[0]) if every else 0
     group, closed = ({p: v for p, v in (gs.get("snaps") or {}).items() if os.path.exists(p)}, bool(gs.get("hist"))) if several else ({}, False)   # the exploiters attacked together; closed: the main trains against them
     rest = set(gs.get("hists") or {}) & set(group)
+    own = {c: v for c, v in zip(chars, (gs.get("hists") or {}).get("own", [])) if v >= 0} if every else {}   # in a cycle: what the main wins against itself with each character
+    holes = lambda: {p: beyond(v, own.get(char_of[folder(p)], loop_rule.GOAL)) for p, v in group.items()} if every else group
     char_rule = loop_rule.char_rule(a.turn_iters, a.char_turn_iters); max_turns = max(MAX_TURNS, (a.together if several else 1) * char_rule[2] + (MAX_TURNS if every else 0))
     joined = [p for p in (os.path.join(stage(ex_name(k)), "snapshot.pt") for k in range(1, turns + 1)) if os.path.exists(p)]
     save = lambda **k: yomidb.save_exploit(key, {"cont": cur, "win_rate": win, "hist": hist[-12:], "gen": gen, "chunks": turns, "round": r, "snaps": used, **k})
-    save_group = lambda: yomidb.save_exploit(gkey, {"cont": "", "snaps": group, "hist": [1.0] if closed else [], "hists": {**{p: [1.0] for p in sorted(rest)}, **({"cycle": [cycle]} if every else {})}}) if several or gs.get("snaps") else None
+    save_group = lambda: yomidb.save_exploit(gkey, {"cont": "", "snaps": group, "hist": [1.0] if closed else [], "hists": {**{p: [1.0] for p in sorted(rest)}, **({"cycle": [cycle], "own": [own.get(c, -1.0) for c in chars]} if every else {})}}) if several or gs.get("snaps") else None
 
     who = loop_rule.turn(win if cur else None, hist)
     if who == "main" and level:
         who = "exploiter"   # it wins, but it is still finding more
     fill = False   # another exploiter of the row comes before the main
     if every:
-        if not cycle or closed and turns == 0 and loop_rule.cast_done(list(group.values()) or [0.0], hist):
+        if not cycle or closed and turns == 0 and loop_rule.cast_done(list(holes().values()) or [0.0], hist):
             group, closed, rest, cycle, row_left, level = {}, False, set(), cycle + 1, list(chars), []
             print(f"round {r}: cycle {cycle} begins: one exploiter for each of {len(chars)} characters", flush=True)
         fill = not closed and not level and bool(row_left)
@@ -317,33 +326,38 @@ def main(argv=None):
         return
 
     if group and not closed:
-        closed, hist = True, [loop_rule.still_open(group.values())]
+        closed = True
         if every:
-            draw_map(a, r, cycle, chars, names, {char_of[folder(p)]: v for p, v in group.items()})
+            own = draw_map(a, r, cycle, chars, names, {char_of[folder(p)]: v for p, v in group.items()})
+        hist = [loop_rule.still_open(holes().values())]
     if group:
-        rest = loop_rule.resting(group, rest); rest = rest if len(rest) < len(group) else set()
-        said = lambda ps: ", ".join(f"{names[char_of[folder(p)]]} {group[p]:.3f}" for p in ps); on = [p for p in group if p not in rest]
+        open_ = holes(); rest = loop_rule.resting(open_, rest); rest = rest if len(rest) < len(group) else set()
+        said = lambda ps: ", ".join(f"{names[char_of[folder(p)]]} {group[p]:.3f}" + (f" {open_[p] - loop_rule.GOAL:+.3f}" if every else "") for p in ps); on = [p for p in group if p not in rest]
         win = max(group.values()); print(f"round {r}: the main trains against {len(on)} at once, {a.focus_share:.0%} of its games: " + said(on) + (f"; beaten, without a share: {said(p for p in group if p in rest)}" if rest else ""), flush=True)
     kept, focus = [folder(p) + "/snapshot.pt" for p in group], [folder(p) + "/snapshot.pt" for p in group if p not in rest]
-    weights = loop_rule.focus_weights({p: v for p, v in group.items() if p not in rest}) if every else {}
+    weights = loop_rule.focus_weights({p: v for p, v in open_.items() if p not in rest}) if every and group else {}
     log = L.RunLog(a.out, config=vars(a), game="full"); row = {}
     pool = list(dict.fromkeys([a.init, *a.pool, *joined])); pool += [p for p in kept if folder(p) not in {folder(q) for q in pool if q.endswith("snapshot.pt")}]
-    own = {**(peer_chars(pool, a.out) if a.peer_chars else {}), **char_of}; fixed = [f"{p}={own[folder(p)]}" for p in pool if folder(p) in own]
+    plays = {**(peer_chars(pool, a.out) if a.peer_chars else {}), **char_of}; fixed = [f"{p}={plays[folder(p)]}" for p in pool if folder(p) in plays]
     out = stage("reader-main"); pf = a.out.rstrip("/\\") + ".reader-args"
     extra = open(pf).read().split() if os.path.exists(pf) else ["--no-critic", "--dormant-every", "50"]
     load_torch_early()
     L.run(["--init", a.init, *size, *extra, "--magnet", a.init, "--lr", str(a.lr), "--ema", str(a.ema), "--gae-lambda", "0.95", "--league-uniform", "0",
            "--group-mix", a.group_mix, "--group-picks", a.group_picks, "--elite-list", a.elite_list, "--group-exploiters", *(["--group-own", *a.group_own] if a.group_own else []),
-           "--stop-main", str(loop_rule.GOAL), "--eval-scale", *(["--own-chars", *fixed] if fixed else []), *(["--focus", *focus, "--focus-share", str(a.focus_share), *(["--focus-weights", *(f"{weights[p]:.5f}" for p in group if p not in rest)] if every else [])] if focus else []), "--pool", *pool, "--field", *FIELD, "--iters", str(a.turn_iters),
+           "--stop-main", str(loop_rule.GOAL), "--eval-scale", *(["--own-chars", *fixed] if fixed else []), *(["--focus", *focus, "--focus-share", str(a.focus_share), *(["--focus-slots", str(SLOTS), "--focus-weights", *(f"{weights[p]:.5f}" for p in group if p not in rest)] if every else [])] if focus else []), "--pool", *pool, "--field", *FIELD, "--iters", str(a.turn_iters),
            "--games", str(a.games), "--eval-every", str(a.eval_every), "--eval-games", str(a.eval_games)], out)
     adopt_ema(out)
     before = win; best = os.path.join(out, "best.pt")
     if group:
-        group = win_rates(best, list(group), a.turn_games, 73_000_000 + r * 10_000, {p: char_of[folder(p)] for p in group}); cur = max(group, key=group.get); win = group[cur]   # the hardest one left is the one in play
-        hist = hist + [loop_rule.still_open(group.values())] if win >= loop_rule.GOAL else [win]
+        group = win_rates(best, list(group), a.turn_games, 73_000_000 + r * 10_000, {p: char_of[folder(p)] for p in group})
+        if every:
+            own = self_rates(best, chars, 78_000_000 + r * 10_000)   # the main has changed, so its own rate with each character has too
+        open_ = holes(); cur = max(open_, key=open_.get); win = group[cur]   # the hardest one left is the one in play
+        hist = hist + [loop_rule.still_open(open_.values())] if every or win >= loop_rule.GOAL else [win]
         print(f"round {r}: after it: " + ", ".join(f"{names[char_of[folder(p)]]} {v:.3f}" for p, v in group.items()), flush=True)
         if every:
-            keep_map(a, {f"{cycle} after": {char_of[folder(p)]: v for p, v in group.items()}}, chars)
+            keep_map(a, {f"{cycle} after": {char_of[folder(p)]: v for p, v in group.items()}, f"{cycle} after self": own}, chars)
+            print(f"round {r}: beyond the main itself: " + ", ".join(f"{names[char_of[folder(p)]]} {v - loop_rule.GOAL:+.3f}" for p, v in sorted(open_.items(), key=lambda x: -x[1])) + f"; together {hist[-1] - loop_rule.GOAL:.3f}", flush=True)
     elif cur:
         win = win_rates(best, [cur], a.turn_games, 73_000_000 + r * 10_000, {cur: char_of[folder(cur)]} if folder(cur) in char_of else None)[cur]
         hist = hist + [win] if win >= loop_rule.GOAL else [win]   # below half: the exploiter's turn, its run starts here
@@ -368,11 +382,13 @@ def keep_map(a, rows, chars):
 
 
 def draw_map(a, r, cycle, chars, names, won):
-    """The map of the main's holes at the start of a cycle: what each character's exploiter wins (won), and how much more that is than the main itself wins against its own play with that character."""
+    """The map of the main's holes at the start of a cycle: what each character's exploiter wins (won), and how much more that is than the main itself wins against its own play with that character.
+    Returns the latter, {character: rate}."""
     own = self_rates(a.init, chars, 77_000_000 + r * 10_000); hole = {c: won[c] - own[c] for c in won}
     keep_map(a, {str(cycle): won, f"{cycle} self": own}, chars)
     print(f"round {r}: cycle {cycle}, the map (the exploiter's win rate, and how much more than the main itself): " + ", ".join(f"{names[c]} {won[c]:.3f} {hole[c]:+.3f}" for c in sorted(hole, key=lambda c: -hole[c]))
           + f"; mean {sum(won.values()) / len(won):.3f} {sum(hole.values()) / len(hole):+.3f}, biggest {max(hole.values()):+.3f}", flush=True)
+    return own
 
 
 def queue_look(*job):

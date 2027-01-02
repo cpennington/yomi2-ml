@@ -53,3 +53,13 @@ def test_the_parts_of_the_exploiters_in_focus_can_follow_weights():
     t = trainer(elite + focus, elite); t.a.focus_share = 0.3; weights = [0.25, 0.05] + [0.001] * 20
     t.focus = dict(zip(map(FS.match_plan.net_key, focus), weights)); groups, specs, _ = t.plan(1); n = [sum(g.games for g in groups if g.opponent == p) for p in focus]
     assert sum(g.games for g in groups) == 2048 and abs(n[0] / n[1] - 5) < 0.3 and min(n) == 2, "at least one game a seat"
+
+
+def test_a_few_exploiters_an_iteration_get_their_parts_on_average():
+    d = "data/full/exabR"; focus = [f"{d}/r05-league-exploiter{k}/snapshot.pt" for k in range(2, 24)]; elite = ["data/full/fresh/r12-reader-main/best.pt"]
+    t = trainer(elite + focus, elite); t.a.focus_share, t.a.focus_slots = 0.3, 5; w = np.array([0.3, 0.1] + [0.03] * 20); n = np.zeros(22)
+    t.focus = dict(zip(map(FS.match_plan.net_key, focus), w))
+    for it in range(1, 801):
+        groups, _, _ = t.plan(it); k = np.array([sum(g.games for g in groups if g.opponent == p) for p in focus]); n += k
+        assert sum(g.games for g in groups) == 2048 and 4 <= (k > 0).sum() <= 5 and abs(k.sum() - 0.3 * 2048) < 12
+    assert np.abs(n / n.sum() - w).max() < 0.006, "on average the same parts as with all of them"

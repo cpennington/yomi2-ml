@@ -187,6 +187,7 @@ def build_parser():
         help="pool nets that get --focus-share of the games together, in equal parts or by --focus-weights, whatever the win rates (--group-mix; the other "
              "groups share the rest in their old proportions; the loop's exploiters attacked together)")
     add("--focus-share", type=float, default=0.3)
+    add("--focus-slots", type=int, default=0, help="with --focus: at most this many of its nets play in an iteration, drawn by weight; 0: all")
     add("--focus-weights", type=float, nargs="*", default=[],
         help="with --focus: one number for each of its nets, their parts of --focus-share by size; none: equal parts")
     add("--own-chars", nargs="*", default=[],

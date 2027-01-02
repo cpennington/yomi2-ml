@@ -3259,6 +3259,16 @@ One cycle with short turns (10 and 120 iterations) in a folder of its own runs t
 First cycle: the main gets the sum of what the exploiters win beyond half down by 80 % in 15,000 to 25,000 iterations. Second map against the first: the mean hole smaller by 0.03 or more and the biggest by 0.05 or more. Copy-of-the-net measurement below 0.535 after two cycles (r64: 0.543).
 Rule: if the mean hole shrinks by 0.03, U and W are proposed for the same. If the sum falls by less than half in 15,000 iterations, the shares are too thin and Cale is asked about more than 30 %. If the second map is no smaller (within 0.01), the whole cast at once does not help either, and the next candidates are a stronger pull or an average over rounds. Start nets differ between cycles (the best of three), so a later map can only look bigger for that reason, not smaller.
 
+### Result for 1306a-cast-trial (2027-01-01)
+Ran through without an error, but the main needed 1.28 and 1.29 s an iteration, 50 % more than X's mains. By the rule X was not switched. Cause: 20 exploiters and about 11 other nets play in every iteration, 31 nets against 12. Each net on the GPU gets small batches, and most are loaded anew for every call (1.0 to 1.4 s where it was worst, never over a second in a normal stage).
+The map also showed a fault of the rules: what counted was how far an exploiter is above half. Gloria's won 0.634, but the main itself wins 0.611 against its own Gloria: a weak character, hardly a hole. River's won 0.598 and had the biggest hole (+0.082). Half is a goal the main can never reach with a weak character, and it hides the hole of a strong one (Rook and Troq got no part at all).
+Changed before the switch:
+- `--focus-slots 5`: five equal slots an iteration, dealt by the exploiters' parts (systematic sampling). On average each gets the same games as before.
+- Parts, resting, and the end of a cycle follow what an exploiter wins more than the main itself does against its own play with that character. That rate is measured again after each of the main's turns. The cycle ends when no exploiter wins more than the main itself, or when the sum fell by less than 0.1 in three turns.
+
+### Hypothesis for 1306b-cast-trial-speed
+Two more short main turns in the trial's folder with five slots: at most 1.0 s an iteration (15 % above 0.84 to 0.87). Above that four slots, then three. The rules for X's cycles stay, with "beyond half" read as "beyond the main itself".
+
 ## 2027-01-01: the field's pick is no longer kept (Cale)
 
 After a loop's main stage its weight average becomes best.pt. The net it replaces, the field's pick, used to stay beside it as best-raw.pt in case the average turned out worse. No stage, pool,

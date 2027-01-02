@@ -316,6 +316,20 @@ def test_cycles_over_the_whole_cast(tmp_path):
         LL.self_rates = old; back()
 
 
+def test_a_hole_is_what_the_exploiter_wins_more_than_the_main_itself(tmp_path):
+    own = {0: 0.62, 1: 0.5, 2: 0.36, 3: 0.5, 4: 0.5}; left = {0: 0.64, 1: 0.6, 2: 0.46, 3: 0.44, 4: 0.5}   # Aa is weak by itself, Cc strong
+    lo, turn, back = together(tmp_path, [3], lambda p, t, c=None: 0.6 if c is None else left[c], n="all"); old, LL.self_rates = LL.self_rates, lambda t, chars, seed: {c: own[c] for c in chars}
+    try:
+        for _ in range(10): turn(1)
+        n, c, a = turn(1); w = [float(x) for x in a[a.index("--focus-weights") + 1:a.index("--pool")]]
+        assert n == "r01-reader-main" and a[a.index("--focus-slots") + 1] == "5" and len(focus_of(a)) == 4 and all(abs(x - y / 0.24) < 1e-4 for x, y in zip(w, [0.02, 0.1, 0.1, 0.02])), "Cc's 0.46 is a hole of 0.1, Aa's 0.64 hardly one"
+        assert lo.state["isl/loop-group"]["hists"]["own"] == list(own.values()) and lo.state["isl/loop-map"]["hists"]["1 after self"] == list(own.values())
+        own[0] = 0.55; left.update({0: 0.55, 1: 0.5, 2: 0.36, 3: 0.44, 4: 0.5}); assert turn(2)[0] == "r02-reader-main"
+        assert turn(3)[:2] == ("r03-reader-exploiter", 0), "none wins more than the main itself: the next cycle, though Aa's wins 0.55"
+    finally:
+        LL.self_rates = old; back()
+
+
 def test_a_cycle_ends_when_the_main_gets_no_further(tmp_path):
     from loop_rule import cast_done, focus_weights
     assert cast_done([0.5, 0.3], [0.5]) and not cast_done([0.7], [0.9, 0.8]) and not cast_done([0.7], [1.5, 1.4, 1.38, 1.36]) and cast_done([0.7], [1.5, 1.44, 1.43, 1.42])

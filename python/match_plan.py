@@ -91,6 +91,13 @@ def draw(weights, picks, games, rng):
     return [(int(i), int(n)) for i, n in zip(drawn, per_opponent)]
 
 
+def slots(weights, n, rng):
+    """{index: how many of n equal slots it gets}, drawn so that each gets weight * n slots on average and never more than one away from that (systematic sampling in a random order)."""
+    order = rng.permutation(len(weights)); w = np.asarray(weights, float)[order]; edges = np.cumsum(w / w.sum()) * n; edges[-1] = n
+    hit = np.searchsorted(edges, rng.random() + np.arange(n), side="right")
+    return {int(order[k]): int(c) for k, c in zip(*np.unique(hit, return_counts=True))}
+
+
 # --- the three plans ------------------------------------------------------------------------------------------
 
 def pool_games(a, pool, rng):
@@ -143,7 +150,8 @@ def mixed_games(a, pool, group_of, win_rate, rng, own_chars, focus={}):
     near-identical entries (this stage's checkpoints) no longer sets the share of the old strong nets. Within a group
     --group-picks nets are drawn by difficulty. A group without nets leaves its games to self-play.
     group_of(path): "elite", "snap", "recent" or None. own_chars: {net_key: the learner's character against it}.
-    focus: {net_key: weight}: these nets share --focus-share of the games by weight, at least two games each; the groups divide the rest (2026-12-28, Cale; weights 2027-01-01)."""
+    focus: {net_key: weight}: these nets share --focus-share of the games by weight, at least two games each; the groups divide the rest (2026-12-28, Cale; weights 2027-01-01).
+    --focus-slots N: not all of them each iteration, but N equal slots dealt by weight, so each gets its part on average: every net in play costs time (22 at once made an iteration half as long again)."""
     mix, picks = shares(a.group_mix), shares(a.group_picks, int)
     total = sum(mix.values())
     mix = {name: share / total for name, share in mix.items()}
@@ -151,8 +159,9 @@ def mixed_games(a, pool, group_of, win_rate, rng, own_chars, focus={}):
     if focused:
         mix = {name: share * (1 - a.focus_share) for name, share in mix.items()}
         whole = sum(focus[net_key(o)] for o in focused)
-        part = {o: max(2, even(a.games * a.focus_share * focus[net_key(o)] / whole)) for o in focused}
-        groups = [against_net(o, seat, part[o] // 2, character_option(seat, own_chars.get(net_key(o)))) for o in focused for seat in (0, 1)]
+        n = getattr(a, "focus_slots", 0); each = a.games * a.focus_share
+        part = {focused[i]: max(2, even(each * k / n)) for i, k in slots([focus[net_key(o)] for o in focused], n, rng).items()} if 0 < n < len(focused) else {o: max(2, even(each * focus[net_key(o)] / whole)) for o in focused}
+        groups = [against_net(o, seat, part[o] // 2, character_option(seat, own_chars.get(net_key(o)))) for o in part for seat in (0, 1)]
     n_hard = even(a.games * mix.get("hard", 0))
     for name in ("elite", "snap", "recent"):
         members = [o for o in dict.fromkeys(pool) if group_of(o) == name and o not in focused]
